@@ -18,7 +18,11 @@ namespace dbus = danphe::base::dbus;
 
 static const danphe::base::LogCategory kLog("danphe.privacy");
 
-static constexpr char kAction[] = "org.danphe.privacy.switch-devices";
+// Turning a device off is always allowed in the active session; turning it
+// back on asks for the user's password, so a program running in the
+// background cannot quietly undo the switch.
+static constexpr char kTurnOffAction[] = "org.danphe.privacy.switch-devices";
+static constexpr char kTurnOnAction[] = "org.danphe.privacy.turn-on-devices";
 static const char *const kCamera = "camera";
 static const char *const kMicrophone = "microphone";
 
@@ -59,7 +63,7 @@ bool PrivacyService::exportTo(dbus::Connection *bus)
             [this](dbus::MethodCall &call) {
                 bool enabled = false;
                 call.read(enabled);
-                authorize(call, [this, enabled] {
+                authorize(call, enabled ? kTurnOnAction : kTurnOffAction, [this, enabled] {
                     applyCamera(enabled);
                 });
             },
@@ -69,7 +73,7 @@ bool PrivacyService::exportTo(dbus::Connection *bus)
             [this](dbus::MethodCall &call) {
                 bool enabled = false;
                 call.read(enabled);
-                authorize(call, [this, enabled] {
+                authorize(call, enabled ? kTurnOnAction : kTurnOffAction, [this, enabled] {
                     applyMicrophone(enabled);
                 });
             },
@@ -101,7 +105,7 @@ void PrivacyService::setMicrophoneEnabled(bool enabled)
     applyMicrophone(enabled);
 }
 
-void PrivacyService::authorize(dbus::MethodCall &call, std::function<void()> apply)
+void PrivacyService::authorize(dbus::MethodCall &call, const char *action, std::function<void()> apply)
 {
     m_idleTimer.start();
 
@@ -109,8 +113,8 @@ void PrivacyService::authorize(dbus::MethodCall &call, std::function<void()> app
     dbus::Message check = m_bus->newMethodCall("org.freedesktop.PolicyKit1", "/org/freedesktop/PolicyKit1/Authority",
                                                "org.freedesktop.PolicyKit1.Authority", "CheckAuthorization");
     const PolkitSubject subject {"system-bus-name", {{"name", dbus::Variant(call.message().sender())}}};
-    // 1: AllowUserInteraction, should an administrator require a password.
-    check.append(subject, std::string(kAction), std::map<std::string, std::string>(), uint32_t(1), std::string());
+    // 1: AllowUserInteraction, for the password turning a device on asks for.
+    check.append(subject, std::string(action), std::map<std::string, std::string>(), uint32_t(1), std::string());
 
     // No timeout: an administrator may take a while over the password.
     ++m_pendingAuthorizations;

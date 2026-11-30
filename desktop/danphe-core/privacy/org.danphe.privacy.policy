@@ -7,12 +7,24 @@
   <vendor_url>https://github.com/c-bibek/chaulagain-os</vendor_url>
 
   <action id="org.danphe.privacy.switch-devices">
-    <description>Turn the camera or microphone on or off</description>
-    <message>Authentication is required to turn the camera or microphone on or off</message>
+    <description>Turn the camera or microphone off</description>
+    <message>Authentication is required to turn the camera or microphone off</message>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>
       <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+
+  <!-- On again only with the user's own password, kept for a few minutes,
+       so no program can quietly turn a switched-off device back on. -->
+  <action id="org.danphe.privacy.turn-on-devices">
+    <description>Turn the camera or microphone on</description>
+    <message>Authentication is required to turn the camera or microphone on</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_self_keep</allow_active>
     </defaults>
   </action>
 </policyconfig>
