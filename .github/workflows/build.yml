@@ -46,7 +46,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: desktop/danphe-toolkit/third_party/skia
-          key: skia-${{ matrix.arch }}-${{ hashFiles(desktop/danphe-toolkit/scripts/fetch-skia.sh) }}
+          key: skia-${{ matrix.arch }}-${{ hashFiles('desktop/danphe-toolkit/scripts/fetch-skia.sh') }}
 
       - name: Fetch Skia
         run: desktop/danphe-toolkit/scripts/fetch-skia.sh
