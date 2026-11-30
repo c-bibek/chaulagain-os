@@ -92,11 +92,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # By name, into a folder of its own: a single artifact matched by a
+      # pattern is unpacked straight into the path, not a subfolder.
       - name: Download packages
         uses: actions/download-artifact@v8
         with:
-          pattern: packages-*
-          path: out
+          name: packages-amd64
+          path: out/packages-amd64
 
       # Only the .deb packages go on the server: the sources are this repository.
       - name: Index and sign
