@@ -10,6 +10,7 @@
 #                                                   # repo/pool/trixie-nightly
 #   debian/publish.sh --sign trixie-nightly repo/   # signed with the default
 #                                                   # GnuPG secret key
+#   debian/publish.sh --binary-only ...             # the .deb packages only
 #   debian/publish.sh trixie-nightly repo/ out/amd64 out/arm64
 set -Eeuo pipefail
 
@@ -17,10 +18,16 @@ PACKAGING="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="$PACKAGING/out/debian"
 
 SIGN=false
-if [[ "${1:-}" == "--sign" ]]; then
-  SIGN=true
+BINARY_ONLY=false
+while [[ "${1:-}" == --* ]]; do
+  case "$1" in
+    --sign) SIGN=true ;;
+    # Only the .deb packages: the sources are in the public repository
+    --binary-only) BINARY_ONLY=true ;;
+    *) echo "Error: unknown option $1" >&2; exit 1 ;;
+  esac
   shift
-fi
+done
 
 if (( $# < 2 )); then
   echo "Usage: debian/publish.sh [--sign] SUITE DIRECTORY [OUT...]" >&2
@@ -52,6 +59,7 @@ for out in "${OUTS[@]}"; do
     while read -r path; do
       # Debug symbols stay out of the repository.
       [[ "$path" == *-dbgsym_* ]] && continue
+      [[ "$BINARY_ONLY" == true && "$path" != *.deb ]] && continue
       if [[ "$first" == false ]] && [[ "$path" != *.deb || "$path" == *_all.deb ]]; then
         continue
       fi
@@ -67,13 +75,20 @@ while read -r architecture; do
   ARCHITECTURES+=("$architecture")
 done < <(find "$pool" -name '*.deb' | sed 's/.*_//; s/\.deb$//' | grep -vx all | sort -u)
 
-indexes=("$dists/main/source/Sources")
+indexes=()
+if [[ "$BINARY_ONLY" == false ]]; then
+  indexes+=("$dists/main/source/Sources")
+fi
 for architecture in "${ARCHITECTURES[@]}"; do
   mkdir -p "$dists/main/binary-$architecture"
   apt-ftparchive --arch "$architecture" packages "$pool" > "$dists/main/binary-$architecture/Packages"
   indexes+=("$dists/main/binary-$architecture/Packages")
 done
-apt-ftparchive sources "$pool" > "$dists/main/source/Sources"
+if [[ "$BINARY_ONLY" == false ]]; then
+  apt-ftparchive sources "$pool" > "$dists/main/source/Sources"
+else
+  rm -rf "$dists/main/source"
+fi
 for index in "${indexes[@]}"; do
   xz -k -f "$index"
   gzip -k -f -n "$index"

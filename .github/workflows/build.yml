@@ -1,8 +1,9 @@
 name: Build packages
 
-# Builds every Danphe package for Debian 13 from this repository and keeps
-# them as a downloadable artifact. Publishing them as the update server and
-# building the installer image come after this.
+# Builds every Danphe package for Debian 13 from this repository, signs them
+# into an update server, installs the desktop from it on a clean system, and
+# only then publishes it on GitHub Pages:
+#   https://c-bibek.github.io/chaulagain-os/debian
 
 on:
   push:
@@ -81,3 +82,105 @@ jobs:
             !desktop/packaging/out/debian/*-dbgsym_*
           if-no-files-found: error
           retention-days: 14
+
+  repository:
+    name: Update server
+    needs: build
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download packages
+        uses: actions/download-artifact@v8
+        with:
+          pattern: packages-*
+          path: out
+
+      # Only the .deb packages go on the server: the sources are this repository.
+      - name: Index and sign
+        env:
+          SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          docker run --rm \
+            -v "$PWD:/work" \
+            -w /work \
+            -e SIGNING_KEY \
+            debian:trixie \
+            bash -euo pipefail -c '
+              apt-get update
+              apt-get install -y --no-install-recommends apt-utils devscripts gnupg xz-utils
+              gpg --batch --import <<< "$SIGNING_KEY"
+              desktop/packaging/debian/publish.sh --sign --binary-only trixie-nightly site/debian out/packages-amd64
+            '
+          sudo chown -R "$(id -u):$(id -g)" site
+          desktop/packaging/web/index.sh > site/index.html
+          cp site/index.html site/debian/index.html
+          cp desktop/packaging/web/favicon.svg site/favicon.svg
+          touch site/.nojekyll
+          du -sh site
+          echo "Packages: $(find site -name '*.deb' | wc -l), $(du -sh site | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload update server
+        uses: actions/upload-artifact@v7
+        with:
+          name: update-server
+          path: site/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  # A clean Debian 13 installs the whole desktop from the new update server,
+  # checking its signature, before anything is published.
+  install:
+    name: Test install
+    needs: repository
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Download update server
+        uses: actions/download-artifact@v8
+        with:
+          name: update-server
+          path: site
+
+      - name: Install
+        run: |
+          docker run --rm \
+            -v "$PWD/site/debian:/repo:ro" \
+            -e DEBIAN_FRONTEND=noninteractive \
+            debian:trixie \
+            bash -euo pipefail -c '
+              echo "deb [signed-by=/repo/danphe.asc] file:/repo trixie-nightly main" > /etc/apt/sources.list.d/danphe.list
+              apt-get update
+              apt-get install -y danphe-desktop
+              dpkg -l | grep danphe
+            '
+
+  publish:
+    name: Publish
+    needs: install
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+
+    steps:
+      - name: Download update server
+        uses: actions/download-artifact@v8
+        with:
+          name: update-server
+          path: site
+
+      - name: Upload to Pages
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+      - name: Deploy
+        id: deploy
+        uses: actions/deploy-pages@v4

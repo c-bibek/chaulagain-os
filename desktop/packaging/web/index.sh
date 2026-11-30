@@ -6,7 +6,7 @@
 #   web/index.sh [ARCH NAME SIZE DATE]...
 set -Eeuo pipefail
 
-FINGERPRINT="5F52 7F0C B976 4BA0 AF99  BAE5 F4A4 30BC 9E10 91A7"
+FINGERPRINT="40D3 3D7D 1ECB 8827 78DB  0176 42EE 9461 833C EC69"
 BLOG="https://github.com/c-bibek/chaulagain-os"
 VERSION="$(awk '$1 == "danphe-desktop" { print $2 }' "$(dirname "$0")/../versions")"
 
@@ -18,7 +18,7 @@ header() {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>$1</title>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <style>
 :root {
   color-scheme: light dark;
@@ -67,7 +67,7 @@ footer() {
 <footer>
 Built and published by
 <a href="https://github.com/c-bibek/chaulagain-os/actions">GitHub Actions</a>
-from <a href="https://github.com/c-bibek/chaulagain-os">c-bibek/packaging</a>.
+from <a href="https://github.com/c-bibek/chaulagain-os">c-bibek/chaulagain-os</a>.
 See <a href="$BLOG">how Danphe packages are built</a>.
 </footer>
 </main>
@@ -107,9 +107,9 @@ EOF
 workflow and not changed since, with the
 <a href="https://cli.github.com/">GitHub CLI</a> 2.49 or later:</p>
 <pre><code>sha256sum -c NAME.iso.sha256
-gh attestation verify NAME.iso --repo c-bibek/packaging</code></pre>
-<p><a href="/iso/nightly/LATEST-amd64">LATEST-amd64</a> and
-<a href="/iso/nightly/LATEST-arm64">LATEST-arm64</a> always name the newest ISO,
+gh attestation verify NAME.iso --repo c-bibek/chaulagain-os</code></pre>
+<p><a href="iso/nightly/LATEST-amd64">LATEST-amd64</a> and
+<a href="iso/nightly/LATEST-arm64">LATEST-arm64</a> always name the newest ISO,
 for scripts.</p>
 
 <h2>APT repository for Debian 13</h2>
@@ -145,10 +145,10 @@ iso_file() {
 
   cat << EOF
 <div class="file">
-<div class="name"><a href="/iso/nightly/$name.iso">$name.iso</a></div>
+<div class="name"><a href="iso/nightly/$name.iso">$name.iso</a></div>
 <div class="meta">$arch &middot; $human &middot; built <time datetime="$stamp">$built</time> &middot;
-<a href="/iso/nightly/$name.iso.sha256">SHA-256</a> &middot;
-<a href="/iso/nightly/$name.packages">package list</a></div>
+<a href="iso/nightly/$name.iso.sha256">SHA-256</a> &middot;
+<a href="iso/nightly/$name.packages">package list</a></div>
 </div>
 EOF
 }
