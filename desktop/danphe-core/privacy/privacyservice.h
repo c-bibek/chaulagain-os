@@ -39,7 +39,7 @@ public:
 
 private:
     // Applies after polkit allowed the caller, and answers the call.
-    void authorize(danphe::base::dbus::MethodCall &call, std::function<void()> apply);
+    void authorize(danphe::base::dbus::MethodCall &call, const char *action, std::function<void()> apply);
     void applyCamera(bool enabled);
     void applyMicrophone(bool enabled);
     std::string flagPath(const char *device) const;
