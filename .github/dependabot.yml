@@ -1,0 +1,8 @@
+# Proposes updates to the pinned workflow actions once a week, as pull
+# requests that change the commit and the release named beside it.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

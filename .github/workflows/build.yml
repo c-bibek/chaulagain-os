@@ -13,6 +13,8 @@ on:
       - .github/workflows/build.yml
   workflow_dispatch:
 
+# Every action is pinned to a full commit, with its release in a comment, so a
+# moved tag cannot change what runs here. A weekly check proposes updates.
 permissions:
   contents: read
 
@@ -39,12 +41,14 @@ jobs:
           df -h /
 
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # The graphics library is built from source; its checkout is kept
       # between runs, keyed on the revision the fetch script pins.
       - name: Cache Skia
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: desktop/danphe-toolkit/third_party/skia
           key: skia-${{ matrix.arch }}-${{ hashFiles('desktop/danphe-toolkit/scripts/fetch-skia.sh') }}
@@ -74,7 +78,7 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" desktop/packaging/out
 
       - name: Upload packages
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages-${{ matrix.arch }}
           path: |
@@ -90,12 +94,14 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # By name, into a folder of its own: a single artifact matched by a
       # pattern is unpacked straight into the path, not a subfolder.
       - name: Download packages
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: packages-amd64
           path: out/packages-amd64
@@ -125,7 +131,7 @@ jobs:
           echo "Packages: $(find site -name '*.deb' | wc -l), $(du -sh site | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload update server
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: update-server
           path: site/
@@ -142,7 +148,7 @@ jobs:
 
     steps:
       - name: Download update server
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: update-server
           path: site
@@ -173,16 +179,16 @@ jobs:
 
     steps:
       - name: Download update server
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: update-server
           path: site
 
       - name: Upload to Pages
-        uses: actions/upload-pages-artifact@v4
+        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4.0.0
         with:
           path: site
 
       - name: Deploy
         id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
