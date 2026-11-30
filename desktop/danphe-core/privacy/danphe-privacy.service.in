@@ -7,3 +7,25 @@ BusName=org.danphe.Privacy
 ExecStart=@CMAKE_INSTALL_FULL_LIBEXECDIR@/danphe-privacy
 StateDirectory=danphe-privacy
 Restart=on-failure
+
+# It runs as root but needs only the system bus, its state folder, /sys for
+# the USB cameras and /dev/snd for the capture switches; everything else is
+# read-only or out of reach.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
