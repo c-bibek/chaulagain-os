@@ -12,6 +12,7 @@
 #include <charconv>
 #include <filesystem>
 #include <format>
+#include <iterator>
 #include <string_view>
 #include <system_error>
 
@@ -28,17 +29,24 @@ constexpr auto path = "/org/danphe/ComputerControl1";
 constexpr auto key = "ComputerControl/AllowedApps";
 
 // Programs that run what they are handed, matched on the executable's name
-// with any version suffix ("python3.13", "node22").
-constexpr std::array<std::string_view, 20> kRunsAnything = {
-        "bash", "bun", "busybox", "dash", "deno", "env", "fish", "ksh", "lua", "node",
-        "nodejs", "perl", "php", "python", "ruby", "sh", "sudo", "systemd", "tcsh", "zsh",
+// with any version suffix ("python3.13", "node22"). Remembering one would
+// let any program of the user start an agent through it without asking:
+// shells and interpreters, and the launchers that start a command they are
+// given ("setsid", "nohup", "timeout", "dbus-run-session"...).
+constexpr std::string_view kRunsAnything[] = {
+        "awk", "bash", "bun", "busybox", "chroot", "chrt", "dash", "dbus", "deno", "doas",
+        "env", "expect", "find", "fish", "flock", "gawk", "gdb", "gio", "ionice", "ksh",
+        "ltrace", "lua", "make", "mawk", "nice", "node", "nodejs", "nohup", "nsenter", "perl",
+        "php", "pkexec", "python", "ruby", "runuser", "screen", "script", "setpriv", "setsid",
+        "sh", "stdbuf", "strace", "su", "sudo", "systemd", "taskset", "tclsh", "tcsh",
+        "timeout", "tmux", "unshare", "valgrind", "watch", "xargs", "zsh",
 };
 
 bool runsAnything(std::string_view name)
 {
     const size_t end = name.find_first_of("0123456789.-");
     const std::string_view stem = name.substr(0, end);
-    return std::find(kRunsAnything.begin(), kRunsAnything.end(), stem) != kRunsAnything.end();
+    return std::find(std::begin(kRunsAnything), std::end(kRunsAnything), stem) != std::end(kRunsAnything);
 }
 
 } // namespace
