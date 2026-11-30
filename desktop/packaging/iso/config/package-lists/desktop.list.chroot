@@ -1,0 +1,136 @@
+# Desktop
+danphe-desktop
+danphe-computer-use
+xwayland
+xdg-user-dirs
+
+# Live system
+live-tools
+user-setup
+sudo
+locales
+keyboard-configuration
+
+# Base
+apparmor
+ca-certificates
+libnss-systemd
+libpam-cap
+zstd
+bash-completion
+bind9-dnsutils
+curl
+file
+git
+htop
+jq
+lsof
+man-db
+nano
+openssh-client
+psmisc
+ripgrep
+unzip
+usbutils
+xz-utils
+zip
+
+# Time, for the automatic setting in Date & Time
+systemd-timesyncd
+
+# Memory and thermals
+systemd-zram-generator
+#if ARCHITECTURES amd64
+thermald
+#endif
+
+#if ARCHITECTURES amd64
+# Processor microcode
+amd64-microcode
+intel-microcode
+#endif
+
+# Graphics and video decoding
+mesa-va-drivers
+mesa-vulkan-drivers
+#if ARCHITECTURES amd64
+intel-media-va-driver
+#endif
+va-driver-all
+
+# Network
+iw
+wireless-regdb
+wpasupplicant
+dnsmasq-base
+publicsuffix
+avahi-daemon
+libnss-mdns
+
+# Mobile broadband
+modemmanager
+usb-modeswitch
+ppp
+
+# Audio
+pipewire-audio
+alsa-ucm-conf
+alsa-topology-conf
+rtkit
+
+# Authorization
+pkexec
+
+# Software Update
+packagekit
+
+# Crash reports
+systemd-coredump
+
+# Input method
+fcitx5
+fcitx5-frontend-all
+fcitx5-config-qt
+
+# Qt and GTK applications
+qt6-wayland
+qt6-svg-plugins
+qtwayland5
+librsvg2-common
+at-spi2-core
+appmenu-gtk3-module
+
+# Disks and devices
+ntfs-3g
+exfatprogs
+systemd-cryptsetup
+libmtp-runtime
+usbmuxd
+
+# Fonts
+fonts-inter
+fonts-liberation
+fonts-noto-core
+fonts-noto-cjk
+fonts-noto-mono
+fonts-noto-color-emoji
+
+# Utility
+chromium
+chromium-sandbox
+fastfetch
+
+# Installer, with the boot loader programs it puts on the disk
+danphe-installer
+efibootmgr
+os-prober
+shim-signed
+#if ARCHITECTURES amd64
+grub-efi-amd64-bin
+grub-efi-amd64-signed
+grub-pc-bin
+#endif
+#if ARCHITECTURES arm64
+grub-efi-arm64-bin
+grub-efi-arm64-signed
+#endif

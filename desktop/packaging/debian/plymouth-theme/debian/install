@@ -1,0 +1,4 @@
+danphe-logo /usr/share/plymouth/themes/
+danphe-text /usr/share/plymouth/themes/
+grub/danphe /usr/share/grub/themes/
+debian/danphe-plymouth-theme.cfg /etc/default/grub.d/

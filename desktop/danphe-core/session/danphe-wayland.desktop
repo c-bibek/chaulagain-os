@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Danphe (Wayland)
+Comment=Danphe desktop session
+Exec=/usr/bin/danphe-wayland-session
+TryExec=/usr/bin/danphe-compositor
+Type=Application
+DesktopNames=Danphe;
+X-GDM-SessionRegisters=true

@@ -1,0 +1,60 @@
+// Copyright 2026 Reion Wong <reionwong@gmail.com>
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+#ifndef DANPHE_CORE_SCOPED_FD_H_
+#define DANPHE_CORE_SCOPED_FD_H_
+
+#include <unistd.h>
+
+#include <utility>
+
+namespace danphe {
+
+class ScopedFd
+{
+public:
+    ScopedFd() = default;
+
+    explicit ScopedFd(int fd)
+        : m_fd(fd)
+    {
+    }
+
+    ScopedFd(const ScopedFd&) = delete;
+    ScopedFd& operator=(const ScopedFd&) = delete;
+
+    ScopedFd(ScopedFd&& other) noexcept
+        : m_fd(other.release())
+    {
+    }
+
+    ScopedFd& operator=(ScopedFd&& other) noexcept
+    {
+        if (this != &other)
+            reset(other.release());
+        return *this;
+    }
+
+    ~ScopedFd() { reset(); }
+
+    int get() const { return m_fd; }
+
+    bool isValid() const { return m_fd >= 0; }
+
+    int release() { return std::exchange(m_fd, -1); }
+
+    void reset(int fd = -1)
+    {
+        if (m_fd >= 0 && m_fd != fd)
+            ::close(m_fd);
+        m_fd = fd;
+    }
+
+private:
+    int m_fd = -1;
+};
+
+} // namespace danphe
+
+#endif // DANPHE_CORE_SCOPED_FD_H_

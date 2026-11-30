@@ -1,0 +1,657 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: danphe-calendar\n"
+"Report-Msgid-Bugs-To: https://github.com/danphe\n"
+"POT-Creation-Date: 2026-11-20 18:46+0800\n"
+"PO-Revision-Date: 2026-11-29 12:00+0800\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: uk\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+#: src/calendarmodel.cpp
+msgid "Personal"
+msgstr "Особистий"
+
+#: src/calendarmodel.cpp
+msgid "Undo New Event"
+msgstr "Скасувати створення події"
+
+#: src/calendarmodel.cpp
+msgid "Undo Edit"
+msgstr "Скасувати зміну"
+
+#: src/calendarmodel.cpp
+msgid "Undo Delete"
+msgstr "Скасувати видалення"
+
+#: src/calendarmodel.cpp
+msgid "Undo Move"
+msgstr "Скасувати переміщення"
+
+#: src/reminderservice.cpp
+msgid "Today, all day"
+msgstr "Сьогодні, увесь день"
+
+#: src/reminderservice.cpp
+msgid "Tomorrow, all day"
+msgstr "Завтра, увесь день"
+
+#. TRANSLATORS: a time range, such as "9:00 – 10:00".
+#: src/reminderservice.cpp src/ui/eventviews.cpp src/ui/timegridview.cpp
+#, python-brace-format
+msgid "{start} – {end}"
+msgstr "{start} – {end}"
+
+#: src/reminderservice.cpp
+#, python-brace-format
+msgid "Tomorrow, {time}"
+msgstr "Завтра, {time}"
+
+#. TRANSLATORS: a reminder's date and time, such as "Wednesday, 7 October, 9:00 – 10:00".
+#: src/reminderservice.cpp
+#, python-brace-format
+msgid "{date}, {time}"
+msgstr "{date}, {time}"
+
+#: src/reminderservice.cpp
+#, python-brace-format
+msgid "Snooze {n} Minute"
+msgid_plural "Snooze {n} Minutes"
+msgstr[0] "Відкласти на {n} хвилину"
+msgstr[1] "Відкласти на {n} хвилини"
+msgstr[2] "Відкласти на {n} хвилин"
+
+#: src/reminderservice.cpp src/ui/calendarwindow.cpp src/ui/eventdialog.cpp
+#: src/ui/eventviews.cpp src/ui/searchresults.cpp
+msgid "New Event"
+msgstr "Нова подія"
+
+#: src/subscriptions.cpp
+msgid "The calendar could not be reached."
+msgstr "Не вдалося зв’язатися з календарем."
+
+#: src/subscriptions.cpp
+#, python-brace-format
+msgid "The server answered with error {status}."
+msgstr "Сервер відповів помилкою {status}."
+
+#: src/subscriptions.cpp
+msgid "There is no calendar at this address."
+msgstr "За цією адресою немає календаря."
+
+#: src/subscriptions.cpp src/ui/dialogs.cpp
+msgid "This is not a web address."
+msgstr "Це не вебадреса."
+
+#: src/subscriptions.cpp
+msgid "The calendar could not be read."
+msgstr "Не вдалося прочитати календар."
+
+#: src/subscriptions.cpp
+msgid "The calendar could not be saved."
+msgstr "Не вдалося зберегти календар."
+
+#: src/subscriptions.cpp
+msgid "This calendar is not a subscription."
+msgstr "Цей календар не є підпискою."
+
+#: src/ui/calendarwindow.cpp src/ui/eventdialog.cpp danphe-calendar.desktop
+msgid "Calendar"
+msgstr "Календар"
+
+#: src/ui/calendarwindow.cpp
+msgid "Save changes to this repeating event?"
+msgstr "Зберегти зміни в цій повторюваній події?"
+
+#: src/ui/calendarwindow.cpp
+msgid "The new repeat applies to this and the following events."
+msgstr "Нове повторення стосується цієї та наступних подій."
+
+#: src/ui/calendarwindow.cpp
+msgid "Change only this event, or this and the events after it?"
+msgstr "Змінити лише цю подію чи цю та всі наступні?"
+
+#: src/ui/calendarwindow.cpp
+msgid "Only This Event"
+msgstr "Лише цю подію"
+
+#: src/ui/calendarwindow.cpp
+msgid "All Events"
+msgstr "Усі події"
+
+#: src/ui/calendarwindow.cpp
+msgid "All Future Events"
+msgstr "Усі майбутні події"
+
+#: src/ui/calendarwindow.cpp
+#, python-brace-format
+msgid "“{title}” deleted"
+msgstr "«{title}» видалено"
+
+#: src/ui/calendarwindow.cpp
+msgid "Undo"
+msgstr "Скасувати"
+
+#: src/ui/calendarwindow.cpp
+#, python-brace-format
+msgid "Delete “{title}”?"
+msgstr "Видалити «{title}»?"
+
+#: src/ui/calendarwindow.cpp
+msgid "This is a repeating event."
+msgstr "Це повторювана подія."
+
+#: src/ui/calendarwindow.cpp
+msgid "Move this repeating event?"
+msgstr "Перемістити цю повторювану подію?"
+
+#: src/ui/calendarwindow.cpp
+msgid "Move only this event, or this and the events after it?"
+msgstr "Перемістити лише цю подію чи цю та всі наступні?"
+
+#: src/ui/calendarwindow.cpp
+msgid "Show Details…"
+msgstr "Показати подробиці…"
+
+#: src/ui/calendarwindow.cpp
+msgid "Edit…"
+msgstr "Змінити…"
+
+#: src/ui/calendarwindow.cpp
+msgid "Delete"
+msgstr "Видалити"
+
+#: src/ui/calendarwindow.cpp
+msgid "New All-Day Event"
+msgstr "Нова подія на весь день"
+
+#: src/ui/calendarwindow.cpp
+msgid "Refresh"
+msgstr "Оновити"
+
+#: src/ui/calendarwindow.cpp
+msgid "Export…"
+msgstr "Експортувати…"
+
+#: src/ui/calendarwindow.cpp
+msgid "Unsubscribe…"
+msgstr "Скасувати підписку…"
+
+#: src/ui/calendarwindow.cpp
+msgid "Delete…"
+msgstr "Видалити…"
+
+#: src/ui/calendarwindow.cpp
+#, python-brace-format
+msgid "Subscribed to “{name}”"
+msgstr "Ви підписалися на «{name}»"
+
+#: src/ui/calendarwindow.cpp
+#, python-brace-format
+msgid "“{name}” could not be refreshed. {error}"
+msgstr "Не вдалося оновити «{name}». {error}"
+
+#: src/ui/calendarwindow.cpp
+#, python-brace-format
+msgid "Unsubscribe from “{name}”?"
+msgstr "Скасувати підписку на «{name}»?"
+
+#: src/ui/calendarwindow.cpp
+msgid "Its events are removed from this computer."
+msgstr "Його події буде вилучено з цього комп’ютера."
+
+#: src/ui/calendarwindow.cpp
+msgid "Unsubscribe"
+msgstr "Скасувати підписку"
+
+#: src/ui/calendarwindow.cpp
+#, python-brace-format
+msgid "Delete “{name}”?"
+msgstr "Видалити «{name}»?"
+
+#: src/ui/calendarwindow.cpp
+#, python-brace-format
+msgid "Its event is moved to the trash."
+msgid_plural "Its {n} events are moved to the trash."
+msgstr[0] "Його {n} подію буде переміщено до смітника."
+msgstr[1] "Його {n} події буде переміщено до смітника."
+msgstr[2] "Його {n} подій буде переміщено до смітника."
+
+#: src/ui/calendarwindow.cpp
+msgid "Export"
+msgstr "Експортувати"
+
+#. TRANSLATORS: keep the ASCII parentheses and the pattern in them unchanged.
+#: src/ui/calendarwindow.cpp
+msgid "Calendar files (*.ics)"
+msgstr "Файли календаря (*.ics)"
+
+#: src/ui/calendarwindow.cpp
+msgid "The calendar could not be exported."
+msgstr "Не вдалося експортувати календар."
+
+#: src/ui/calendarwindow.cpp
+msgid "No events could be read from the file."
+msgstr "Не вдалося прочитати жодної події з файлу."
+
+#: src/ui/calendarwindow.cpp
+#, python-brace-format
+msgid "{n} event imported"
+msgid_plural "{n} events imported"
+msgstr[0] "Імпортовано {n} подію"
+msgstr[1] "Імпортовано {n} події"
+msgstr[2] "Імпортовано {n} подій"
+
+#: src/ui/calendarwindow.cpp src/ui/dialogs.cpp
+msgid "Import"
+msgstr "Імпортувати"
+
+#. TRANSLATORS: keep the ASCII parentheses and the pattern in them unchanged.
+#: src/ui/calendarwindow.cpp
+msgid "All files (*)"
+msgstr "Усі файли (*)"
+
+#: src/ui/calendarwindow.cpp
+msgid "Keeps track of your events."
+msgstr "Стежить за вашими подіями."
+
+#: src/ui/calendarwindow.cpp
+msgid "About Calendar"
+msgstr "Про застосунок «Календар»"
+
+#: src/ui/calendarwindow.cpp
+msgid "Settings…"
+msgstr "Налаштування…"
+
+#: src/ui/calendarwindow.cpp
+msgid "Hide Calendar"
+msgstr "Сховати «Календар»"
+
+#: src/ui/calendarwindow.cpp
+msgid "Quit Calendar"
+msgstr "Вийти з «Календаря»"
+
+#: src/ui/calendarwindow.cpp
+msgid "File"
+msgstr "Файл"
+
+#: src/ui/calendarwindow.cpp
+msgid "New Calendar…"
+msgstr "Новий календар…"
+
+#: src/ui/calendarwindow.cpp
+msgid "New Subscription…"
+msgstr "Нова підписка…"
+
+#: src/ui/calendarwindow.cpp
+msgid "Import…"
+msgstr "Імпортувати…"
+
+#: src/ui/calendarwindow.cpp
+msgid "Edit"
+msgstr "Редагування"
+
+#: src/ui/calendarwindow.cpp
+msgid "Edit Event…"
+msgstr "Змінити подію…"
+
+#: src/ui/calendarwindow.cpp
+msgid "Find"
+msgstr "Знайти"
+
+#: src/ui/calendarwindow.cpp
+msgid "View"
+msgstr "Вигляд"
+
+#: src/ui/calendarwindow.cpp src/ui/headerbar.cpp
+msgid "Day"
+msgstr "День"
+
+#: src/ui/calendarwindow.cpp src/ui/headerbar.cpp
+msgid "Week"
+msgstr "Тиждень"
+
+#: src/ui/calendarwindow.cpp src/ui/headerbar.cpp
+msgid "Month"
+msgstr "Місяць"
+
+#: src/ui/calendarwindow.cpp src/ui/headerbar.cpp
+msgid "Year"
+msgstr "Рік"
+
+#: src/ui/calendarwindow.cpp
+msgid "Hide Sidebar"
+msgstr "Сховати бічну панель"
+
+#: src/ui/calendarwindow.cpp
+msgid "Go to Today"
+msgstr "Перейти до сьогодні"
+
+#: src/ui/calendarwindow.cpp
+msgid "Previous"
+msgstr "Назад"
+
+#: src/ui/calendarwindow.cpp
+msgid "Next"
+msgstr "Далі"
+
+#: src/ui/calendarwindow.cpp
+msgid "Show Sidebar"
+msgstr "Показати бічну панель"
+
+#: src/ui/calendarwindow.cpp
+msgid "Window"
+msgstr "Вікно"
+
+#: src/ui/calendarwindow.cpp
+msgid "Minimize"
+msgstr "Згорнути"
+
+#: src/ui/calendarwindow.cpp
+msgid "Zoom"
+msgstr "Масштабувати"
+
+#: src/ui/dialogs.cpp
+msgid "Cancel"
+msgstr "Скасувати"
+
+#: src/ui/dialogs.cpp
+msgid "Edit Calendar"
+msgstr "Змінити календар"
+
+#: src/ui/dialogs.cpp
+msgid "New Calendar"
+msgstr "Новий календар"
+
+#: src/ui/dialogs.cpp
+msgid "Name"
+msgstr "Назва"
+
+#: src/ui/dialogs.cpp src/ui/eventdialog.cpp
+msgid "Save"
+msgstr "Зберегти"
+
+#: src/ui/dialogs.cpp
+msgid "Create"
+msgstr "Створити"
+
+#: src/ui/dialogs.cpp
+msgid "Public Holidays"
+msgstr "Державні свята"
+
+#: src/ui/dialogs.cpp
+msgid "New Subscription"
+msgstr "Нова підписка"
+
+#: src/ui/dialogs.cpp
+msgid "A calendar published on the web, such as public holidays. It is kept up to date and cannot be edited."
+msgstr "Календар, опублікований в інтернеті, наприклад державні свята. Він оновлюється автоматично, і його не можна редагувати."
+
+#: src/ui/dialogs.cpp
+msgid "webcal:// or https:// address"
+msgstr "Адреса webcal:// або https://"
+
+#: src/ui/dialogs.cpp
+msgid "Subscribe"
+msgstr "Підписатися"
+
+#: src/ui/dialogs.cpp
+msgid "Subscribing…"
+msgstr "Підписка…"
+
+#: src/ui/dialogs.cpp
+msgid "Import Events"
+msgstr "Імпорт подій"
+
+#: src/ui/dialogs.cpp
+#, python-brace-format
+msgid "{n} file"
+msgid_plural "{n} files"
+msgstr[0] "{n} файл"
+msgstr[1] "{n} файли"
+msgstr[2] "{n} файлів"
+
+#: src/ui/dialogs.cpp
+msgid "Add to"
+msgstr "Додати до"
+
+#: src/ui/dialogs.cpp
+msgid "Settings"
+msgstr "Налаштування"
+
+#: src/ui/dialogs.cpp
+msgid "System Default"
+msgstr "Як у системі"
+
+#: src/ui/dialogs.cpp
+msgid "Week Starts On"
+msgstr "Початок тижня"
+
+#: src/ui/dialogs.cpp
+msgid "Show Week Numbers"
+msgstr "Показувати номери тижнів"
+
+#: src/ui/eventdialog.cpp
+msgid "Event"
+msgstr "Подія"
+
+#: src/ui/eventdialog.cpp
+msgid "Edit Event"
+msgstr "Змінити подію"
+
+#: src/ui/eventdialog.cpp
+msgid "Title"
+msgstr "Назва"
+
+#: src/ui/eventdialog.cpp
+msgid "Location"
+msgstr "Місце"
+
+#: src/ui/eventdialog.cpp
+msgid "All Day"
+msgstr "Увесь день"
+
+#: src/ui/eventdialog.cpp
+msgid "Starts"
+msgstr "Початок"
+
+#: src/ui/eventdialog.cpp
+msgid "Ends"
+msgstr "Кінець"
+
+#: src/ui/eventdialog.cpp
+msgid "The event ends before it starts."
+msgstr "Подія закінчується раніше, ніж починається."
+
+#: src/ui/eventdialog.cpp
+msgid "Never"
+msgstr "Ніколи"
+
+#: src/ui/eventdialog.cpp
+msgid "Every Day"
+msgstr "Щодня"
+
+#: src/ui/eventdialog.cpp
+msgid "Every Weekday"
+msgstr "Щобудня"
+
+#: src/ui/eventdialog.cpp
+msgid "Every Week"
+msgstr "Щотижня"
+
+#: src/ui/eventdialog.cpp
+msgid "Every Month"
+msgstr "Щомісяця"
+
+#: src/ui/eventdialog.cpp
+msgid "Every Year"
+msgstr "Щороку"
+
+#: src/ui/eventdialog.cpp
+msgid "Custom"
+msgstr "Власне"
+
+#: src/ui/eventdialog.cpp
+msgid "Repeat"
+msgstr "Повтор"
+
+#: src/ui/eventdialog.cpp
+msgid "End Repeat"
+msgstr "Кінець повтору"
+
+#: src/ui/eventdialog.cpp
+msgid "On Date"
+msgstr "У дату"
+
+#. TRANSLATORS: as in "After 3 times".
+#: src/ui/eventdialog.cpp
+msgid "After"
+msgstr "Після"
+
+#: src/ui/eventdialog.cpp
+msgid "Alert"
+msgstr "Нагадування"
+
+#: src/ui/eventdialog.cpp
+msgid "Notes"
+msgstr "Нотатки"
+
+#: src/ui/eventdialog.cpp
+msgid "Delete Event"
+msgstr "Видалити подію"
+
+#: src/ui/eventdialog.cpp
+msgid "Add"
+msgstr "Додати"
+
+#: src/ui/eventdialog.cpp
+msgid "None"
+msgstr "Немає"
+
+#: src/ui/eventdialog.cpp
+msgid "On the Day (9:00)"
+msgstr "У день події (9:00)"
+
+#: src/ui/eventdialog.cpp
+#, python-brace-format
+msgid "{n} Day Before (9:00)"
+msgid_plural "{n} Days Before (9:00)"
+msgstr[0] "За {n} день (9:00)"
+msgstr[1] "За {n} дні (9:00)"
+msgstr[2] "За {n} днів (9:00)"
+
+#: src/ui/eventdialog.cpp
+#, python-brace-format
+msgid "{n} Week Before (9:00)"
+msgid_plural "{n} Weeks Before (9:00)"
+msgstr[0] "За {n} тиждень (9:00)"
+msgstr[1] "За {n} тижні (9:00)"
+msgstr[2] "За {n} тижнів (9:00)"
+
+#: src/ui/eventdialog.cpp
+msgid "At Time of Event"
+msgstr "У час події"
+
+#: src/ui/eventdialog.cpp
+#, python-brace-format
+msgid "{n} Minute Before"
+msgid_plural "{n} Minutes Before"
+msgstr[0] "За {n} хвилину"
+msgstr[1] "За {n} хвилини"
+msgstr[2] "За {n} хвилин"
+
+#: src/ui/eventdialog.cpp
+#, python-brace-format
+msgid "{n} Hour Before"
+msgid_plural "{n} Hours Before"
+msgstr[0] "За {n} годину"
+msgstr[1] "За {n} години"
+msgstr[2] "За {n} годин"
+
+#: src/ui/eventdialog.cpp
+#, python-brace-format
+msgid "{n} Day Before"
+msgid_plural "{n} Days Before"
+msgstr[0] "За {n} день"
+msgstr[1] "За {n} дні"
+msgstr[2] "За {n} днів"
+
+#: src/ui/eventdialog.cpp
+#, python-brace-format
+msgid "{n} Week Before"
+msgid_plural "{n} Weeks Before"
+msgstr[0] "За {n} тиждень"
+msgstr[1] "За {n} тижні"
+msgstr[2] "За {n} тижнів"
+
+#. TRANSLATORS: after "After" and a number field, as in "After 3 times".
+#: src/ui/eventdialog.cpp
+msgid "time"
+msgid_plural "times"
+msgstr[0] "разу"
+msgstr[1] "разів"
+msgstr[2] "разів"
+
+#. TRANSLATORS: the events of a day that do not fit in it, as in "3 more".
+#: src/ui/eventviews.cpp
+#, python-brace-format
+msgid "{n} more"
+msgid_plural "{n} more"
+msgstr[0] "ще {n}"
+msgstr[1] "ще {n}"
+msgstr[2] "ще {n}"
+
+#. TRANSLATORS: an event that began on an earlier day, such as "until 10:00".
+#: src/ui/eventviews.cpp
+#, python-brace-format
+msgid "until {time}"
+msgstr "до {time}"
+
+#: src/ui/headerbar.cpp
+msgid "Search events"
+msgstr "Шукати події"
+
+#: src/ui/headerbar.cpp src/ui/searchresults.cpp
+msgid "Today"
+msgstr "Сьогодні"
+
+#: src/ui/searchresults.cpp
+msgid "All day"
+msgstr "Увесь день"
+
+#: src/ui/searchresults.cpp
+msgid "Tomorrow"
+msgstr "Завтра"
+
+#: src/ui/searchresults.cpp
+msgid "No Events Found"
+msgstr "Подій не знайдено"
+
+#: src/ui/sidebar.cpp
+msgid "Calendars"
+msgstr "Календарі"
+
+#: src/ui/sidebar.cpp
+msgid "Subscriptions"
+msgstr "Підписки"
+
+#. TRANSLATORS: the label of the all-day row in the day and week views, in a narrow column beside it.
+#: src/ui/timegridview.cpp
+msgid "all-day"
+msgstr "весь день"
+
+#: danphe-calendar.desktop
+msgid "Keep track of events and appointments"
+msgstr "Відстежуйте події та зустрічі"
+
+#: danphe-calendar.desktop
+msgid "Events;Appointments;Schedule;Date;"
+msgstr "Події;Зустрічі;Розклад;Дата;Календар;Events;Calendar;"
+
+#: danphe-calendar-reminders.desktop
+msgid "Calendar Reminders"
+msgstr "Нагадування «Календаря»"

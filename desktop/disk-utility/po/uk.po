@@ -1,0 +1,2462 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: danphe-disk-utility\n"
+"Report-Msgid-Bugs-To: https://github.com/danphe\n"
+"POT-Creation-Date: 2026-11-21 01:52+0800\n"
+"PO-Revision-Date: 2026-11-29 12:00+0800\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: uk\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+#: src/actions.cpp src/views/diskwindow.cpp
+msgid "View"
+msgstr "Вигляд"
+
+#: src/actions.cpp
+msgid "Add Partition…"
+msgstr "Додати розділ…"
+
+#: src/actions.cpp
+msgid "Delete Partition…"
+msgstr "Видалити розділ…"
+
+#: src/actions.cpp
+msgid "First Aid…"
+msgstr "Перша допомога…"
+
+#: src/actions.cpp
+msgid "Partition…"
+msgstr "Розмітити…"
+
+#: src/actions.cpp
+msgid "Erase…"
+msgstr "Стерти…"
+
+#: src/actions.cpp
+msgid "Restore…"
+msgstr "Відновити…"
+
+#: src/actions.cpp
+msgid "Mount"
+msgstr "Змонтувати"
+
+#: src/actions.cpp src/dialogs/diskimages.cpp
+msgid "Unmount"
+msgstr "Демонтувати"
+
+#: src/actions.cpp
+msgid "Get Info"
+msgstr "Отримати інформацію"
+
+#: src/actions.cpp
+msgid "Eject"
+msgstr "Вийняти"
+
+#: src/actions.cpp
+msgid "Rename…"
+msgstr "Перейменувати…"
+
+#: src/actions.cpp
+msgid "Lock"
+msgstr "Заблокувати"
+
+#: src/actions.cpp
+msgid "Open Disk Image…"
+msgstr "Відкрити образ диска…"
+
+#: src/actions.cpp
+msgid "Blank Image…"
+msgstr "Порожній образ…"
+
+#: src/actions.cpp
+msgid "Image from Selection…"
+msgstr "Образ із вибраного…"
+
+#: src/actions.cpp
+msgid "An operation on this disk is in progress."
+msgstr "З цим диском виконується операція."
+
+#: src/actions.cpp
+msgid "Nothing is restored onto the system's disk: the copy would bring another volume's identity, and the computer could start from the wrong one."
+msgstr "На системний диск нічого не відновлюється: копія перенесе ідентичність іншого тому, і комп’ютер може запуститися не з того тому."
+
+#: src/actions.cpp src/dialogs/partition_plan.cpp
+#: src/dialogs/volume_actions.cpp
+msgid "A Master Boot Record holds at most four partitions."
+msgstr "Головний завантажувальний запис (MBR) містить щонайбільше чотири розділи."
+
+#: src/actions.cpp src/dialogs/partition_plan.cpp
+#: src/dialogs/volume_actions.cpp
+msgid "There is no free space for another partition."
+msgstr "Немає вільного місця для ще одного розділу."
+
+#: src/actions.cpp
+msgid "A partition in it is mounted or unlocked."
+msgstr "Один з розділів на ньому змонтовано або розблоковано."
+
+#: src/dialogs/choice_button.cpp
+#, python-brace-format
+msgid "{choice} ({reason})"
+msgstr "{choice} ({reason})"
+
+#: src/dialogs/copyprogress.cpp
+msgid "Preparing…"
+msgstr "Підготовка…"
+
+#: src/dialogs/copyprogress.cpp src/dialogs/erase.cpp src/dialogs/partition.cpp
+msgid "Stop"
+msgstr "Зупинити"
+
+#: src/dialogs/copyprogress.cpp
+msgid "Stopping…"
+msgstr "Зупинення…"
+
+#: src/dialogs/copyprogress.cpp
+msgid "Unmounting…"
+msgstr "Демонтування…"
+
+#: src/dialogs/copyprogress.cpp
+msgid "Opening…"
+msgstr "Відкриття…"
+
+#: src/dialogs/copyprogress.cpp
+msgid "Stopped. The incomplete image file was removed."
+msgstr "Зупинено. Неповний файл образу вилучено."
+
+#: src/dialogs/copyprogress.cpp
+msgid "Stopped."
+msgstr "Зупинено."
+
+#: src/dialogs/copyprogress.cpp
+msgid "The destination was overwritten in part. Restore or erase it again before you use it."
+msgstr "Призначення частково перезаписано. Перш ніж користуватися ним, відновіть або зітріть його знову."
+
+#: src/dialogs/copyprogress.cpp
+msgid "The incomplete image file was removed."
+msgstr "Неповний файл образу вилучено."
+
+#: src/dialogs/diskimages.cpp
+msgid "The new image could not be mounted."
+msgstr "Не вдалося змонтувати новий образ."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "Restoring “{name}”"
+msgstr "Відновлення «{name}»"
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "Copying “{source}” onto “{target}”."
+msgstr "Копіювання «{source}» на «{target}»."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "“{name}” was restored."
+msgstr "«{name}» відновлено."
+
+#: src/dialogs/diskimages.cpp
+msgid "A copy is in progress."
+msgstr "Виконується копіювання."
+
+#: src/dialogs/diskimages.cpp src/views/sidebar.cpp
+msgid "Disk Images"
+msgstr "Образи дисків"
+
+#: src/dialogs/diskimages.cpp
+msgid "All Files"
+msgstr "Усі файли"
+
+#: src/dialogs/diskimages.cpp
+msgid "Open Disk Image"
+msgstr "Відкрити образ диска"
+
+#: src/dialogs/diskimages.cpp
+msgid "Open"
+msgstr "Відкрити"
+
+#: src/dialogs/diskimages.cpp
+msgid "Open read-only"
+msgstr "Відкрити лише для читання"
+
+#: src/dialogs/diskimages.cpp
+msgid "Restore from Disk Image"
+msgstr "Відновити з образу диска"
+
+#: src/dialogs/diskimages.cpp
+msgid "Choose"
+msgstr "Вибрати"
+
+#: src/dialogs/diskimages.cpp
+msgid "Save Image As"
+msgstr "Зберегти образ як"
+
+#: src/dialogs/diskimages.cpp
+msgid "Save"
+msgstr "Зберегти"
+
+#: src/dialogs/diskimages.cpp
+msgid "Choose a Folder"
+msgstr "Виберіть теку"
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "“{name}” could not be opened."
+msgstr "Не вдалося відкрити «{name}»."
+
+#: src/dialogs/diskimages.cpp src/dialogs/newimage.cpp
+#: src/dialogs/volume_format.cpp
+msgid "Untitled"
+msgstr "Без назви"
+
+#: src/dialogs/diskimages.cpp
+msgid "The image could not be created."
+msgstr "Не вдалося створити образ."
+
+#: src/dialogs/diskimages.cpp
+msgid "The file is an attached disk image. Eject it first."
+msgstr "Цей файл — підключений образ диска. Спочатку вийміть його."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "The image cannot be saved on “{name}” itself. Choose a folder on another disk."
+msgstr "Образ не можна зберегти на самому «{name}». Виберіть теку на іншому диску."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "“{name}” holds the running system, so it cannot be unmounted to be read."
+msgstr "«{name}» містить запущену систему, тому його неможливо демонтувати для читання."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "Creating “{name}”"
+msgstr "Створення «{name}»"
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "Copying “{source}” into “{file}”."
+msgstr "Копіювання «{source}» у «{file}»."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "“{file}” was created."
+msgstr "«{file}» створено."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "“{name}” must be unmounted to make an image of it."
+msgstr "Щоб створити образ «{name}», його потрібно демонтувати."
+
+#: src/dialogs/diskimages.cpp
+msgid "It is unmounted, and locked when it is encrypted, before it is read, and stays so afterwards."
+msgstr "Перед читанням його буде демонтовано, а якщо його зашифровано — заблоковано, і він залишиться таким і після цього."
+
+#: src/dialogs/diskimages.cpp
+msgid "Another copy is in progress."
+msgstr "Виконується інше копіювання."
+
+#: src/dialogs/diskimages.cpp
+msgid "Wait for it to finish, or stop it first."
+msgstr "Дочекайтеся його завершення або спершу зупиніть його."
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "Erase “{name}”"
+msgstr "Стерти «{name}»"
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "Erasing “{name}” deletes every volume on it and everything stored on them. This can't be undone. Choose a name, a format and a partition scheme for it."
+msgstr "Стирання «{name}» видалить на ньому всі томи й усе, що на них зберігається. Цю дію неможливо скасувати. Виберіть для нього назву, формат і схему розділів."
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "Erasing “{name}” deletes everything stored on it. This can't be undone. Choose a name and a format for it."
+msgstr "Стирання «{name}» видалить усе, що на ньому зберігається. Цю дію неможливо скасувати. Виберіть для нього назву й формат."
+
+#: src/dialogs/erase.cpp src/dialogs/newimage.cpp src/dialogs/partition.cpp
+#: src/dialogs/rename.cpp src/dialogs/volume_actions.cpp
+#: src/udisks/properties.cpp
+msgid "Name"
+msgstr "Назва"
+
+#: src/dialogs/erase.cpp src/dialogs/newimage.cpp src/dialogs/partition.cpp
+#: src/dialogs/volume_actions.cpp src/udisks/properties.cpp
+msgid "Format"
+msgstr "Формат"
+
+#: src/dialogs/erase.cpp src/dialogs/newimage.cpp
+msgid "Scheme"
+msgstr "Схема"
+
+#: src/dialogs/erase.cpp
+msgid "Encrypt"
+msgstr "Зашифрувати"
+
+#: src/dialogs/erase.cpp src/dialogs/unlock.cpp
+msgid "Passphrase"
+msgstr "Парольна фраза"
+
+#: src/dialogs/erase.cpp src/dialogs/unlock.cpp
+msgid "Required"
+msgstr "Обов’язково"
+
+#: src/dialogs/erase.cpp src/dialogs/newimage.cpp
+msgid "Verify"
+msgstr "Повторіть"
+
+#: src/dialogs/erase.cpp
+msgid "The volume can only be read after unlocking it with the passphrase. If you forget the passphrase, the data can't be recovered."
+msgstr "Том можна буде прочитати лише після розблокування парольною фразою. Якщо ви забудете парольну фразу, дані неможливо буде відновити."
+
+#: src/dialogs/erase.cpp
+msgid "Security Options…"
+msgstr "Параметри безпеки…"
+
+#: src/dialogs/erase.cpp
+msgid "Erase"
+msgstr "Стерти"
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "needs at least {size}"
+msgstr "потрібно щонайменше {size}"
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "{format} can't be chosen: {reason}"
+msgstr "Неможливо вибрати {format}: {reason}"
+
+#: src/dialogs/erase.cpp
+msgid "The passphrases don't match."
+msgstr "Парольні фрази не збігаються."
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "A Master Boot Record reaches only the first {reach} of “{name}”; the other {rest} stay unused. Choose GUID Partition Map to use all of it."
+msgstr "Головний завантажувальний запис (MBR) охоплює лише перші {reach} «{name}»; решта {rest} залишаться невикористаними. Виберіть «Схема розділів GUID», щоб використати весь диск."
+
+#: src/dialogs/erase.cpp
+msgid "The data is overwritten with zeros first, which takes as long as writing the whole volume once."
+msgstr "Спочатку дані буде перезаписано нулями, що триває стільки ж, скільки один повний запис тому."
+
+#: src/dialogs/erase.cpp
+msgid "Quick Erase"
+msgstr "Швидке стирання"
+
+#: src/dialogs/erase.cpp
+msgid "Zero Out Data"
+msgstr "Заповнити дані нулями"
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+msgid "Done"
+msgstr "Готово"
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+#, python-brace-format
+msgid "Step {step} of {count}"
+msgstr "Крок {step} з {count}"
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+#, python-brace-format
+msgid "Stopping “{step}”…"
+msgstr "Зупинення «{step}»…"
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "“{name}” was erased."
+msgstr "«{name}» стерто."
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "“{name}” was erased only in part and has no usable volume now. Erase it again to use it."
+msgstr "«{name}» стерто лише частково, і тепер на ньому немає придатного тому. Зітріть його знову, щоб ним користуватися."
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "“{name}” was not erased; nothing stored on it was changed."
+msgstr "«{name}» не стерто; нічого з того, що на ньому зберігається, не змінено."
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{step}” was stopped before it finished."
+msgstr "«{step}» зупинено до завершення."
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{step}” was cancelled."
+msgstr "«{step}» скасовано."
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{step}” failed."
+msgstr "Не вдалося виконати «{step}»."
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{step}” failed: {message}"
+msgstr "Не вдалося виконати «{step}»: {message}"
+
+#: src/dialogs/firstaid.cpp
+msgid "Hide Details"
+msgstr "Сховати подробиці"
+
+#: src/dialogs/firstaid.cpp
+msgid "Show Details"
+msgstr "Показати подробиці"
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Checking {format} volumes needs {tool}, which is not installed."
+msgstr "Для перевірки томів {format} потрібен {tool}, який не встановлено."
+
+#: src/dialogs/firstaid.cpp src/dialogs/identity_guard.cpp
+#, python-brace-format
+msgid "“{name}” is no longer there."
+msgstr "«{name}» більше немає."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid checks every volume on the disk for errors and repairs the ones it finds. Mounted volumes are unmounted while they are checked and mounted again afterwards."
+msgstr "Перша допомога перевіряє всі томи на диску на наявність помилок і виправляє знайдені. Змонтовані томи на час перевірки демонтуються, а потім монтуються знову."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid checks every volume on the disk for errors and repairs the ones it finds."
+msgstr "Перша допомога перевіряє всі томи на диску на наявність помилок і виправляє знайдені."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid checks the volume for errors and repairs the ones it finds. The volume is unmounted while it is checked, so its files can’t be used until it’s done."
+msgstr "Перша допомога перевіряє том на наявність помилок і виправляє знайдені. На час перевірки том демонтується, тому його файлами не можна користуватися, доки перевірку не завершено."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid checks the volume for errors and repairs the ones it finds."
+msgstr "Перша допомога перевіряє том на наявність помилок і виправляє знайдені."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Run First Aid on “{name}”?"
+msgstr "Запустити першу допомогу для «{name}»?"
+
+#: src/dialogs/firstaid.cpp
+msgid "Run"
+msgstr "Запустити"
+
+#: src/dialogs/firstaid.cpp
+msgid "There are no volumes to check."
+msgstr "Немає томів для перевірки."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Checking “{name}”…"
+msgstr "Перевірка «{name}»…"
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” is no longer there. Skipped."
+msgstr "«{name}» більше немає. Пропущено."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” is locked. Unlock it to check it. Skipped."
+msgstr "«{name}» заблоковано. Розблокуйте його, щоб перевірити. Пропущено."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” holds no file system First Aid can check. Skipped."
+msgstr "«{name}» не містить файлової системи, яку може перевірити перша допомога. Пропущено."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Checking “{name}” ({device}, {format})."
+msgstr "Перевірка «{name}» ({device}, {format})."
+
+#: src/dialogs/firstaid.cpp
+msgid "unknown format"
+msgstr "невідомий формат"
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "UDisks2 could not tell whether {format} volumes can be checked. Try again later."
+msgstr "UDisks2 не вдалося визначити, чи можна перевіряти томи {format}. Спробуйте пізніше."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "{format} volumes can’t be checked: {tool} is not installed."
+msgstr "Неможливо перевірити томи {format}: не встановлено {tool}."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Unmounting “{name}”."
+msgstr "Демонтування «{name}»."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” is in use and can’t be unmounted. Close the files and quit the programs using it, then run First Aid again."
+msgstr "«{name}» використовується, і його неможливо демонтувати. Закрийте файли й вийдіть із програм, які його використовують, а потім знову запустіть першу допомогу."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” is in use by {programs} and can’t be unmounted. Close their files on it or quit them, then run First Aid again."
+msgstr "«{name}» використовують {programs}, і його неможливо демонтувати. Закрийте їхні файли на ньому або вийдіть із них, а потім знову запустіть першу допомогу."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” could not be unmounted: {message}"
+msgstr "Не вдалося демонтувати «{name}»: {message}"
+
+#: src/dialogs/firstaid.cpp
+msgid "Checking the file system."
+msgstr "Перевірка файлової системи."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "The check failed: {message}"
+msgstr "Не вдалося виконати перевірку: {message}"
+
+#: src/dialogs/firstaid.cpp
+msgid "The file system appears to be OK."
+msgstr "Схоже, файлова система в порядку."
+
+#: src/dialogs/firstaid.cpp
+msgid "The file system has errors."
+msgstr "Файлова система містить помилки."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "UDisks2 could not tell whether {format} volumes can be repaired."
+msgstr "UDisks2 не вдалося визначити, чи можна виправляти томи {format}."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "{format} volumes can’t be repaired: {tool} is not installed."
+msgstr "Неможливо виправити томи {format}: не встановлено {tool}."
+
+#: src/dialogs/firstaid.cpp
+msgid "Repairing the file system."
+msgstr "Виправлення файлової системи."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Repairing “{name}”…"
+msgstr "Виправлення «{name}»…"
+
+#: src/dialogs/firstaid.cpp
+msgid "The file system was repaired."
+msgstr "Файлову систему виправлено."
+
+#: src/dialogs/firstaid.cpp
+msgid "The file system could not be repaired."
+msgstr "Не вдалося виправити файлову систему."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "The repair failed: {message}"
+msgstr "Не вдалося виконати виправлення: {message}"
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Mounting “{name}” again."
+msgstr "Повторне монтування «{name}»."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” could not be mounted again: {message}"
+msgstr "Не вдалося знову змонтувати «{name}»: {message}"
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid was cancelled."
+msgstr "Першу допомогу скасовано."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid found errors it could not repair. Back up the data you can and erase the volume."
+msgstr "Перша допомога знайшла помилки, які не змогла виправити. Створіть резервну копію даних, які вдасться, і зітріть том."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid process has failed."
+msgstr "Не вдалося виконати першу допомогу."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid process has completed."
+msgstr "Першу допомогу завершено."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "{n} volume was skipped."
+msgid_plural "{n} volumes were skipped."
+msgstr[0] "Пропущено {n} том."
+msgstr[1] "Пропущено {n} томи."
+msgstr[2] "Пропущено {n} томів."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid"
+msgstr "Перша допомога"
+
+#: src/dialogs/identity_guard.cpp
+msgid "It was removed or replaced by another disk, so nothing more is done to it."
+msgstr "Його вилучено або замінено іншим диском, тому з ним більше нічого не виконується."
+
+#: src/dialogs/info.cpp
+msgid "S.M.A.R.T. Details…"
+msgstr "Подробиці S.M.A.R.T.…"
+
+#: src/dialogs/mount.cpp
+msgid " and "
+msgstr " і "
+
+#: src/dialogs/mount.cpp
+#, python-brace-format
+msgid "“{name}” couldn’t be mounted."
+msgstr "Не вдалося змонтувати «{name}»."
+
+#: src/dialogs/mount.cpp
+#, python-brace-format
+msgid "“{name}” couldn’t be unmounted."
+msgstr "Не вдалося демонтувати «{name}»."
+
+#: src/dialogs/mount.cpp
+#, python-brace-format
+msgid "“{name}” couldn’t be locked."
+msgstr "Не вдалося заблокувати «{name}»."
+
+#: src/dialogs/mount.cpp
+#, python-brace-format
+msgid "“{name}” couldn’t be ejected."
+msgstr "Не вдалося вийняти «{name}»."
+
+#: src/dialogs/mount.cpp
+msgid "A program is still using a file on it. Close the files and quit the programs using it, then try again."
+msgstr "Програма досі використовує файл на ньому. Закрийте файли й вийдіть із програм, які його використовують, а потім спробуйте ще раз."
+
+#: src/dialogs/mount.cpp
+#, python-brace-format
+msgid "It is in use by {programs}. Close their files on it or quit them, then try again."
+msgstr "Його використовують {programs}. Закрийте їхні файли на ньому або вийдіть із них, а потім спробуйте ще раз."
+
+#: src/dialogs/mount.cpp
+msgid "Another operation on this disk is still running."
+msgstr "Інша операція з цим диском досі виконується."
+
+#: src/dialogs/newimage.cpp
+msgid "New Blank Image"
+msgstr "Новий порожній образ"
+
+#: src/dialogs/newimage.cpp
+msgid "Save As"
+msgstr "Зберегти як"
+
+#: src/dialogs/newimage.cpp
+msgid "Where"
+msgstr "Де"
+
+#: src/dialogs/newimage.cpp
+msgid "Choose…"
+msgstr "Вибрати…"
+
+#: src/dialogs/newimage.cpp src/dialogs/partition.cpp
+#: src/dialogs/volume_actions.cpp src/udisks/properties.cpp
+msgid "Size"
+msgstr "Розмір"
+
+#: src/dialogs/newimage.cpp src/udisks/properties.cpp
+msgid "None"
+msgstr "Немає"
+
+#: src/dialogs/newimage.cpp src/udisks/properties.cpp
+msgid "Encryption"
+msgstr "Шифрування"
+
+#: src/dialogs/newimage.cpp
+msgid "Encrypted with a Password"
+msgstr "Зашифровано паролем"
+
+#: src/dialogs/newimage.cpp
+msgid "Password"
+msgstr "Пароль"
+
+#: src/dialogs/newimage.cpp
+msgid "Create"
+msgstr "Створити"
+
+#: src/dialogs/newimage.cpp
+msgid "Type a name for the image file."
+msgstr "Введіть назву файлу образу."
+
+#: src/dialogs/newimage.cpp
+msgid "The folder is no longer there."
+msgstr "Теки більше немає."
+
+#: src/dialogs/newimage.cpp
+#, python-brace-format
+msgid "A file named “{name}” already exists in this folder."
+msgstr "Файл із назвою «{name}» уже є в цій теці."
+
+#: src/dialogs/newimage.cpp
+msgid "Type a size, such as 100 MB."
+msgstr "Введіть розмір, наприклад 100 MB."
+
+#: src/dialogs/newimage.cpp
+#, python-brace-format
+msgid "A {format} image needs at least {size}."
+msgstr "Образу {format} потрібно щонайменше {size}."
+
+#: src/dialogs/newimage.cpp
+msgid "Type a password for the image."
+msgstr "Введіть пароль для образу."
+
+#: src/dialogs/newimage.cpp
+msgid "The passwords do not match."
+msgstr "Паролі не збігаються."
+
+#: src/dialogs/newimage.cpp
+msgid "Creating the file…"
+msgstr "Створення файлу…"
+
+#: src/dialogs/newimage.cpp
+msgid "Attaching the image…"
+msgstr "Підключення образу…"
+
+#: src/dialogs/newimage.cpp
+msgid "Creating the partition map…"
+msgstr "Створення схеми розділів…"
+
+#: src/dialogs/newimage.cpp
+msgid "Formatting…"
+msgstr "Форматування…"
+
+#: src/dialogs/newimage.cpp
+msgid "Mounting…"
+msgstr "Монтування…"
+
+#: src/dialogs/partition.cpp src/dialogs/volume_actions.cpp
+msgid "Add Partition"
+msgstr "Додати розділ"
+
+#: src/dialogs/partition.cpp
+msgid "Delete Partition"
+msgstr "Видалити розділ"
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "Partition “{name}”"
+msgstr "Розмітка «{name}»"
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{name}” ({size}) has no partition map. Click + to add partitions; Apply creates a GUID Partition Map for them, erasing what is on the disk."
+msgstr "«{name}» ({size}) не має схеми розділів. Натисніть +, щоб додати розділи; «Застосувати» створить для них схему розділів GUID і зітре те, що є на диску."
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "{scheme}, {size}. Click + to add a partition, drag the handles on the rim to resize. Nothing changes until you click Apply."
+msgstr "{scheme}, {size}. Натисніть +, щоб додати розділ, перетягуйте маркери на ободі, щоб змінити розмір. Нічого не зміниться, доки ви не натиснете «Застосувати»."
+
+#: src/dialogs/partition.cpp
+msgid "Revert"
+msgstr "Повернути"
+
+#: src/dialogs/partition.cpp
+msgid "Apply"
+msgstr "Застосувати"
+
+#: src/dialogs/partition.cpp
+msgid "Free Space"
+msgstr "Вільне місце"
+
+#: src/dialogs/partition.cpp src/views/detailcontent.cpp
+msgid "Unformatted"
+msgstr "Неформатований"
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "Between {minimum} and {maximum}."
+msgstr "Від {minimum} до {maximum}."
+
+#: src/dialogs/partition.cpp
+msgid "How far the filesystem can shrink is only known when it is applied; a shrink runs before anything is deleted."
+msgstr "Наскільки можна стиснути файлову систему, стає відомо лише під час застосування; стиснення виконується до будь-якого видалення."
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "Changing the format erases everything on “{name}”."
+msgstr "Зміна формату зітре все на «{name}»."
+
+#: src/dialogs/partition.cpp
+msgid "Click + to add a partition in this free space."
+msgstr "Натисніть +, щоб додати розділ у цьому вільному місці."
+
+#: src/dialogs/partition.cpp src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "{format} can't be made: {reason}"
+msgstr "Неможливо створити {format}: {reason}"
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "These steps will be taken on “{name}”, in this order:"
+msgstr "На «{name}» буде виконано такі кроки в такому порядку:"
+
+#: src/dialogs/partition.cpp
+msgid "Deleted and erased volumes lose everything stored on them. Resizing can take a while; keep the disk connected until it is done."
+msgstr "Видалені та стерті томи втратять усе, що на них зберігається. Зміна розміру може тривати довго; не від’єднуйте диск, доки її не завершено."
+
+#: src/dialogs/partition.cpp
+msgid "Resizing can take a while; keep the disk connected until it is done."
+msgstr "Зміна розміру може тривати довго; не від’єднуйте диск, доки її не завершено."
+
+#: src/dialogs/partition.cpp
+msgid "Back"
+msgstr "Назад"
+
+#: src/dialogs/partition.cpp src/udisks/properties.cpp
+#: src/views/detailcontent.cpp
+msgid "Partition"
+msgstr "Розмітити"
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{name}” was partitioned."
+msgstr "«{name}» розмічено."
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "Nothing was changed on “{name}”."
+msgstr "На «{name}» нічого не змінено."
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{name}” was partitioned only in part: “{step}” may have changed it before it failed."
+msgstr "«{name}» розмічено лише частково: «{step}» міг змінити його, перш ніж стався збій."
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{name}” was partitioned only in part: the first {count} steps were taken."
+msgstr "«{name}» розмічено лише частково: виконано кроків: {count}."
+
+#: src/dialogs/partition_plan.cpp
+msgid "Encrypted volumes can't be resized here."
+msgstr "Тут неможливо змінити розмір зашифрованих томів."
+
+#: src/dialogs/partition_plan.cpp
+msgid "The partition has no filesystem that can be resized."
+msgstr "Розділ не має файлової системи, розмір якої можна змінити."
+
+#: src/dialogs/partition_plan.cpp
+msgid "Checking whether the filesystem can be resized…"
+msgstr "Перевірка, чи можна змінити розмір файлової системи…"
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "Resizing {format} needs {tool}, which is not installed."
+msgstr "Для зміни розміру {format} потрібен {tool}, який не встановлено."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "{format} can't be resized."
+msgstr "Неможливо змінити розмір {format}."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "Unmount “{name}” to shrink it."
+msgstr "Демонтуйте «{name}», щоб зменшити його."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "Unmount “{name}” to grow it."
+msgstr "Демонтуйте «{name}», щоб збільшити його."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "Mount “{name}” to shrink it."
+msgstr "Змонтуйте «{name}», щоб зменшити його."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "Mount “{name}” to grow it."
+msgstr "Змонтуйте «{name}», щоб збільшити його."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "{format} can't shrink."
+msgstr "{format} не можна зменшити."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "{format} can't grow."
+msgstr "{format} не можна збільшити."
+
+#: src/dialogs/partition_plan.cpp src/dialogs/volume_actions.cpp
+msgid "The partition map holds no more partitions."
+msgstr "Схема розділів не вміщує більше розділів."
+
+#: src/dialogs/partition_plan.cpp
+msgid "Extended partitions and the partitions inside them can't be changed here."
+msgstr "Тут неможливо змінити розширені розділи та розділи всередині них."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "“{name}” is too small for {format}, which needs at least {size}."
+msgstr "«{name}» замалий для {format}, якому потрібно щонайменше {size}."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "“{name}” can't be resized."
+msgstr "Неможливо змінити розмір «{name}»."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "“{name}” can't be smaller than {size}."
+msgstr "«{name}» не може бути меншим за {size}."
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Unmount “{name}”"
+msgstr "Демонтувати «{name}»"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Lock “{name}”"
+msgstr "Заблокувати «{name}»"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Delete “{name}”"
+msgstr "Видалити «{name}»"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Shrink the filesystem of “{name}” to {size}"
+msgstr "Зменшити файлову систему «{name}» до {size}"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Resize “{name}” to {size}"
+msgstr "Змінити розмір «{name}» на {size}"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Grow the filesystem of “{name}” to fill its partition"
+msgstr "Збільшити файлову систему «{name}» на весь розділ"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Create a {scheme} on “{name}”"
+msgstr "Створити {scheme} на «{name}»"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Erase “{name}” as encrypted {format}"
+msgstr "Стерти «{name}» як зашифрований {format}"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Erase “{name}” as {format}"
+msgstr "Стерти «{name}» як {format}"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Create “{name}”, encrypted {format}, {size}"
+msgstr "Створити «{name}», зашифрований {format}, {size}"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Create “{name}”, {format}, {size}"
+msgstr "Створити «{name}», {format}, {size}"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Rename “{name}” to “{label}”"
+msgstr "Перейменувати «{name}» на «{label}»"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Unmounting “{name}”…"
+msgstr "Демонтування «{name}»…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Locking “{name}”…"
+msgstr "Блокування «{name}»…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Deleting “{name}”…"
+msgstr "Видалення «{name}»…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Resizing the filesystem of “{name}”…"
+msgstr "Зміна розміру файлової системи «{name}»…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Resizing “{name}”…"
+msgstr "Зміна розміру «{name}»…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Creating the partition map on “{name}”…"
+msgstr "Створення схеми розділів на «{name}»…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Erasing “{name}”…"
+msgstr "Стирання «{name}»…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Creating “{name}”…"
+msgstr "Створення «{name}»…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Renaming “{name}”…"
+msgstr "Перейменування «{name}»…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "“{name}” is no longer the one the changes were made for."
+msgstr "«{name}» уже не той, для якого вносилися зміни."
+
+#: src/dialogs/plan_runner.cpp src/images/transfer.cpp
+msgid "The disk was removed or replaced by another."
+msgstr "Диск вилучено або замінено іншим."
+
+#: src/dialogs/rename.cpp
+msgid "Rename Volume"
+msgstr "Перейменування тому"
+
+#: src/dialogs/rename.cpp
+msgid "Rename"
+msgstr "Перейменувати"
+
+#: src/dialogs/rename.cpp
+#, python-brace-format
+msgid "{format} names have up to {n} characters and are kept in capitals."
+msgstr "Назви {format} мають до {n} символів і зберігаються великими літерами."
+
+#: src/dialogs/rename.cpp
+#, python-brace-format
+msgid "{format} names have up to {n} characters."
+msgstr "Назви {format} мають до {n} символів."
+
+#: src/dialogs/rename.cpp
+msgid "The volume could not be renamed."
+msgstr "Не вдалося перейменувати том."
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "Restore “{name}”"
+msgstr "Відновити «{name}»"
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "Choose a volume, disk or disk image to copy onto “{name}”. Everything on “{name}” is erased and replaced with the copy."
+msgstr "Виберіть том, диск або образ диска, який буде скопійовано на «{name}». Усе на «{name}» буде стерто й замінено копією."
+
+#: src/dialogs/restore.cpp
+msgid "Restore From"
+msgstr "Відновити з"
+
+#: src/dialogs/restore.cpp
+msgid "Image…"
+msgstr "Образ…"
+
+#: src/dialogs/restore.cpp
+msgid "Restore"
+msgstr "Відновити"
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "{name} ({device}, {size})"
+msgstr "{name} ({device}, {size})"
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "“{name}” is no longer there. Choose another source."
+msgstr "«{name}» більше немає. Виберіть інше джерело."
+
+#: src/dialogs/restore.cpp
+msgid "Choose a disk image, or attach a disk to restore from."
+msgstr "Виберіть образ диска або під’єднайте диск, з якого потрібно відновити."
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "Everything on “{target}” is replaced with the contents of “{source}”. This cannot be undone."
+msgstr "Увесь вміст «{target}» буде замінено вмістом «{source}». Цю дію неможливо скасувати."
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "“{source}” is unmounted before it is read, and stays so afterwards."
+msgstr "«{source}» буде демонтовано перед читанням, і він залишиться демонтованим і після цього."
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "Erase “{target}”?"
+msgstr "Стерти «{target}»?"
+
+#: src/dialogs/restore.cpp
+msgid "Erase and Restore"
+msgstr "Стерти й відновити"
+
+#: src/dialogs/restore.cpp
+msgid "The restore could not start."
+msgstr "Не вдалося почати відновлення."
+
+#: src/dialogs/smart.cpp src/udisks/properties.cpp
+msgid "S.M.A.R.T."
+msgstr "S.M.A.R.T."
+
+#: src/dialogs/smart.cpp
+#, python-brace-format
+msgid "The attributes could not be read: {message}"
+msgstr "Не вдалося прочитати атрибути: {message}"
+
+#: src/dialogs/smart.cpp
+#, python-brace-format
+msgid "The self-test could not be started: {message}"
+msgstr "Не вдалося запустити самоперевірку: {message}"
+
+#: src/dialogs/smart.cpp
+msgid "Status"
+msgstr "Стан"
+
+#: src/dialogs/smart.cpp src/udisks/properties.cpp
+msgid "Temperature"
+msgstr "Температура"
+
+#: src/dialogs/smart.cpp src/udisks/properties.cpp
+msgid "Powered On"
+msgstr "Час роботи"
+
+#: src/dialogs/smart.cpp src/udisks/properties.cpp
+msgid "Bad Sectors"
+msgstr "Пошкоджені сектори"
+
+#: src/dialogs/smart.cpp src/udisks/properties.cpp
+msgid "Critical Warnings"
+msgstr "Критичні попередження"
+
+#: src/dialogs/smart.cpp
+msgid "Self-Test"
+msgstr "Самоперевірка"
+
+#: src/dialogs/smart.cpp
+msgid "Last Read"
+msgstr "Останнє читання"
+
+#: src/dialogs/smart.cpp
+msgid "Attributes"
+msgstr "Атрибути"
+
+#: src/dialogs/smart.cpp
+#, python-brace-format
+msgid "Failing: {value}"
+msgstr "Збій: {value}"
+
+#: src/dialogs/smart.cpp
+msgid "Health"
+msgstr "Справність"
+
+#: src/dialogs/smart.cpp
+msgid "Run Self-Test"
+msgstr "Запустити самоперевірку"
+
+#: src/dialogs/unlock.cpp
+msgid "Unlock Volume"
+msgstr "Розблокування тому"
+
+#: src/dialogs/unlock.cpp
+#, python-brace-format
+msgid "Enter the passphrase to unlock “{name}”."
+msgstr "Введіть парольну фразу, щоб розблокувати «{name}»."
+
+#: src/dialogs/unlock.cpp
+msgid "Unlock"
+msgstr "Розблокувати"
+
+#: src/dialogs/unlock.cpp
+msgid "The passphrase is incorrect."
+msgstr "Неправильна парольна фраза."
+
+#: src/dialogs/unlock.cpp
+msgid "The volume could not be unlocked."
+msgstr "Не вдалося розблокувати том."
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "Up to {size} of free space, from {offset} into the disk."
+msgstr "До {size} вільного місця, починаючи з {offset} від початку диска."
+
+#: src/dialogs/volume_actions.cpp
+msgid "Add"
+msgstr "Додати"
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "{format} needs at least {size}."
+msgstr "{format} потрібно щонайменше {size}."
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "Added “{name}”."
+msgstr "Додано «{name}»."
+
+#: src/dialogs/volume_actions.cpp
+msgid "The partition could not be added."
+msgstr "Не вдалося додати розділ."
+
+#: src/dialogs/volume_actions.cpp
+msgid "Everything stored on the partition is deleted. This can't be undone."
+msgstr "Усе, що зберігається на розділі, буде видалено. Цю дію неможливо скасувати."
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "“{name}”"
+msgstr "«{name}»"
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "The partitions in it, {names}, and everything stored on them are deleted. This can't be undone."
+msgstr "Розділи в ньому, {names}, і все, що на них зберігається, буде видалено. Цю дію неможливо скасувати."
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "Delete “{name}”?"
+msgstr "Видалити «{name}»?"
+
+#: src/dialogs/volume_actions.cpp
+msgid "Delete"
+msgstr "Видалити"
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "Deleted “{name}”."
+msgstr "«{name}» видалено."
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "“{name}” could not be deleted."
+msgstr "Не вдалося видалити «{name}»."
+
+#: src/dialogs/volume_format.cpp
+msgid "FAT32 (MS-DOS)"
+msgstr "FAT32 (MS-DOS)"
+
+#: src/dialogs/volume_format.cpp src/udisks/describe.cpp
+#: src/udisks/properties.cpp
+msgid "Swap"
+msgstr "Підкачка"
+
+#: src/dialogs/volume_format.cpp
+msgid "The name can't contain control characters."
+msgstr "Назва не може містити керівних символів."
+
+#: src/dialogs/volume_format.cpp
+msgid "FAT32 names can only use unaccented letters, digits and simple punctuation."
+msgstr "У назвах FAT32 можна використовувати лише літери без діакритичних знаків, цифри та прості розділові знаки."
+
+#: src/dialogs/volume_format.cpp
+#, python-brace-format
+msgid "FAT32 names can't contain “{character}”."
+msgstr "Назви FAT32 не можуть містити «{character}»."
+
+#: src/dialogs/volume_format.cpp
+#, python-brace-format
+msgid "{format} names can have at most {count} characters."
+msgstr "Назви {format} можуть мати щонайбільше {count} символів."
+
+#: src/dialogs/volume_format.cpp
+#, python-brace-format
+msgid "{format} names can have at most {count} bytes."
+msgstr "Назви {format} можуть мати щонайбільше {count} байтів."
+
+#: src/dialogs/volume_format.cpp
+msgid "Checking for its tools…"
+msgstr "Перевірка наявності інструментів…"
+
+#: src/dialogs/volume_format.cpp
+msgid "Its tools are not installed."
+msgstr "Його інструменти не встановлено."
+
+#: src/dialogs/volume_format.cpp
+#, python-brace-format
+msgid "Needs {tool}, which is not installed."
+msgstr "Потрібен {tool}, який не встановлено."
+
+#: src/images/copy.cpp
+#, python-brace-format
+msgid "The source could not be read: {reason}"
+msgstr "Не вдалося прочитати джерело: {reason}"
+
+#: src/images/copy.cpp
+msgid "The destination is too small."
+msgstr "Призначення замале."
+
+#: src/images/copy.cpp
+#, python-brace-format
+msgid "The destination could not be written: {reason}"
+msgstr "Не вдалося записати призначення: {reason}"
+
+#: src/images/copy.cpp
+msgid "The source ended before all of it was read."
+msgstr "Джерело закінчилося, перш ніж його було повністю прочитано."
+
+#: src/images/copy.cpp
+#, python-brace-format
+msgid "The data could not be saved on the destination: {reason}"
+msgstr "Не вдалося зберегти дані на призначенні: {reason}"
+
+#: src/images/imagefile.cpp
+msgid "There is not enough free space for an image of that size."
+msgstr "Недостатньо вільного місця для образу такого розміру."
+
+#: src/images/imagefile.cpp
+msgid "A file with that name already exists."
+msgstr "Файл із такою назвою вже існує."
+
+#: src/images/imagefile.cpp
+#, python-brace-format
+msgid "The file could not be created: {reason}"
+msgstr "Не вдалося створити файл: {reason}"
+
+#: src/images/imagefile.cpp
+msgid "The file is too large for the disk it is on."
+msgstr "Файл завеликий для диска, на якому він міститься."
+
+#: src/images/progress.cpp
+#, python-brace-format
+msgid "{copied} of {total}"
+msgstr "{copied} з {total}"
+
+#: src/images/progress.cpp
+#, python-brace-format
+msgid "{size}/s"
+msgstr "{size}/с"
+
+#: src/images/progress.cpp
+#, python-brace-format
+msgid "About {n} second left"
+msgid_plural "About {n} seconds left"
+msgstr[0] "Залишилася близько {n} секунда"
+msgstr[1] "Залишилося близько {n} секунди"
+msgstr[2] "Залишилося близько {n} секунд"
+
+#: src/images/progress.cpp
+#, python-brace-format
+msgid "About {n} minute left"
+msgid_plural "About {n} minutes left"
+msgstr[0] "Залишилася близько {n} хвилина"
+msgstr[1] "Залишилося близько {n} хвилини"
+msgstr[2] "Залишилося близько {n} хвилин"
+
+#: src/images/progress.cpp
+#, python-brace-format
+msgid "About {n} hour left"
+msgid_plural "About {n} hours left"
+msgstr[0] "Залишилася близько {n} година"
+msgstr[1] "Залишилося близько {n} години"
+msgstr[2] "Залишилося близько {n} годин"
+
+#: src/images/progress.cpp
+#, python-brace-format
+msgid "{amount} ({rate})"
+msgstr "{amount} ({rate})"
+
+#: src/images/transfer.cpp
+msgid "The destination is no longer there."
+msgstr "Призначення більше немає."
+
+#: src/images/transfer.cpp
+msgid "A volume cannot be restored from itself."
+msgstr "Том неможливо відновити з самого себе."
+
+#: src/images/transfer.cpp
+msgid "The source and the destination overlap: one lies inside the other."
+msgstr "Джерело й призначення перекриваються: одне лежить всередині іншого."
+
+#: src/images/transfer.cpp
+#, python-brace-format
+msgid "The file is compressed ({format}). Decompress it first."
+msgstr "Файл стиснено ({format}). Спочатку розпакуйте його."
+
+#: src/images/transfer.cpp
+msgid "A disk image cannot be restored onto itself."
+msgstr "Образ диска неможливо відновити на самого себе."
+
+#: src/images/transfer.cpp
+msgid "The disk image is attached and mounted. Eject it first."
+msgstr "Образ диска підключено й змонтовано. Спочатку вийміть його."
+
+#: src/images/transfer.cpp
+msgid "The source could not be read."
+msgstr "Не вдалося прочитати джерело."
+
+#: src/images/transfer.cpp
+#, python-brace-format
+msgid "The source ({source}) is larger than the destination ({destination})."
+msgstr "Джерело ({source}) більше за призначення ({destination})."
+
+#: src/images/transfer.cpp
+msgid "The source is empty."
+msgstr "Джерело порожнє."
+
+#: src/images/transfer.cpp
+#, python-brace-format
+msgid "The source could not be opened: {reason}"
+msgstr "Не вдалося відкрити джерело: {reason}"
+
+#: src/images/transfer.cpp
+msgid "The source could not be opened."
+msgstr "Не вдалося відкрити джерело."
+
+#: src/images/transfer.cpp
+#, python-brace-format
+msgid "The destination could not be opened: {reason}"
+msgstr "Не вдалося відкрити призначення: {reason}"
+
+#: src/images/transfer.cpp
+msgid "The destination could not be opened."
+msgstr "Не вдалося відкрити призначення."
+
+#: src/udisks/describe.cpp
+msgid "GUID Partition Map"
+msgstr "Схема розділів GUID"
+
+#: src/udisks/describe.cpp
+msgid "Master Boot Record"
+msgstr "Головний завантажувальний запис (MBR)"
+
+#. TRANSLATORS: a disk without a model name, such as "16 GB Disk".
+#: src/udisks/describe.cpp
+#, python-brace-format
+msgid "{size} Disk"
+msgstr "Диск {size}"
+
+#: src/udisks/describe.cpp src/udisks/properties.cpp
+#: src/views/detailcontent.cpp
+msgid "Extended Partition"
+msgstr "Розширений розділ"
+
+#. TRANSLATORS: a volume without a label, named by its size, such as "16 GB Volume".
+#: src/udisks/describe.cpp
+#, python-brace-format
+msgid "{size} Encrypted Volume"
+msgstr "Зашифрований том {size}"
+
+#: src/udisks/describe.cpp
+#, python-brace-format
+msgid "{size} Volume"
+msgstr "Том {size}"
+
+#: src/udisks/describe.cpp src/udisks/properties.cpp
+msgid "SD Card"
+msgstr "SD-картка"
+
+#: src/udisks/describe.cpp src/udisks/properties.cpp
+#: src/views/detailcontent.cpp
+msgid "Disk Image"
+msgstr "Образ диска"
+
+#: src/udisks/guard.cpp
+msgid "The device is no longer available."
+msgstr "Пристрій більше не доступний."
+
+#: src/udisks/guard.cpp
+msgid "The disks of the running system could not be found."
+msgstr "Не вдалося знайти диски запущеної системи."
+
+#: src/udisks/guard.cpp
+msgid "The volume holds the running system."
+msgstr "Том містить запущену систему."
+
+#: src/udisks/guard.cpp
+msgid "The disk holds the running system."
+msgstr "Диск містить запущену систему."
+
+#: src/udisks/operations.cpp
+msgid "Another operation on this disk is in progress."
+msgstr "З цим диском уже виконується інша операція."
+
+#: src/udisks/operations.cpp
+msgid "The disk is no longer available."
+msgstr "Диск більше не доступний."
+
+#: src/udisks/operations.cpp
+msgid "The disk cannot be ejected."
+msgstr "Диск неможливо вийняти."
+
+#: src/udisks/properties.cpp
+#, python-brace-format
+msgid "{n} byte"
+msgid_plural "{n} bytes"
+msgstr[0] "{n} байт"
+msgstr[1] "{n} байти"
+msgstr[2] "{n} байтів"
+
+#: src/udisks/properties.cpp
+#, python-brace-format
+msgid "{size} ({bytes})"
+msgstr "{size} ({bytes})"
+
+#: src/udisks/properties.cpp
+msgid "EFI System"
+msgstr "Системний розділ EFI"
+
+#: src/udisks/properties.cpp
+msgid "BIOS Boot"
+msgstr "BIOS boot"
+
+#: src/udisks/properties.cpp
+msgid "Linux Filesystem"
+msgstr "Файлова система Linux"
+
+#: src/udisks/properties.cpp
+msgid "Linux Root (x86-64)"
+msgstr "Корінь Linux (x86-64)"
+
+#: src/udisks/properties.cpp
+msgid "Linux Root (ARM64)"
+msgstr "Корінь Linux (ARM64)"
+
+#: src/udisks/properties.cpp
+msgid "Linux Home"
+msgstr "Домашній розділ Linux"
+
+#: src/udisks/properties.cpp
+msgid "Linux Extended Boot"
+msgstr "Розширений завантажувальний розділ Linux"
+
+#: src/udisks/properties.cpp
+msgid "Linux Swap"
+msgstr "Підкачка Linux"
+
+#: src/udisks/properties.cpp
+msgid "Linux LVM"
+msgstr "Linux LVM"
+
+#: src/udisks/properties.cpp
+msgid "Linux RAID"
+msgstr "Linux RAID"
+
+#: src/udisks/properties.cpp
+msgid "Linux LUKS"
+msgstr "Linux LUKS"
+
+#: src/udisks/properties.cpp
+msgid "Microsoft Basic Data"
+msgstr "Основні дані Microsoft"
+
+#: src/udisks/properties.cpp
+msgid "Microsoft Reserved"
+msgstr "Зарезервований Microsoft"
+
+#: src/udisks/properties.cpp
+msgid "Windows Recovery"
+msgstr "Відновлення Windows"
+
+#: src/udisks/properties.cpp
+msgid "Apple HFS+"
+msgstr "Apple HFS+"
+
+#: src/udisks/properties.cpp
+msgid "Apple APFS"
+msgstr "Apple APFS"
+
+#: src/udisks/properties.cpp
+msgid "FAT12"
+msgstr "FAT12"
+
+#: src/udisks/properties.cpp
+msgid "FAT16"
+msgstr "FAT16"
+
+#: src/udisks/properties.cpp
+msgid "Extended"
+msgstr "Розширений"
+
+#: src/udisks/properties.cpp
+msgid "NTFS or exFAT"
+msgstr "NTFS або exFAT"
+
+#: src/udisks/properties.cpp
+msgid "FAT32"
+msgstr "FAT32"
+
+#: src/udisks/properties.cpp
+msgid "FAT32 (LBA)"
+msgstr "FAT32 (LBA)"
+
+#: src/udisks/properties.cpp
+msgid "FAT16 (LBA)"
+msgstr "FAT16 (LBA)"
+
+#: src/udisks/properties.cpp
+msgid "Extended (LBA)"
+msgstr "Розширений (LBA)"
+
+#: src/udisks/properties.cpp
+msgid "Linux"
+msgstr "Linux"
+
+#: src/udisks/properties.cpp
+msgid "Linux Extended"
+msgstr "Розширений Linux"
+
+#: src/udisks/properties.cpp
+msgid "Non-Filesystem Data"
+msgstr "Дані без файлової системи"
+
+#: src/udisks/properties.cpp
+msgid "GPT Protective"
+msgstr "Захисний GPT"
+
+#: src/udisks/properties.cpp
+msgid "Bootable"
+msgstr "Завантажувальний"
+
+#: src/udisks/properties.cpp
+msgctxt "partition flag"
+msgid "Required"
+msgstr "Обов’язковий"
+
+#: src/udisks/properties.cpp
+msgid "Ignored by Firmware"
+msgstr "Ігнорується мікропрограмою"
+
+#: src/udisks/properties.cpp
+msgid "Legacy BIOS Bootable"
+msgstr "Завантажувальний для BIOS"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Read Only"
+msgstr "Лише для читання"
+
+#: src/udisks/properties.cpp
+msgid "Hidden"
+msgstr "Прихований"
+
+#: src/udisks/properties.cpp
+msgid "No Automount"
+msgstr "Без автомонтування"
+
+#: src/udisks/properties.cpp
+msgid "Acoustic Management Enabled"
+msgstr "Акустичне керування ввімкнено"
+
+#: src/udisks/properties.cpp
+msgid "Acoustic Management Supported"
+msgstr "Акустичне керування підтримується"
+
+#: src/udisks/properties.cpp
+msgid "Acoustic Management Recommended Value"
+msgstr "Рекомендоване значення акустичного керування"
+
+#: src/udisks/properties.cpp
+msgid "Active"
+msgstr "Активний"
+
+#: src/udisks/properties.cpp
+msgid "Power Management (APM) Enabled"
+msgstr "Керування живленням (APM) ввімкнено"
+
+#: src/udisks/properties.cpp
+msgid "Power Management (APM) Supported"
+msgstr "Керування живленням (APM) підтримується"
+
+#: src/udisks/properties.cpp
+msgid "Detaches When Unused"
+msgstr "Від’єднується, коли не використовується"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Image File"
+msgstr "Файл образу"
+
+#: src/udisks/properties.cpp
+msgid "Can Power Off"
+msgstr "Може вимикатися"
+
+#: src/udisks/properties.cpp
+msgid "Unlocked Configuration"
+msgstr "Розблокована конфігурація"
+
+#: src/udisks/properties.cpp
+msgid "Unlocked Device"
+msgstr "Розблокований пристрій"
+
+#: src/udisks/properties.cpp
+msgid "Configuration"
+msgstr "Конфігурація"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Connection"
+msgstr "Під’єднання"
+
+#: src/udisks/properties.cpp
+msgid "Controller ID"
+msgstr "Ідентифікатор контролера"
+
+#: src/udisks/properties.cpp
+msgid "Encrypted Device"
+msgstr "Зашифрований пристрій"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Device"
+msgstr "Пристрій"
+
+#: src/udisks/properties.cpp
+msgid "Device Number"
+msgstr "Номер пристрою"
+
+#: src/udisks/properties.cpp
+msgid "Drive"
+msgstr "Накопичувач"
+
+#: src/udisks/properties.cpp
+msgid "Ejectable"
+msgstr "Виймається"
+
+#: src/udisks/properties.cpp
+msgid "FRU GUID"
+msgstr "FRU GUID"
+
+#: src/udisks/properties.cpp
+msgid "Flags"
+msgstr "Прапорці"
+
+#: src/udisks/properties.cpp
+msgid "Mounts Automatically"
+msgstr "Монтується автоматично"
+
+#: src/udisks/properties.cpp
+msgid "Icon"
+msgstr "Значок"
+
+#: src/udisks/properties.cpp
+msgid "Hidden from Users"
+msgstr "Приховано від користувачів"
+
+#: src/udisks/properties.cpp
+msgid "Suggested Name"
+msgstr "Запропонована назва"
+
+#: src/udisks/properties.cpp
+msgid "Partitionable"
+msgstr "Підтримує розмітку"
+
+#: src/udisks/properties.cpp
+msgid "Symbolic Icon"
+msgstr "Символьний значок"
+
+#: src/udisks/properties.cpp
+msgid "System Device"
+msgstr "Системний пристрій"
+
+#: src/udisks/properties.cpp
+msgid "Identifier"
+msgstr "Ідентифікатор"
+
+#: src/udisks/properties.cpp
+msgid "Label"
+msgstr "Мітка"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "UUID"
+msgstr "UUID"
+
+#: src/udisks/properties.cpp
+msgid "Contents"
+msgstr "Вміст"
+
+#: src/udisks/properties.cpp
+msgid "Format Version"
+msgstr "Версія формату"
+
+#: src/udisks/properties.cpp
+msgid "Logical Partition"
+msgstr "Логічний розділ"
+
+#: src/udisks/properties.cpp
+msgid "RAID Array"
+msgstr "Масив RAID"
+
+#: src/udisks/properties.cpp
+msgid "RAID Member Of"
+msgstr "Учасник RAID"
+
+#: src/udisks/properties.cpp
+msgid "Media"
+msgstr "Носій"
+
+#: src/udisks/properties.cpp
+msgid "Media Present"
+msgstr "Носій наявний"
+
+#: src/udisks/properties.cpp
+msgid "Media Change Detected"
+msgstr "Виявлено зміну носія"
+
+#: src/udisks/properties.cpp
+msgid "Compatible Media"
+msgstr "Сумісні носії"
+
+#: src/udisks/properties.cpp
+msgid "Removable Media"
+msgstr "Знімний носій"
+
+#: src/udisks/properties.cpp
+msgid "Header Size"
+msgstr "Розмір заголовка"
+
+#: src/udisks/properties.cpp
+msgid "Model"
+msgstr "Модель"
+
+#: src/udisks/properties.cpp
+msgid "Mount Points"
+msgstr "Точки монтування"
+
+#: src/udisks/properties.cpp
+msgid "NVMe Version"
+msgstr "Версія NVMe"
+
+#: src/udisks/properties.cpp
+msgid "Number"
+msgstr "Номер"
+
+#: src/udisks/properties.cpp
+msgid "Offset"
+msgstr "Зсув"
+
+#: src/udisks/properties.cpp
+msgid "Optical"
+msgstr "Оптичний"
+
+#: src/udisks/properties.cpp
+msgid "Blank Disc"
+msgstr "Порожній диск"
+
+#: src/udisks/properties.cpp
+msgid "Audio Tracks"
+msgstr "Звукові доріжки"
+
+#: src/udisks/properties.cpp
+msgid "Data Tracks"
+msgstr "Доріжки даних"
+
+#: src/udisks/properties.cpp
+msgid "Sessions"
+msgstr "Сеанси"
+
+#: src/udisks/properties.cpp
+msgid "Tracks"
+msgstr "Доріжки"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Partitions"
+msgstr "Розділи"
+
+#: src/udisks/properties.cpp
+msgid "Power Management Enabled"
+msgstr "Керування живленням увімкнено"
+
+#: src/udisks/properties.cpp
+msgid "Power Management Supported"
+msgstr "Керування живленням підтримується"
+
+#: src/udisks/properties.cpp
+msgid "Preferred Device"
+msgstr "Бажаний пристрій"
+
+#: src/udisks/properties.cpp
+msgid "Read-Ahead Enabled"
+msgstr "Попереднє читання ввімкнено"
+
+#: src/udisks/properties.cpp
+msgid "Read-Ahead Supported"
+msgstr "Попереднє читання підтримується"
+
+#: src/udisks/properties.cpp
+msgid "Removable"
+msgstr "Знімний"
+
+#: src/udisks/properties.cpp
+msgid "Firmware Revision"
+msgstr "Версія мікропрограми"
+
+#: src/udisks/properties.cpp
+msgid "Rotation Rate"
+msgstr "Швидкість обертання"
+
+#: src/udisks/properties.cpp
+msgid "Sanitize Remaining"
+msgstr "Залишок очищення"
+
+#: src/udisks/properties.cpp
+msgid "Sanitize Status"
+msgstr "Стан очищення"
+
+#: src/udisks/properties.cpp
+msgid "Seat"
+msgstr "Робоче місце (seat)"
+
+#: src/udisks/properties.cpp
+msgid "Enhanced Secure Erase Time"
+msgstr "Час розширеного безпечного стирання"
+
+#: src/udisks/properties.cpp
+msgid "Secure Erase Time"
+msgstr "Час безпечного стирання"
+
+#: src/udisks/properties.cpp
+msgid "Security Frozen"
+msgstr "Безпеку заморожено"
+
+#: src/udisks/properties.cpp
+msgid "Serial Number"
+msgstr "Серійний номер"
+
+#: src/udisks/properties.cpp
+msgid "Attached by User"
+msgstr "Підключено користувачем"
+
+#: src/udisks/properties.cpp
+msgid "Sibling Identifier"
+msgstr "Споріднений ідентифікатор"
+
+#: src/udisks/properties.cpp
+msgid "S.M.A.R.T. Enabled"
+msgstr "S.M.A.R.T. увімкнено"
+
+#: src/udisks/properties.cpp
+msgid "Predicts Failure"
+msgstr "Прогнозує збій"
+
+#: src/udisks/properties.cpp
+msgid "Attributes Failed in the Past"
+msgstr "Атрибути зі збоями в минулому"
+
+#: src/udisks/properties.cpp
+msgid "Attributes Failing"
+msgstr "Атрибути зі збоями"
+
+#: src/udisks/properties.cpp
+msgid "Self-Test Remaining"
+msgstr "Залишок самоперевірки"
+
+#: src/udisks/properties.cpp
+msgid "Last Self-Test"
+msgstr "Остання самоперевірка"
+
+#: src/udisks/properties.cpp
+msgid "S.M.A.R.T. Supported"
+msgstr "S.M.A.R.T. підтримується"
+
+#: src/udisks/properties.cpp
+msgid "S.M.A.R.T. Read"
+msgstr "Читання S.M.A.R.T."
+
+#: src/udisks/properties.cpp
+msgid "Sort Key"
+msgstr "Ключ сортування"
+
+#: src/udisks/properties.cpp
+msgid "State"
+msgstr "Стан"
+
+#: src/udisks/properties.cpp
+msgid "Subsystem NQN"
+msgstr "NQN підсистеми"
+
+#: src/udisks/properties.cpp
+msgid "Links"
+msgstr "Посилання"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Partition Map"
+msgstr "Схема розділів"
+
+#: src/udisks/properties.cpp
+msgid "Detected"
+msgstr "Виявлено"
+
+#: src/udisks/properties.cpp
+msgid "Media Detected"
+msgstr "Носій виявлено"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Type"
+msgstr "Тип"
+
+#: src/udisks/properties.cpp
+msgid "Unallocated Capacity"
+msgstr "Нерозподілений обсяг"
+
+#: src/udisks/properties.cpp
+msgid "Mount Options"
+msgstr "Параметри монтування"
+
+#: src/udisks/properties.cpp
+msgid "Vendor"
+msgstr "Постачальник"
+
+#: src/udisks/properties.cpp
+msgid "World Wide Name"
+msgstr "World Wide Name"
+
+#: src/udisks/properties.cpp
+msgid "Write Cache Enabled"
+msgstr "Кеш запису ввімкнено"
+
+#: src/udisks/properties.cpp
+msgid "Write Cache Supported"
+msgstr "Кеш запису підтримується"
+
+#: src/udisks/properties.cpp
+msgid "NVMe Controller"
+msgstr "Контролер NVMe"
+
+#: src/udisks/properties.cpp
+msgid "Block Device"
+msgstr "Блоковий пристрій"
+
+#: src/udisks/properties.cpp
+msgid "File System"
+msgstr "Файлова система"
+
+#: src/udisks/properties.cpp
+msgid "Yes"
+msgstr "Так"
+
+#: src/udisks/properties.cpp
+msgid "No"
+msgstr "Ні"
+
+#: src/udisks/properties.cpp
+msgid "Never"
+msgstr "Ніколи"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Solid State"
+msgstr "Твердотільний"
+
+#: src/udisks/properties.cpp
+msgid "Unknown"
+msgstr "Невідомо"
+
+#: src/udisks/properties.cpp
+#, python-brace-format
+msgid "{n} RPM"
+msgstr "{n} об/хв"
+
+#: src/udisks/properties.cpp
+#, python-brace-format
+msgid "{name} ({type})"
+msgstr "{name} ({type})"
+
+#: src/udisks/properties.cpp
+msgid "Unlocked Block Device"
+msgstr "Розблокований блоковий пристрій"
+
+#: src/udisks/smart.cpp
+msgid "Not Supported"
+msgstr "Не підтримується"
+
+#: src/udisks/smart.cpp
+msgid "Verified"
+msgstr "Перевірено"
+
+#: src/udisks/smart.cpp
+msgid "Failing"
+msgstr "Збій"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{n} °C"
+msgstr "{n} °C"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{n} hour"
+msgid_plural "{n} hours"
+msgstr[0] "{n} година"
+msgstr[1] "{n} години"
+msgstr[2] "{n} годин"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{n} day"
+msgid_plural "{n} days"
+msgstr[0] "{n} день"
+msgstr[1] "{n} дні"
+msgstr[2] "{n} днів"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{days} ({hours})"
+msgstr "{days} ({hours})"
+
+#: src/udisks/smart.cpp
+msgid "In progress"
+msgstr "Виконується"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "In progress, {n}% left"
+msgstr "Виконується, залишилося {n}%"
+
+#: src/udisks/smart.cpp
+msgid "Completed without error"
+msgstr "Завершено без помилок"
+
+#: src/udisks/smart.cpp
+msgid "Aborted"
+msgstr "Перервано"
+
+#: src/udisks/smart.cpp
+msgid "Interrupted by a reset"
+msgstr "Перервано скиданням"
+
+#: src/udisks/smart.cpp
+msgid "Failed: electrical error"
+msgstr "Збій: електрична помилка"
+
+#: src/udisks/smart.cpp
+msgid "Failed: servo error"
+msgstr "Збій: помилка сервоприводу"
+
+#: src/udisks/smart.cpp
+msgid "Failed: read error"
+msgstr "Збій: помилка читання"
+
+#: src/udisks/smart.cpp
+msgid "Failed: damage found"
+msgstr "Збій: виявлено пошкодження"
+
+#: src/udisks/smart.cpp
+msgid "Failed"
+msgstr "Збій"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "Attribute {n}"
+msgstr "Атрибут {n}"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{n} ms"
+msgstr "{n} мс"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{n} sector"
+msgid_plural "{n} sectors"
+msgstr[0] "{n} сектор"
+msgstr[1] "{n} сектори"
+msgstr[2] "{n} секторів"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{n} minute"
+msgid_plural "{n} minutes"
+msgstr[0] "{n} хвилина"
+msgstr[1] "{n} хвилини"
+msgstr[2] "{n} хвилин"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{value} (threshold {threshold})"
+msgstr "{value} (поріг {threshold})"
+
+#: src/udisks/smart.cpp
+msgid "Available Spare"
+msgstr "Доступний резерв"
+
+#: src/udisks/smart.cpp
+msgid "Wear"
+msgstr "Знос"
+
+#: src/udisks/smart.cpp
+msgid "Data Read"
+msgstr "Прочитано даних"
+
+#: src/udisks/smart.cpp
+msgid "Data Written"
+msgstr "Записано даних"
+
+#: src/udisks/smart.cpp
+msgid "Busy Time"
+msgstr "Час зайнятості"
+
+#: src/udisks/smart.cpp
+msgid "Power Cycles"
+msgstr "Цикли ввімкнення"
+
+#: src/udisks/smart.cpp
+msgid "Unsafe Shutdowns"
+msgstr "Небезпечні вимкнення"
+
+#: src/udisks/smart.cpp
+msgid "Media Errors"
+msgstr "Помилки носія"
+
+#: src/udisks/smart.cpp
+msgid "Error Log Entries"
+msgstr "Записи журналу помилок"
+
+#: src/udisks/smart.cpp
+msgid "Warning Temperature"
+msgstr "Температура попередження"
+
+#: src/udisks/smart.cpp
+msgid "Critical Temperature"
+msgstr "Критична температура"
+
+#: src/udisks/smart.cpp
+msgid "Time Above Warning"
+msgstr "Час вище попередження"
+
+#: src/udisks/smart.cpp
+msgid "Time Above Critical"
+msgstr "Час вище критичної"
+
+#: src/views/detail.cpp
+msgid "No Disks"
+msgstr "Немає дисків"
+
+#: src/views/detail.cpp
+msgid "Disks, volumes and disk images show here when they are attached."
+msgstr "Тут з’являтимуться диски, томи й образи дисків, коли їх буде підключено."
+
+#: src/views/detailcards.cpp
+#, python-brace-format
+msgid "{percent}%"
+msgstr "{percent}%"
+
+#: src/views/detailcontent.cpp
+msgid "Erasing"
+msgstr "Стирання"
+
+#: src/views/detailcontent.cpp
+msgid "Checking"
+msgstr "Перевірка"
+
+#: src/views/detailcontent.cpp
+msgid "Repairing"
+msgstr "Виправлення"
+
+#: src/views/detailcontent.cpp
+msgid "Resizing"
+msgstr "Зміна розміру"
+
+#: src/views/detailcontent.cpp
+msgid "Mounting"
+msgstr "Монтування"
+
+#: src/views/detailcontent.cpp
+msgid "Unmounting"
+msgstr "Демонтування"
+
+#: src/views/detailcontent.cpp
+msgid "Adding a partition"
+msgstr "Додавання розділу"
+
+#: src/views/detailcontent.cpp
+msgid "Deleting a partition"
+msgstr "Видалення розділу"
+
+#: src/views/detailcontent.cpp
+msgid "Changing the partition"
+msgstr "Зміна розділу"
+
+#: src/views/detailcontent.cpp
+msgid "Unlocking"
+msgstr "Розблокування"
+
+#: src/views/detailcontent.cpp
+msgid "Locking"
+msgstr "Блокування"
+
+#: src/views/detailcontent.cpp
+msgid "Ejecting"
+msgstr "Виймання"
+
+#: src/views/detailcontent.cpp
+msgid "Powering off"
+msgstr "Вимкнення живлення"
+
+#: src/views/detailcontent.cpp
+msgid "Running a self-test"
+msgstr "Виконання самоперевірки"
+
+#: src/views/detailcontent.cpp
+msgid "Attaching"
+msgstr "Підключення"
+
+#: src/views/detailcontent.cpp
+msgid "Working"
+msgstr "Виконується"
+
+#: src/views/detailcontent.cpp src/views/sidebar.cpp
+msgid "External"
+msgstr "Зовнішній"
+
+#: src/views/detailcontent.cpp src/views/sidebar.cpp
+msgid "Internal"
+msgstr "Внутрішній"
+
+#: src/views/detailcontent.cpp
+msgid "Optical Disc"
+msgstr "Оптичний диск"
+
+#: src/views/detailcontent.cpp
+msgid "Flash Memory"
+msgstr "Флеш-пам’ять"
+
+#: src/views/detailcontent.cpp
+msgid "Hard Disk"
+msgstr "Жорсткий диск"
+
+#. TRANSLATORS: an encrypted volume that is locked, such as "LUKS (Locked)".
+#: src/views/detailcontent.cpp
+#, python-brace-format
+msgid "{type} (Locked)"
+msgstr "{type} (заблоковано)"
+
+#. TRANSLATORS: an unlocked encrypted volume, such as "ext4 (Encrypted)".
+#: src/views/detailcontent.cpp
+#, python-brace-format
+msgid "{type} (Encrypted)"
+msgstr "{type} (зашифровано)"
+
+#: src/views/detailcontent.cpp
+msgid "Free"
+msgstr "Вільно"
+
+#: src/views/detailcontent.cpp
+msgid "Location"
+msgstr "Розташування"
+
+#: src/views/detailcontent.cpp
+msgid "Capacity"
+msgstr "Місткість"
+
+#: src/views/detailcontent.cpp
+msgid "S.M.A.R.T. Status"
+msgstr "Стан S.M.A.R.T."
+
+#: src/views/detailcontent.cpp
+msgid "Access"
+msgstr "Доступ"
+
+#: src/views/detailcontent.cpp
+msgid "Used"
+msgstr "Використано"
+
+#: src/views/detailcontent.cpp
+msgid "Other"
+msgstr "Інше"
+
+#: src/views/detailcontent.cpp
+msgid "Mount Point"
+msgstr "Точка монтування"
+
+#: src/views/detailcontent.cpp
+msgid "Not Mounted"
+msgstr "Не змонтовано"
+
+#: src/views/detailcontent.cpp
+msgid "Available"
+msgstr "Доступно"
+
+#: src/views/detailcontent.cpp
+msgid "Owner"
+msgstr "Власник"
+
+#: src/views/diskwindow.cpp src/views/toolbar.cpp danphe-disk-utility.desktop
+msgid "Disk Utility"
+msgstr "Дискова утиліта"
+
+#: src/views/diskwindow.cpp
+msgid "The operation was refused."
+msgstr "Операцію відхилено."
+
+#: src/views/diskwindow.cpp
+msgid "Show Only Volumes"
+msgstr "Показувати лише томи"
+
+#: src/views/diskwindow.cpp
+msgid "Show All Devices"
+msgstr "Показувати всі пристрої"
+
+#: src/views/diskwindow.cpp
+msgid "An operation is in progress."
+msgstr "Виконується операція."
+
+#: src/views/diskwindow.cpp
+msgid "Quitting now stops it partway, which can leave the disk unusable. Wait until it is done."
+msgstr "Якщо вийти зараз, операцію буде перервано, що може зробити диск непридатним. Дочекайтеся її завершення."
+
+#: src/views/diskwindow.cpp
+msgid "Keep Running"
+msgstr "Продовжити роботу"
+
+#: src/views/diskwindow.cpp
+msgid "Quit Anyway"
+msgstr "Однаково вийти"
+
+#: src/views/diskwindow.cpp
+msgid "OK"
+msgstr "Гаразд"
+
+#: src/views/diskwindow.cpp
+msgid "Erases, partitions, checks and images the disks of your computer."
+msgstr "Стирає, розмічає, перевіряє диски вашого комп’ютера та створює їхні образи."
+
+#: src/views/diskwindow.cpp
+msgid "About Disk Utility"
+msgstr "Про застосунок «Дискова утиліта»"
+
+#: src/views/diskwindow.cpp
+msgid "Hide Disk Utility"
+msgstr "Сховати «Дискову утиліту»"
+
+#: src/views/diskwindow.cpp
+msgid "Quit Disk Utility"
+msgstr "Вийти з «Дискової утиліти»"
+
+#: src/views/diskwindow.cpp
+msgid "File"
+msgstr "Файл"
+
+#: src/views/diskwindow.cpp
+msgid "New Image"
+msgstr "Новий образ"
+
+#: src/views/diskwindow.cpp
+msgid "Close Window"
+msgstr "Закрити вікно"
+
+#: src/views/diskwindow.cpp
+msgid "Edit"
+msgstr "Редагування"
+
+#: src/views/diskwindow.cpp
+msgid "Window"
+msgstr "Вікно"
+
+#: src/views/diskwindow.cpp
+msgid "Minimize"
+msgstr "Згорнути"
+
+#: src/views/diskwindow.cpp
+msgid "Zoom"
+msgstr "Масштабувати"
+
+#: danphe-disk-utility.desktop
+msgid "Manage disks, volumes and disk images"
+msgstr "Керування дисками, томами й образами дисків"
+
+#: danphe-disk-utility.desktop
+msgid "Disk;Drive;Volume;Partition;Format;Erase;Mount;Image;ISO;USB;"
+msgstr "Диск;Накопичувач;Том;Розділ;Форматування;Стирання;Монтування;Образ;ISO;USB;Disk;"

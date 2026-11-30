@@ -1,0 +1,44 @@
+Source: danphe-desktop
+Section: metapackages
+Priority: optional
+Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+Homepage: https://github.com/c-bibek/chaulagain-os
+
+Package: danphe-desktop
+Architecture: all
+Depends: danphe-calculator,
+         danphe-calendar,
+         danphe-clock,
+         danphe-compositor,
+         danphe-core,
+         danphe-disk-utility,
+         danphe-dm,
+         danphe-filemanager,
+         danphe-framework,
+         danphe-icon-theme,
+         danphe-plymouth-theme,
+         danphe-preview,
+         danphe-qt-plugins,
+         danphe-settings,
+         danphe-system-monitor,
+         danphe-terminal,
+         danphe-text-editor,
+         danphe-toolkit,
+         danphe-video-player,
+         danphe-wallpapers,
+         sound-theme-freedesktop,
+         xdg-desktop-portal-danphe,
+         ${misc:Depends}
+Recommends: danphe-computer-use,
+            fonts-inter,
+            fonts-noto-cjk,
+            fonts-noto-color-emoji,
+            fonts-noto-core,
+            fonts-noto-mono
+Description: Danphe desktop environment
+ This metapackage installs the complete Danphe desktop: the compositor and
+ shell, the display manager, the system components and the applications.
+ It also makes Firefox show its menus in the global menu bar by default.

@@ -1,0 +1,27 @@
+Source: danphe-disk-utility
+Section: utils
+Priority: optional
+Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
+Build-Depends: cmake,
+               debhelper-compat (= 13),
+               danphe-toolkit
+Standards-Version: 4.7.2
+Homepage: https://github.com/c-bibek/chaulagain-os
+
+Package: danphe-disk-utility
+Architecture: any
+Depends: danphe-toolkit,
+         btrfs-progs,
+         dosfstools,
+         e2fsprogs,
+         exfatprogs,
+         ntfs-3g,
+         polkitd,
+         udisks2,
+         xfsprogs,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Description: Danphe Disk Utility
+ Lists the disks, volumes and disk images, and mounts, erases, partitions,
+ checks and repairs them. The disks come from UDisks2; each filesystem it
+ formats needs the tools of its own package, all of which this one pulls in.

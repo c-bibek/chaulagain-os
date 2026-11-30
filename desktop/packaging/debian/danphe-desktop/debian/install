@@ -1,0 +1,2 @@
+debian/firefox/policies.json etc/firefox/policies
+debian/danphe-nouveau-atomic.conf etc/modprobe.d

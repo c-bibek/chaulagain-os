@@ -1,0 +1,24 @@
+Source: danphe-installer
+Section: admin
+Priority: optional
+Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
+Build-Depends: cmake,
+               debhelper-compat (= 13),
+               danphe-toolkit,
+               pkg-config
+Standards-Version: 4.7.2
+Homepage: https://github.com/c-bibek/chaulagain-os
+
+Package: danphe-installer
+Architecture: any
+Depends: danphe-toolkit,
+         dosfstools,
+         e2fsprogs,
+         fdisk,
+         squashfs-tools,
+         util-linux,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Description: Danphe installer
+ Installs Danphe from the live system onto a disk. It is meant for the live
+ image only: installing the system removes it.

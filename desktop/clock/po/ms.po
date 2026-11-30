@@ -1,0 +1,457 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: danphe-clock\n"
+"Report-Msgid-Bugs-To: https://github.com/danphe\n"
+"POT-Creation-Date: 2026-11-23 23:17+0800\n"
+"PO-Revision-Date: 2026-11-21 01:08+0800\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: ms\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: src/alarms/alarmeditor.cpp src/alarms/alarmspage.cpp
+msgid "New Alarm"
+msgstr "Penggera Baharu"
+
+#: src/alarms/alarmeditor.cpp
+msgid "Edit Alarm"
+msgstr "Edit Penggera"
+
+#: src/alarms/alarmeditor.cpp
+msgid "Repeat"
+msgstr "Ulangan"
+
+#: src/alarms/alarmeditor.cpp src/alarms/alarmspage.cpp
+#: src/service/alarmservice.cpp
+msgid "Alarm"
+msgstr "Penggera"
+
+#: src/alarms/alarmeditor.cpp src/timers/composer.cpp
+msgid "Label"
+msgstr "Label"
+
+#: src/alarms/alarmeditor.cpp src/timers/composer.cpp
+msgid "Sound"
+msgstr "Bunyi"
+
+#: src/alarms/alarmeditor.cpp src/service/alarmservice.cpp
+msgid "Snooze"
+msgstr "Tunda"
+
+#: src/alarms/alarmeditor.cpp
+msgid "Delete Alarm"
+msgstr "Padam Penggera"
+
+#: src/alarms/alarmeditor.cpp src/timers/composer.cpp src/timers/timercard.cpp
+msgid "Cancel"
+msgstr "Batal"
+
+#: src/alarms/alarmeditor.cpp
+msgid "Add"
+msgstr "Tambah"
+
+#: src/alarms/alarmeditor.cpp
+msgid "Save"
+msgstr "Simpan"
+
+#. TRANSLATORS: under the editor's time, such as "Rings in 7 hours 20 minutes".
+#: src/alarms/alarmeditor.cpp
+#, python-brace-format
+msgid "Rings {when}"
+msgstr "Berbunyi {when}"
+
+#: src/alarms/alarmspage.cpp
+msgid "No Alarms"
+msgstr "Tiada Penggera"
+
+#: src/alarms/alarmspage.cpp
+msgid "Alarms ring even when Clock is closed."
+msgstr "Penggera tetap berbunyi walaupun Jam ditutup."
+
+#. TRANSLATORS: an alarm's label and when it repeats, such as "Wake Up, Weekdays".
+#: src/alarms/alarmspage.cpp
+#, python-brace-format
+msgid "{label}, {repeat}"
+msgstr "{label}, {repeat}"
+
+#: src/alarms/alarmtime.cpp
+msgid "Every Day"
+msgstr "Setiap Hari"
+
+#: src/alarms/alarmtime.cpp
+msgid "Weekdays"
+msgstr "Hari Bekerja"
+
+#: src/alarms/alarmtime.cpp
+msgid "Weekends"
+msgstr "Hujung Minggu"
+
+#: src/alarms/alarmtime.cpp
+msgid "in less than a minute"
+msgstr "dalam masa kurang seminit"
+
+#: src/alarms/alarmtime.cpp
+#, python-brace-format
+msgid "in {n} day"
+msgid_plural "in {n} days"
+msgstr[0] "dalam {n} hari"
+
+#. TRANSLATORS: "in 1 day 3 hours"; {days} and {hours} as below.
+#: src/alarms/alarmtime.cpp
+#, python-brace-format
+msgid "in {days} {hours}"
+msgstr "dalam {days} {hours}"
+
+#: src/alarms/alarmtime.cpp
+#, python-brace-format
+msgid "{n} day"
+msgid_plural "{n} days"
+msgstr[0] "{n} hari"
+
+#: src/alarms/alarmtime.cpp src/service/alarmservice.cpp
+#, python-brace-format
+msgid "{n} hour"
+msgid_plural "{n} hours"
+msgstr[0] "{n} jam"
+
+#: src/alarms/alarmtime.cpp
+#, python-brace-format
+msgid "in {n} minute"
+msgid_plural "in {n} minutes"
+msgstr[0] "dalam {n} minit"
+
+#: src/alarms/alarmtime.cpp
+#, python-brace-format
+msgid "in {n} hour"
+msgid_plural "in {n} hours"
+msgstr[0] "dalam {n} jam"
+
+#. TRANSLATORS: "in 7 hours 20 minutes".
+#: src/alarms/alarmtime.cpp
+#, python-brace-format
+msgid "in {hours} {minutes}"
+msgstr "dalam {hours} {minutes}"
+
+#: src/alarms/alarmtime.cpp src/service/alarmservice.cpp
+#, python-brace-format
+msgid "{n} minute"
+msgid_plural "{n} minutes"
+msgstr[0] "{n} minit"
+
+#: src/alarms/tones.cpp
+msgid "Chime"
+msgstr "Loceng"
+
+#: src/alarms/tones.cpp
+msgid "Pulse"
+msgstr "Denyut"
+
+#: src/alarms/tones.cpp
+msgid "Ripple"
+msgstr "Riak"
+
+#: src/alarms/tones.cpp
+msgid "Glow"
+msgstr "Sinar"
+
+#: src/alarms/tones.cpp
+msgid "Dawn"
+msgstr "Fajar"
+
+#: src/clockwindow.cpp danphe-clock.desktop
+msgid "Clock"
+msgstr "Jam"
+
+#: src/clockwindow.cpp
+msgid "The time around the world, alarms, a stopwatch and timers."
+msgstr "Waktu di seluruh dunia, penggera, jam randik dan pemasa."
+
+#: src/clockwindow.cpp
+msgid "About Clock"
+msgstr "Perihal Jam"
+
+#: src/clockwindow.cpp
+msgid "Hide Clock"
+msgstr "Sembunyikan Jam"
+
+#: src/clockwindow.cpp
+msgid "Quit Clock"
+msgstr "Keluar Jam"
+
+#: src/clockwindow.cpp
+msgid "File"
+msgstr "Fail"
+
+#: src/clockwindow.cpp
+msgid "New"
+msgstr "Baharu"
+
+#: src/clockwindow.cpp
+msgid "Close Window"
+msgstr "Tutup Tetingkap"
+
+#: src/clockwindow.cpp
+msgid "Edit"
+msgstr "Edit"
+
+#: src/clockwindow.cpp
+msgid "Undo"
+msgstr "Buat Asal"
+
+#: src/clockwindow.cpp
+msgid "View"
+msgstr "Lihat"
+
+#: src/clockwindow.cpp
+msgid "Window"
+msgstr "Tetingkap"
+
+#: src/clockwindow.cpp
+msgid "Minimize"
+msgstr "Minimumkan"
+
+#: src/clockwindow.cpp
+msgid "Zoom"
+msgstr "Zum"
+
+#: src/page.cpp
+msgid "World Clock"
+msgstr "Jam Dunia"
+
+#: src/page.cpp
+msgid "Alarms"
+msgstr "Penggera"
+
+#: src/page.cpp
+msgid "Stopwatch"
+msgstr "Jam Randik"
+
+#: src/page.cpp
+msgid "Timers"
+msgstr "Pemasa"
+
+#: src/service/alarmservice.cpp
+#, python-brace-format
+msgid "{n} second"
+msgid_plural "{n} seconds"
+msgstr[0] "{n} saat"
+
+#: src/service/alarmservice.cpp src/stopwatch/stopwatchpage.cpp
+msgid "Stop"
+msgstr "Henti"
+
+#: src/service/alarmservice.cpp src/timers/composer.cpp
+msgid "Timer"
+msgstr "Pemasa"
+
+#. TRANSLATORS: a timer's notification, such as "5 minutes are up".
+#: src/service/alarmservice.cpp
+#, python-brace-format
+msgid "{duration} done"
+msgstr "{duration} selesai"
+
+#: src/service/alarmservice.cpp src/timers/timercard.cpp
+msgctxt "button"
+msgid "Repeat"
+msgstr "Ulang"
+
+#: src/stopwatch/lapslist.cpp
+#, python-brace-format
+msgid "Lap {n}"
+msgstr "Pusingan {n}"
+
+#: src/stopwatch/stopwatchpage.cpp src/timers/composer.cpp
+msgid "Start"
+msgstr "Mula"
+
+#: src/stopwatch/stopwatchpage.cpp
+msgid "Lap"
+msgstr "Pusingan"
+
+#: src/stopwatch/stopwatchpage.cpp
+msgid "Reset"
+msgstr "Sifarkan"
+
+#: src/timers/composer.cpp
+msgid "Recent"
+msgstr "Terkini"
+
+#: src/timers/timercard.cpp
+msgid "Done"
+msgstr "Selesai"
+
+#: src/timers/timercard.cpp
+#, python-brace-format
+msgid "Ended {time}"
+msgstr "Tamat pada {time}"
+
+#: src/timers/timercard.cpp
+msgid "Paused"
+msgstr "Dijeda"
+
+#: src/timers/timercard.cpp
+#, python-brace-format
+msgid "Ends {time}"
+msgstr "Tamat pada {time}"
+
+#: src/timers/timercard.cpp
+msgid "Dismiss"
+msgstr "Abaikan"
+
+#: src/timers/timercard.cpp
+msgid "Resume"
+msgstr "Sambung"
+
+#: src/timers/timercard.cpp
+msgid "Pause"
+msgstr "Jeda"
+
+#: src/timers/timermath.cpp
+#, python-brace-format
+msgid "{n} hr"
+msgstr "{n} jam"
+
+#: src/timers/timermath.cpp
+#, python-brace-format
+msgid "{n} min"
+msgstr "{n} min"
+
+#: src/timers/timermath.cpp
+#, python-brace-format
+msgid "{n} sec"
+msgstr "{n} saat"
+
+#: src/timers/timerspage.cpp
+msgid "New Timer"
+msgstr "Pemasa Baharu"
+
+#: src/timers/timerspage.cpp
+msgid "Clear Recent Timers"
+msgstr "Kosongkan Pemasa Terkini"
+
+#: src/timers/wheelpicker.cpp
+msgid "hours"
+msgstr "jam"
+
+#: src/timers/wheelpicker.cpp
+msgid "min"
+msgstr "min"
+
+#: src/timers/wheelpicker.cpp
+msgid "sec"
+msgstr "saat"
+
+#: src/world/addcitydialog.cpp
+msgid "Search city or country"
+msgstr "Cari bandar atau negara"
+
+#: src/world/addcitydialog.cpp
+msgid "Added"
+msgstr "Ditambah"
+
+#: src/world/addcitydialog.cpp
+msgid "No matching cities"
+msgstr "Tiada bandar yang sepadan"
+
+#: src/world/addcitydialog.cpp src/world/emptystate.cpp
+#: src/world/worldclockpage.cpp
+msgid "Add City"
+msgstr "Tambah Bandar"
+
+#: src/world/emptystate.cpp
+msgid "No Cities"
+msgstr "Tiada Bandar"
+
+#: src/world/emptystate.cpp
+msgid "Add the cities you keep in touch with to see their time and sky at a glance."
+msgstr "Tambah bandar yang anda selalu hubungi untuk melihat waktu dan langitnya sepintas lalu."
+
+#: src/world/worldclockpage.cpp
+msgctxt "button"
+msgid "Done"
+msgstr "Selesai"
+
+#: src/world/worldclockpage.cpp
+msgctxt "button"
+msgid "Edit"
+msgstr "Edit"
+
+#: src/world/worldclockpage.cpp
+msgid "Add City…"
+msgstr "Tambah Bandar…"
+
+#: src/world/worldclockpage.cpp
+msgid "Remove"
+msgstr "Alih Keluar"
+
+#: src/world/worldclockpage.cpp
+msgid "Done Editing"
+msgstr "Selesai Mengedit"
+
+#: src/world/worldclockpage.cpp
+msgid "Edit Cities"
+msgstr "Edit Bandar"
+
+#: src/world/zonetime.cpp
+msgid "Today"
+msgstr "Hari Ini"
+
+#: src/world/zonetime.cpp
+msgid "Tomorrow"
+msgstr "Esok"
+
+#: src/world/zonetime.cpp
+msgid "Yesterday"
+msgstr "Semalam"
+
+#: src/world/zonetime.cpp
+#, python-brace-format
+msgid "In {n} day"
+msgid_plural "In {n} days"
+msgstr[0] "{n} hari lagi"
+
+#: src/world/zonetime.cpp
+#, python-brace-format
+msgid "{n} day ago"
+msgid_plural "{n} days ago"
+msgstr[0] "{n} hari yang lalu"
+
+#: src/world/zonetime.cpp
+#, python-brace-format
+msgid "{n}HR"
+msgid_plural "{n}HRS"
+msgstr[0] "{n} JAM"
+
+#: src/world/zonetime.cpp
+#, python-brace-format
+msgid "{hours}:{minutes}HRS"
+msgstr "{hours}:{minutes} JAM"
+
+#: src/world/zonetime.cpp
+#, python-brace-format
+msgid "{day}, {offset}"
+msgstr "{day}, {offset}"
+
+#: danphe-clock.desktop
+msgid "World clocks, alarms, a stopwatch and timers"
+msgstr "Jam dunia, penggera, jam randik dan pemasa"
+
+#: danphe-clock.desktop
+msgid "Clock;Time;Alarm;Timer;Stopwatch;World;Time Zone;"
+msgstr "Jam;Waktu;Masa;Penggera;Pemasa;Jam Randik;Dunia;Zon Waktu;Clock;Time;Alarm;Timer;Stopwatch;World;Time Zone;"
+
+#: src/service/danphe-clock-alarms.desktop
+msgid "Clock Alarms"
+msgstr "Penggera Jam"
+
+#~ msgid "Laps you take show here, the fastest and the slowest marked."
+#~ msgstr "Pusingan yang anda rekod dipaparkan di sini, yang terpantas dan terlambat ditanda."
+
+#~ msgid "Show Figures"
+#~ msgstr "Tunjukkan Angka"
+
+#~ msgid "Show Dial"
+#~ msgstr "Tunjukkan Dail"

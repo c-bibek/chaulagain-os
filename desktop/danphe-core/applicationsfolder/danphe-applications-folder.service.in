@@ -1,0 +1,11 @@
+[Unit]
+Description=Danphe shared Applications folder
+
+[Service]
+Type=dbus
+BusName=org.danphe.ApplicationsFolder
+ExecStart=@CMAKE_INSTALL_FULL_LIBEXECDIR@/danphe-applications-folder
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/Applications

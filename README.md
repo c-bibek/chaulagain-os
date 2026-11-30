@@ -8,6 +8,7 @@
 
 | Folder | What it is |
 |---|---|
+| `desktop/` | The Danphe desktop: the window system, menu bar and Dock (`danphe-compositor`), the apps (Files, Settings, Terminal, Calendar and more), the login screen, the installer, the boot screen, and `packaging/`, which turns them into installable packages and the installer USB image |
 | `branding/` | The Danphe logo: full colour (`danphe.svg`), one colour (`danphe-symbolic.svg`), round for the account picture (`danphe-avatar.svg`), and the About-page version (`danphe-about.svg`) |
 
 ## Status

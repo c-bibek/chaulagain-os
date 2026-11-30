@@ -1,0 +1,10 @@
+[Unit]
+Description=Danphe desktop portal
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=org.freedesktop.impl.portal.desktop.danphe
+ExecStart=@CMAKE_INSTALL_FULL_LIBEXECDIR@/xdg-desktop-portal-danphe
+Restart=on-failure

@@ -1,0 +1,630 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: danphe-system-monitor\n"
+"Report-Msgid-Bugs-To: https://github.com/danphe\n"
+"POT-Creation-Date: 2026-11-23 23:43+0800\n"
+"PO-Revision-Date: 2026-11-29 12:00+0800\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: uk\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+#. TRANSLATORS: a browser's helper process, such as "Chromium (Renderer)".
+#: src/monitor.cpp src/processlist.cpp
+#, python-brace-format
+msgid "{name} ({helper})"
+msgstr "{name} ({helper})"
+
+#: src/monitor.cpp
+msgid "The process has already exited."
+msgstr "Процес уже завершився."
+
+#: src/monitor.cpp
+msgid "The application has already quit."
+msgstr "Застосунок уже завершив роботу."
+
+#: src/monitor.cpp
+msgid "This application cannot be quit here."
+msgstr "Цей застосунок не можна завершити тут."
+
+#: src/monitor.cpp
+msgid "This process cannot be ended here."
+msgstr "Цей процес не можна завершити тут."
+
+#: src/monitor.cpp
+#, python-brace-format
+msgid "Unable to open the process: {error}"
+msgstr "Не вдалося відкрити процес: {error}"
+
+#: src/monitor.cpp
+msgid "You can only end your own processes."
+msgstr "Ви можете завершувати лише власні процеси."
+
+#: src/monitor.cpp
+#, python-brace-format
+msgid "Unable to end the process: {error}"
+msgstr "Не вдалося завершити процес: {error}"
+
+#: src/monitor.cpp
+msgid "B"
+msgstr "Б"
+
+#: src/monitor.cpp
+msgid "KiB"
+msgstr "КіБ"
+
+#: src/monitor.cpp
+msgid "MiB"
+msgstr "МіБ"
+
+#: src/monitor.cpp
+msgid "GiB"
+msgstr "ГіБ"
+
+#: src/monitor.cpp
+msgid "TiB"
+msgstr "ТіБ"
+
+#. TRANSLATORS: a size, such as "1.5 MiB".
+#: src/monitor.cpp
+#, python-brace-format
+msgid "{value} {unit}"
+msgstr "{value} {unit}"
+
+#: src/monitor.cpp
+#, python-brace-format
+msgid "{size}/s"
+msgstr "{size}/с"
+
+#. TRANSLATORS: days and hours, such as "3 d 4 h".
+#: src/monitor.cpp
+#, python-brace-format
+msgid "{days} d {hours} h"
+msgstr "{days} д {hours} год"
+
+#. TRANSLATORS: hours and minutes, such as "2 h 5 min".
+#: src/monitor.cpp
+#, python-brace-format
+msgid "{hours} h {minutes} min"
+msgstr "{hours} год {minutes} хв"
+
+#: src/monitor.cpp
+#, python-brace-format
+msgid "{minutes} min"
+msgstr "{minutes} хв"
+
+#: src/monitor.cpp
+#, python-brace-format
+msgid "{seconds} s"
+msgstr "{seconds} с"
+
+#: src/procreader.cpp
+msgid "Running"
+msgstr "Виконується"
+
+#: src/procreader.cpp
+msgid "Sleeping"
+msgstr "Сплячий"
+
+#: src/procreader.cpp
+msgid "Waiting for I/O"
+msgstr "Очікує на введення-виведення"
+
+#: src/procreader.cpp
+msgid "Stopped"
+msgstr "Зупинений"
+
+#: src/procreader.cpp
+msgid "Zombie"
+msgstr "Зомбі"
+
+#: src/procreader.cpp
+msgid "Renderer"
+msgstr "Рендерер"
+
+#: src/procreader.cpp
+msgid "Extension"
+msgstr "Розширення"
+
+#: src/procreader.cpp src/views/mainwindow.cpp
+msgid "GPU"
+msgstr "GPU"
+
+#: src/procreader.cpp
+msgid "Zygote"
+msgstr "Zygote"
+
+#: src/procreader.cpp src/views/mainwindow.cpp
+msgid "Network"
+msgstr "Мережа"
+
+#: src/procreader.cpp
+msgid "Audio"
+msgstr "Аудіо"
+
+#: src/procreader.cpp src/views/resourcepage.cpp
+msgid "Storage"
+msgstr "Сховище"
+
+#: src/procreader.cpp
+msgid "Video Capture"
+msgstr "Захоплення відео"
+
+#: src/procreader.cpp
+msgid "Utility"
+msgstr "Службовий"
+
+#: src/procreader.cpp
+msgid "System information is unavailable."
+msgstr "Відомості про систему недоступні."
+
+#: src/views/chartcard.cpp
+msgid "Now"
+msgstr "Зараз"
+
+#: src/views/mainwindow.cpp src/views/summarycard.cpp
+msgid "Processes"
+msgstr "Процеси"
+
+#: src/views/mainwindow.cpp src/views/processdetails.cpp
+#: src/views/processespage.cpp
+msgid "CPU"
+msgstr "ЦП"
+
+#: src/views/mainwindow.cpp src/views/processdetails.cpp
+#: src/views/processespage.cpp
+msgid "Memory"
+msgstr "Пам’ять"
+
+#: src/views/mainwindow.cpp
+msgid "Disk"
+msgstr "Диск"
+
+#. TRANSLATORS: one of several GPUs in the sidebar, such as "GPU 2".
+#: src/views/mainwindow.cpp
+#, python-brace-format
+msgid "GPU {number}"
+msgstr "GPU {number}"
+
+#: src/views/mainwindow.cpp danphe-system-monitor.desktop
+msgid "System Monitor"
+msgstr "Системний монітор"
+
+#: src/views/mainwindow.cpp
+msgid "Details"
+msgstr "Подробиці"
+
+#: src/views/mainwindow.cpp
+msgid "Copy Process ID"
+msgstr "Копіювати ідентифікатор процесу"
+
+#: src/views/mainwindow.cpp
+msgid "Quit"
+msgstr "Завершити"
+
+#: src/views/mainwindow.cpp
+msgid "Force Quit"
+msgstr "Примусово завершити"
+
+#: src/views/mainwindow.cpp
+msgid "About System Monitor"
+msgstr "Про застосунок «Системний монітор»"
+
+#: src/views/mainwindow.cpp
+msgid "Hide System Monitor"
+msgstr "Сховати «Системний монітор»"
+
+#: src/views/mainwindow.cpp
+msgid "Quit System Monitor"
+msgstr "Вийти із «Системного монітора»"
+
+#: src/views/mainwindow.cpp
+msgid "Edit"
+msgstr "Редагування"
+
+#: src/views/mainwindow.cpp
+msgid "Find"
+msgstr "Знайти"
+
+#: src/views/mainwindow.cpp
+msgid "View"
+msgstr "Вигляд"
+
+#: src/views/mainwindow.cpp
+msgid "Window"
+msgstr "Вікно"
+
+#: src/views/mainwindow.cpp
+msgid "Minimize"
+msgstr "Згорнути"
+
+#: src/views/mainwindow.cpp
+msgid "Zoom"
+msgstr "Масштабувати"
+
+#: src/views/mainwindow.cpp
+msgid "Update Every Second"
+msgstr "Оновлювати щосекунди"
+
+#: src/views/mainwindow.cpp
+msgid "Update Every 2 Seconds"
+msgstr "Оновлювати кожні 2 секунди"
+
+#: src/views/mainwindow.cpp
+msgid "Update Every 5 Seconds"
+msgstr "Оновлювати кожні 5 секунд"
+
+#: src/views/mainwindow.cpp
+msgid "Shows what your computer is doing."
+msgstr "Показує, що робить ваш комп’ютер."
+
+#: src/views/mainwindow.cpp
+#, python-brace-format
+msgid "Force quit {name}?"
+msgstr "Примусово завершити {name}?"
+
+#: src/views/mainwindow.cpp
+#, python-brace-format
+msgid "Quit {name}?"
+msgstr "Завершити {name}?"
+
+#: src/views/mainwindow.cpp
+msgid "All of its processes will stop immediately. Unsaved work may be lost."
+msgstr "Усі його процеси буде негайно зупинено. Незбережену роботу може бути втрачено."
+
+#: src/views/mainwindow.cpp
+msgid "The application will be asked to quit. Unsaved work may be lost."
+msgstr "Застосунок отримає запит на завершення. Незбережену роботу може бути втрачено."
+
+#: src/views/mainwindow.cpp
+msgid "The process will stop immediately. Unsaved work may be lost."
+msgstr "Процес буде негайно зупинено. Незбережену роботу може бути втрачено."
+
+#: src/views/mainwindow.cpp
+msgid "The process will be asked to quit. Unsaved work may be lost."
+msgstr "Процес отримає запит на завершення. Незбережену роботу може бути втрачено."
+
+#: src/views/mainwindow.cpp src/views/summarycard.cpp
+msgid "Collecting data…"
+msgstr "Збирання даних…"
+
+#: src/views/mainwindow.cpp
+#, python-brace-format
+msgid "{n} logical processor"
+msgid_plural "{n} logical processors"
+msgstr[0] "{n} логічний процесор"
+msgstr[1] "{n} логічні процесори"
+msgstr[2] "{n} логічних процесорів"
+
+#: src/views/mainwindow.cpp
+#, python-brace-format
+msgid "Write {rate}"
+msgstr "Запис {rate}"
+
+#: src/views/mainwindow.cpp src/views/resourcepage.cpp
+msgid "Powered off"
+msgstr "Вимкнено"
+
+#: src/views/processdetails.cpp
+msgid "Command"
+msgstr "Команда"
+
+#: src/views/processdetails.cpp src/views/processespage.cpp
+msgid "Name"
+msgstr "Назва"
+
+#: src/views/processdetails.cpp src/views/processespage.cpp
+msgid "PID"
+msgstr "PID"
+
+#: src/views/processdetails.cpp
+msgid "Resident memory"
+msgstr "Резидентна пам’ять"
+
+#: src/views/processdetails.cpp
+msgid "Disk read"
+msgstr "Читання з диска"
+
+#: src/views/processdetails.cpp
+msgid "Disk write"
+msgstr "Запис на диск"
+
+#: src/views/processdetails.cpp
+msgid "Threads"
+msgstr "Потоки"
+
+#: src/views/processdetails.cpp
+msgid "Running time"
+msgstr "Час роботи"
+
+#: src/views/processdetails.cpp
+msgid "Open files"
+msgstr "Відкриті файли"
+
+#: src/views/processdetails.cpp
+msgid "Parent process"
+msgstr "Батьківський процес"
+
+#: src/views/processdetails.cpp
+msgid "Nice value"
+msgstr "Пріоритет (nice)"
+
+#: src/views/processdetails.cpp
+msgid "Unit"
+msgstr "Юніт"
+
+#: src/views/processdetails.cpp
+msgid "Executable"
+msgstr "Виконуваний файл"
+
+#: src/views/processdetails.cpp
+msgid "Application quit"
+msgstr "Застосунок завершив роботу"
+
+#: src/views/processdetails.cpp
+msgid "Process exited"
+msgstr "Процес завершився"
+
+#: src/views/processdetails.cpp
+#, python-brace-format
+msgid "PID {pid}"
+msgstr "PID {pid}"
+
+#: src/views/processdetails.cpp
+#, python-brace-format
+msgid "{count} process"
+msgid_plural "{count} processes"
+msgstr[0] "{count} процес"
+msgstr[1] "{count} процеси"
+msgstr[2] "{count} процесів"
+
+#. TRANSLATORS: a disk rate and the amount since the process started, such as "1.2 MiB/s, 340.5 MiB in total".
+#: src/views/processdetails.cpp
+#, python-brace-format
+msgid "{rate}, {total} in total"
+msgstr "{rate}, усього {total}"
+
+#: src/views/processdetails.cpp
+#, python-brace-format
+msgid "{name} ({pid})"
+msgstr "{name} ({pid})"
+
+#. TRANSLATORS: how long a process has run and when it started, such as "2 h 5 min, since 14:03".
+#: src/views/processdetails.cpp
+#, python-brace-format
+msgid "{duration}, since {time}"
+msgstr "{duration}, від {time}"
+
+#: src/views/processdetails.cpp
+msgid "Application Details"
+msgstr "Подробиці застосунку"
+
+#: src/views/processdetails.cpp
+msgid "Process Details"
+msgstr "Подробиці процесу"
+
+#: src/views/processespage.cpp src/views/resourcepage.cpp
+msgid "Read"
+msgstr "Читання"
+
+#: src/views/processespage.cpp src/views/resourcepage.cpp
+msgid "Write"
+msgstr "Запис"
+
+#: src/views/processespage.cpp
+msgid "Applications"
+msgstr "Застосунки"
+
+#: src/views/processespage.cpp
+msgid "My Processes"
+msgstr "Мої процеси"
+
+#: src/views/processespage.cpp
+msgid "All Processes"
+msgstr "Усі процеси"
+
+#: src/views/processespage.cpp
+msgid "Search processes"
+msgstr "Шукати процеси"
+
+#: src/views/processespage.cpp
+msgid "No applications found"
+msgstr "Застосунків не знайдено"
+
+#: src/views/processespage.cpp
+msgid "No processes found"
+msgstr "Процесів не знайдено"
+
+#: src/views/processespage.cpp
+msgid "Try a different name, user, or process ID."
+msgstr "Спробуйте іншу назву, користувача або ідентифікатор процесу."
+
+#: src/views/resourcepage.cpp
+msgid "Logical processors"
+msgstr "Логічні процесори"
+
+#: src/views/resourcepage.cpp
+msgid "In use"
+msgstr "Використовується"
+
+#: src/views/resourcepage.cpp
+msgid "Available"
+msgstr "Доступно"
+
+#: src/views/resourcepage.cpp
+msgid "Cached"
+msgstr "У кеші"
+
+#: src/views/resourcepage.cpp
+msgid "Total memory"
+msgstr "Загальний обсяг пам’яті"
+
+#: src/views/resourcepage.cpp
+msgid "Swap"
+msgstr "Підкачка"
+
+#: src/views/resourcepage.cpp
+msgid "Download"
+msgstr "Отримання"
+
+#: src/views/resourcepage.cpp
+msgid "Upload"
+msgstr "Надсилання"
+
+#: src/views/resourcepage.cpp
+msgid "Total received"
+msgstr "Усього отримано"
+
+#: src/views/resourcepage.cpp
+msgid "Total sent"
+msgstr "Усього надіслано"
+
+#: src/views/resourcepage.cpp
+msgid "Network interfaces"
+msgstr "Мережеві інтерфейси"
+
+#: src/views/resourcepage.cpp
+msgid "State"
+msgstr "Стан"
+
+#: src/views/resourcepage.cpp
+msgid "Hardware address"
+msgstr "Апаратна адреса"
+
+#: src/views/resourcepage.cpp
+msgid "Device"
+msgstr "Пристрій"
+
+#: src/views/resourcepage.cpp
+msgid "Capacity"
+msgstr "Місткість"
+
+#: src/views/resourcepage.cpp
+msgid "Used"
+msgstr "Використано"
+
+#: src/views/resourcepage.cpp
+msgid "File system"
+msgstr "Файлова система"
+
+#: src/views/resourcepage.cpp
+msgid "Driver"
+msgstr "Драйвер"
+
+#: src/views/resourcepage.cpp
+msgid "Activity"
+msgstr "Активність"
+
+#: src/views/resourcepage.cpp
+msgid "Video encoder"
+msgstr "Кодувальник відео"
+
+#: src/views/resourcepage.cpp
+msgid "Video decoder"
+msgstr "Декодувальник відео"
+
+#: src/views/resourcepage.cpp
+msgid "Temperature"
+msgstr "Температура"
+
+#: src/views/resourcepage.cpp
+msgid "Clock speed"
+msgstr "Тактова частота"
+
+#: src/views/resourcepage.cpp
+msgid "Memory clock"
+msgstr "Частота пам’яті"
+
+#: src/views/resourcepage.cpp
+msgid "Video memory"
+msgstr "Відеопам’ять"
+
+#: src/views/resourcepage.cpp
+msgid "Power"
+msgstr "Потужність"
+
+#: src/views/resourcepage.cpp
+msgid "Processor activity"
+msgstr "Активність процесора"
+
+#: src/views/resourcepage.cpp
+msgid "Memory usage"
+msgstr "Використання пам’яті"
+
+#: src/views/resourcepage.cpp
+msgid "Network activity"
+msgstr "Мережева активність"
+
+#: src/views/resourcepage.cpp
+msgid "Disk activity"
+msgstr "Активність диска"
+
+#: src/views/resourcepage.cpp
+msgid "Graphics activity"
+msgstr "Графічна активність"
+
+#: src/views/resourcepage.cpp
+msgid "Graphics temperature"
+msgstr "Температура графічного процесора"
+
+#: src/views/resourcepage.cpp
+#, python-brace-format
+msgid "{used} of {total} in use"
+msgstr "Використовується {used} з {total}"
+
+#: src/views/resourcepage.cpp
+msgid "Physical network interfaces"
+msgstr "Фізичні мережеві інтерфейси"
+
+#: src/views/resourcepage.cpp
+msgid "Physical disks"
+msgstr "Фізичні диски"
+
+#: src/views/resourcepage.cpp
+#, python-brace-format
+msgid "{n} second"
+msgid_plural "{n} seconds"
+msgstr[0] "{n} секунда"
+msgstr[1] "{n} секунди"
+msgstr[2] "{n} секунд"
+
+#: src/views/resourcepage.cpp
+#, python-brace-format
+msgid "CPU {number}"
+msgstr "ЦП {number}"
+
+#: src/views/resourcepage.cpp
+msgid "Not configured"
+msgstr "Не налаштовано"
+
+#: src/views/resourcepage.cpp
+msgid "Connected"
+msgstr "Під’єднано"
+
+#: src/views/resourcepage.cpp
+msgid "Disconnected"
+msgstr "Від’єднано"
+
+#: src/views/resourcepage.cpp
+msgid "Unknown"
+msgstr "Невідомо"
+
+#: src/views/resourcepage.cpp
+#, python-brace-format
+msgid "{used} of {total}"
+msgstr "{used} з {total}"
+
+#: src/views/resourcepage.cpp
+msgid "Active"
+msgstr "Активний"
+
+#: danphe-system-monitor.desktop
+msgid "View resource usage and manage running processes"
+msgstr "Перегляд використання ресурсів і керування запущеними процесами"
+
+#: danphe-system-monitor.desktop
+msgid "CPU;Memory;Network;Disk;Processes;"
+msgstr "ЦП;Пам’ять;Мережа;Диск;Процеси;CPU;Memory;Processes;"

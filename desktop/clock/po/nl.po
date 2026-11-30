@@ -1,0 +1,458 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: danphe-clock\n"
+"Report-Msgid-Bugs-To: https://github.com/danphe\n"
+"POT-Creation-Date: 2026-11-23 23:17+0800\n"
+"PO-Revision-Date: 2026-11-29 22:22+0800\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: nl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: src/alarms/alarmeditor.cpp src/alarms/alarmspage.cpp
+msgid "New Alarm"
+msgstr "Nieuw alarm"
+
+#: src/alarms/alarmeditor.cpp
+msgid "Edit Alarm"
+msgstr "Alarm bewerken"
+
+#: src/alarms/alarmeditor.cpp
+msgid "Repeat"
+msgstr "Herhalen"
+
+#: src/alarms/alarmeditor.cpp src/alarms/alarmspage.cpp
+#: src/service/alarmservice.cpp
+msgid "Alarm"
+msgstr "Alarm"
+
+#: src/alarms/alarmeditor.cpp src/timers/composer.cpp
+msgid "Label"
+msgstr "Label"
+
+#: src/alarms/alarmeditor.cpp src/timers/composer.cpp
+msgid "Sound"
+msgstr "Geluid"
+
+#: src/alarms/alarmeditor.cpp src/service/alarmservice.cpp
+msgid "Snooze"
+msgstr "Sluimeren"
+
+#: src/alarms/alarmeditor.cpp
+msgid "Delete Alarm"
+msgstr "Alarm verwijderen"
+
+#: src/alarms/alarmeditor.cpp src/timers/composer.cpp src/timers/timercard.cpp
+msgid "Cancel"
+msgstr "Annuleren"
+
+#: src/alarms/alarmeditor.cpp
+msgid "Add"
+msgstr "Toevoegen"
+
+#: src/alarms/alarmeditor.cpp
+msgid "Save"
+msgstr "Opslaan"
+
+#. TRANSLATORS: under the editor's time, such as "Rings in 7 hours 20 minutes".
+#: src/alarms/alarmeditor.cpp
+#, python-brace-format
+msgid "Rings {when}"
+msgstr "Gaat af {when}"
+
+#: src/alarms/alarmspage.cpp
+msgid "No Alarms"
+msgstr "Geen alarmen"
+
+#: src/alarms/alarmspage.cpp
+msgid "Alarms ring even when Clock is closed."
+msgstr "Alarmen gaan ook af als Klok gesloten is."
+
+#. TRANSLATORS: an alarm's label and when it repeats, such as "Wake Up, Weekdays".
+#: src/alarms/alarmspage.cpp
+#, python-brace-format
+msgid "{label}, {repeat}"
+msgstr "{label}, {repeat}"
+
+#: src/alarms/alarmtime.cpp
+msgid "Every Day"
+msgstr "Elke dag"
+
+#: src/alarms/alarmtime.cpp
+msgid "Weekdays"
+msgstr "Werkdagen"
+
+#: src/alarms/alarmtime.cpp
+msgid "Weekends"
+msgstr "Weekenden"
+
+#: src/alarms/alarmtime.cpp
+msgid "in less than a minute"
+msgstr "over minder dan een minuut"
+
+#: src/alarms/alarmtime.cpp
+#, python-brace-format
+msgid "in {n} day"
+msgid_plural "in {n} days"
+msgstr[0] "over {n} dag"
+msgstr[1] "over {n} dagen"
+
+#. TRANSLATORS: "in 1 day 3 hours"; {days} and {hours} as below.
+#: src/alarms/alarmtime.cpp
+#, python-brace-format
+msgid "in {days} {hours}"
+msgstr "over {days} {hours}"
+
+#: src/alarms/alarmtime.cpp
+#, python-brace-format
+msgid "{n} day"
+msgid_plural "{n} days"
+msgstr[0] "{n} dag"
+msgstr[1] "{n} dagen"
+
+#: src/alarms/alarmtime.cpp src/service/alarmservice.cpp
+#, python-brace-format
+msgid "{n} hour"
+msgid_plural "{n} hours"
+msgstr[0] "{n} uur"
+msgstr[1] "{n} uur"
+
+#: src/alarms/alarmtime.cpp
+#, python-brace-format
+msgid "in {n} minute"
+msgid_plural "in {n} minutes"
+msgstr[0] "over {n} minuut"
+msgstr[1] "over {n} minuten"
+
+#: src/alarms/alarmtime.cpp
+#, python-brace-format
+msgid "in {n} hour"
+msgid_plural "in {n} hours"
+msgstr[0] "over {n} uur"
+msgstr[1] "over {n} uur"
+
+#. TRANSLATORS: "in 7 hours 20 minutes".
+#: src/alarms/alarmtime.cpp
+#, python-brace-format
+msgid "in {hours} {minutes}"
+msgstr "over {hours} {minutes}"
+
+#: src/alarms/alarmtime.cpp src/service/alarmservice.cpp
+#, python-brace-format
+msgid "{n} minute"
+msgid_plural "{n} minutes"
+msgstr[0] "{n} minuut"
+msgstr[1] "{n} minuten"
+
+#: src/alarms/tones.cpp
+msgid "Chime"
+msgstr "Klokkenspel"
+
+#: src/alarms/tones.cpp
+msgid "Pulse"
+msgstr "Puls"
+
+#: src/alarms/tones.cpp
+msgid "Ripple"
+msgstr "Rimpeling"
+
+#: src/alarms/tones.cpp
+msgid "Glow"
+msgstr "Gloed"
+
+#: src/alarms/tones.cpp
+msgid "Dawn"
+msgstr "Dageraad"
+
+#: src/clockwindow.cpp danphe-clock.desktop
+msgid "Clock"
+msgstr "Klok"
+
+#: src/clockwindow.cpp
+msgid "The time around the world, alarms, a stopwatch and timers."
+msgstr "De tijd over de hele wereld, alarmen, een stopwatch en timers."
+
+#: src/clockwindow.cpp
+msgid "About Clock"
+msgstr "Over Klok"
+
+#: src/clockwindow.cpp
+msgid "Hide Clock"
+msgstr "Klok verbergen"
+
+#: src/clockwindow.cpp
+msgid "Quit Clock"
+msgstr "Klok afsluiten"
+
+#: src/clockwindow.cpp
+msgid "File"
+msgstr "Bestand"
+
+#: src/clockwindow.cpp
+msgid "New"
+msgstr "Nieuw"
+
+#: src/clockwindow.cpp
+msgid "Close Window"
+msgstr "Venster sluiten"
+
+#: src/clockwindow.cpp
+msgid "Edit"
+msgstr "Bewerken"
+
+#: src/clockwindow.cpp
+msgid "Undo"
+msgstr "Ongedaan maken"
+
+#: src/clockwindow.cpp
+msgid "View"
+msgstr "Weergave"
+
+#: src/clockwindow.cpp
+msgid "Window"
+msgstr "Venster"
+
+#: src/clockwindow.cpp
+msgid "Minimize"
+msgstr "Minimaliseren"
+
+#: src/clockwindow.cpp
+msgid "Zoom"
+msgstr "Zoomen"
+
+#: src/page.cpp
+msgid "World Clock"
+msgstr "Wereldklok"
+
+#: src/page.cpp
+msgid "Alarms"
+msgstr "Alarmen"
+
+#: src/page.cpp
+msgid "Stopwatch"
+msgstr "Stopwatch"
+
+#: src/page.cpp
+msgid "Timers"
+msgstr "Timers"
+
+#: src/service/alarmservice.cpp
+#, python-brace-format
+msgid "{n} second"
+msgid_plural "{n} seconds"
+msgstr[0] "{n} seconde"
+msgstr[1] "{n} seconden"
+
+#: src/service/alarmservice.cpp src/stopwatch/stopwatchpage.cpp
+msgid "Stop"
+msgstr "Stoppen"
+
+#: src/service/alarmservice.cpp src/timers/composer.cpp
+msgid "Timer"
+msgstr "Timer"
+
+#. TRANSLATORS: a timer's notification, such as "5 minutes are up".
+#: src/service/alarmservice.cpp
+#, python-brace-format
+msgid "{duration} done"
+msgstr "{duration} voorbij"
+
+#: src/service/alarmservice.cpp src/timers/timercard.cpp
+msgctxt "button"
+msgid "Repeat"
+msgstr "Herhalen"
+
+#: src/stopwatch/lapslist.cpp
+#, python-brace-format
+msgid "Lap {n}"
+msgstr "Ronde {n}"
+
+#: src/stopwatch/stopwatchpage.cpp src/timers/composer.cpp
+msgid "Start"
+msgstr "Starten"
+
+#: src/stopwatch/stopwatchpage.cpp
+msgid "Lap"
+msgstr "Ronde"
+
+#: src/stopwatch/stopwatchpage.cpp
+msgid "Reset"
+msgstr "Resetten"
+
+#: src/timers/composer.cpp
+msgid "Recent"
+msgstr "Recent"
+
+#: src/timers/timercard.cpp
+msgid "Done"
+msgstr "Klaar"
+
+#: src/timers/timercard.cpp
+#, python-brace-format
+msgid "Ended {time}"
+msgstr "Afgelopen {time}"
+
+#: src/timers/timercard.cpp
+msgid "Paused"
+msgstr "Gepauzeerd"
+
+#: src/timers/timercard.cpp
+#, python-brace-format
+msgid "Ends {time}"
+msgstr "Eindigt {time}"
+
+#: src/timers/timercard.cpp
+msgid "Dismiss"
+msgstr "Sluiten"
+
+#: src/timers/timercard.cpp
+msgid "Resume"
+msgstr "Hervatten"
+
+#: src/timers/timercard.cpp
+msgid "Pause"
+msgstr "Pauzeren"
+
+#: src/timers/timermath.cpp
+#, python-brace-format
+msgid "{n} hr"
+msgstr "{n} u"
+
+#: src/timers/timermath.cpp
+#, python-brace-format
+msgid "{n} min"
+msgstr "{n} min"
+
+#: src/timers/timermath.cpp
+#, python-brace-format
+msgid "{n} sec"
+msgstr "{n} sec"
+
+#: src/timers/timerspage.cpp
+msgid "New Timer"
+msgstr "Nieuwe timer"
+
+#: src/timers/timerspage.cpp
+msgid "Clear Recent Timers"
+msgstr "Recente timers wissen"
+
+#: src/timers/wheelpicker.cpp
+msgid "hours"
+msgstr "uur"
+
+#: src/timers/wheelpicker.cpp
+msgid "min"
+msgstr "min"
+
+#: src/timers/wheelpicker.cpp
+msgid "sec"
+msgstr "sec"
+
+#: src/world/addcitydialog.cpp
+msgid "Search city or country"
+msgstr "Zoek stad of land"
+
+#: src/world/addcitydialog.cpp
+msgid "Added"
+msgstr "Toegevoegd"
+
+#: src/world/addcitydialog.cpp
+msgid "No matching cities"
+msgstr "Geen overeenkomende steden"
+
+#: src/world/addcitydialog.cpp src/world/emptystate.cpp
+#: src/world/worldclockpage.cpp
+msgid "Add City"
+msgstr "Stad toevoegen"
+
+#: src/world/emptystate.cpp
+msgid "No Cities"
+msgstr "Geen steden"
+
+#: src/world/emptystate.cpp
+msgid "Add the cities you keep in touch with to see their time and sky at a glance."
+msgstr "Voeg de steden toe waarmee je contact houdt om in één oogopslag hun tijd en lucht te zien."
+
+#: src/world/worldclockpage.cpp
+msgctxt "button"
+msgid "Done"
+msgstr "Gereed"
+
+#: src/world/worldclockpage.cpp
+msgctxt "button"
+msgid "Edit"
+msgstr "Bewerken"
+
+#: src/world/worldclockpage.cpp
+msgid "Add City…"
+msgstr "Stad toevoegen…"
+
+#: src/world/worldclockpage.cpp
+msgid "Remove"
+msgstr "Verwijderen"
+
+#: src/world/worldclockpage.cpp
+msgid "Done Editing"
+msgstr "Gereed"
+
+#: src/world/worldclockpage.cpp
+msgid "Edit Cities"
+msgstr "Steden bewerken"
+
+#: src/world/zonetime.cpp
+msgid "Today"
+msgstr "Vandaag"
+
+#: src/world/zonetime.cpp
+msgid "Tomorrow"
+msgstr "Morgen"
+
+#: src/world/zonetime.cpp
+msgid "Yesterday"
+msgstr "Gisteren"
+
+#: src/world/zonetime.cpp
+#, python-brace-format
+msgid "In {n} day"
+msgid_plural "In {n} days"
+msgstr[0] "Over {n} dag"
+msgstr[1] "Over {n} dagen"
+
+#: src/world/zonetime.cpp
+#, python-brace-format
+msgid "{n} day ago"
+msgid_plural "{n} days ago"
+msgstr[0] "{n} dag geleden"
+msgstr[1] "{n} dagen geleden"
+
+#: src/world/zonetime.cpp
+#, python-brace-format
+msgid "{n}HR"
+msgid_plural "{n}HRS"
+msgstr[0] "{n} U"
+msgstr[1] "{n} U"
+
+#: src/world/zonetime.cpp
+#, python-brace-format
+msgid "{hours}:{minutes}HRS"
+msgstr "{hours}:{minutes} U"
+
+#: src/world/zonetime.cpp
+#, python-brace-format
+msgid "{day}, {offset}"
+msgstr "{day}, {offset}"
+
+#: danphe-clock.desktop
+msgid "World clocks, alarms, a stopwatch and timers"
+msgstr "Wereldklokken, alarmen, een stopwatch en timers"
+
+#: danphe-clock.desktop
+msgid "Clock;Time;Alarm;Timer;Stopwatch;World;Time Zone;"
+msgstr "Klok;Tijd;Alarm;Wekker;Timer;Stopwatch;Wereld;Tijdzone;Clock;Time;World;Time Zone;"
+
+#: src/service/danphe-clock-alarms.desktop
+msgid "Clock Alarms"
+msgstr "Klokalarmen"

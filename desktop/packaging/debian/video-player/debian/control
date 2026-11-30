@@ -1,0 +1,20 @@
+Source: danphe-video-player
+Section: video
+Priority: optional
+Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
+Build-Depends: cmake,
+               debhelper-compat (= 13),
+               danphe-toolkit,
+               libicu-dev,
+               libmpv-dev (>= 0.35),
+               pkg-config
+Standards-Version: 4.7.2
+Homepage: https://github.com/c-bibek/chaulagain-os
+
+Package: danphe-video-player
+Architecture: any
+Depends: danphe-toolkit,
+         libmpv2,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Description: Danphe Video Player

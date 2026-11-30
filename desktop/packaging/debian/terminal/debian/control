@@ -1,0 +1,21 @@
+Source: danphe-terminal
+Section: devel
+Priority: optional
+Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
+Build-Depends: cmake,
+               debhelper-compat (= 13),
+               danphe-toolkit,
+               danphe-ghostty-vt-dev,
+               libpcre2-dev,
+               libxkbcommon-dev,
+               pkg-config
+Standards-Version: 4.7.2
+Homepage: https://github.com/c-bibek/chaulagain-os
+
+Package: danphe-terminal
+Architecture: any
+Depends: danphe-toolkit,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Provides: x-terminal-emulator
+Description: Danphe Terminal

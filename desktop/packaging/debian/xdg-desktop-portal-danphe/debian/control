@@ -1,0 +1,28 @@
+Source: xdg-desktop-portal-danphe
+Section: x11
+Priority: optional
+Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
+Build-Depends: cmake,
+               debhelper-compat (= 13),
+               danphe-toolkit,
+               pkg-config,
+               libwayland-bin,
+               libwayland-dev,
+               wayland-protocols (>= 1.39),
+               libdrm-dev,
+               libgbm-dev,
+               libpipewire-0.3-dev,
+               libsystemd-dev
+Standards-Version: 4.7.2
+Homepage: https://github.com/c-bibek/chaulagain-os
+
+Package: xdg-desktop-portal-danphe
+Architecture: any
+Depends: xdg-desktop-portal,
+         danphe-toolkit,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Recommends: danphe-compositor
+Description: xdg-desktop-portal backend for Danphe
+ File chooser, screenshot, screen cast and the other desktop portals of the
+ Danphe desktop, for sandboxed and other applications.

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Install Danphe
+Comment=Install Danphe on this computer
+Exec=danphe-installer
+Icon=system-software-install
+Terminal=false
+Categories=System;
+Keywords=Installer;Install;Setup;Disk;
+StartupNotify=true

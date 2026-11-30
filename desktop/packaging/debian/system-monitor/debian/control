@@ -1,0 +1,18 @@
+Source: danphe-system-monitor
+Section: utils
+Priority: optional
+Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
+Build-Depends: cmake,
+               debhelper-compat (= 13),
+               danphe-toolkit,
+               libicu-dev,
+               pkg-config
+Standards-Version: 4.7.2
+Homepage: https://github.com/c-bibek/chaulagain-os
+
+Package: danphe-system-monitor
+Architecture: any
+Depends: danphe-toolkit,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Description: Danphe System Monitor

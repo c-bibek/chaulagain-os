@@ -1,0 +1,46 @@
+# The boot menu: the entries alone on the boot splash's background, laid out
+# across the screen. Secure Boot lets GRUB load no font but the one built
+# into its image, so the theme uses that one.
+
+title-text: ""
+desktop-color: "#090909"
+
+# The terminal shows the loading messages and the entry editor. GRUB's own
+# default is a bordered window over 70% of the screen.
+terminal-font: "GNU Unifont Regular 16"
+terminal-left: "0"
+terminal-top: "0"
+terminal-width: "100%"
+terminal-height: "100%"
+terminal-border: "0"
+
+# The highlight is item_height plus its 8px top and bottom borders (32px),
+# and rows are item_height + item_spacing apart (36px), so highlights sit 4px
+# apart. The borders are as wide as the continuous corner curve. Unselected
+# rows get a transparent box with the same borders, since GRUB places each
+# row's text below its own box's top border.
++ boot_menu {
+	left = 5%
+	top = 5%
+	# GRUB's 90% comes out a pixel short of the space between the margins.
+	width = 90%+1
+	height = 90%
+
+	item_font = "GNU Unifont Regular 16"
+	selected_item_font = "GNU Unifont Regular 16"
+	item_color = "#bfbfbf"
+	selected_item_color = "#ffffff"
+
+	item_height = 16
+	item_padding = 0
+	item_spacing = 20
+	item_icon_space = 4
+	icon_width = 0
+	icon_height = 0
+
+	item_pixmap_style = "item_*.png"
+	selected_item_pixmap_style = "select_*.png"
+	scrollbar = false
+	# Taken off the list's width even when no scroll bar is drawn.
+	scrollbar_left_pad = 0
+}

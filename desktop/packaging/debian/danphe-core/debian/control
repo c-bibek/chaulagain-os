@@ -1,0 +1,41 @@
+Source: danphe-core
+Section: devel
+Priority: optional
+Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
+Build-Depends: cmake (>= 3.22),
+               debhelper-compat (= 13),
+               danphe-toolkit,
+               danphe-framework,
+               pkg-config,
+               libwayland-bin,
+               libwayland-dev,
+               wayland-protocols (>= 1.39),
+               libavcodec-dev,
+               libavformat-dev,
+               libavutil-dev,
+               libswscale-dev,
+               libva-dev,
+               libdrm-dev,
+               libgbm-dev,
+               libsystemd-dev,
+               libfontconfig-dev,
+               libicu-dev,
+               libpipewire-0.3-dev,
+               libspa-0.2-dev
+Standards-Version: 4.7.2
+Homepage: https://github.com/c-bibek/chaulagain-os
+
+Package: danphe-core
+Architecture: any
+Depends: accountsservice,
+         acl,
+         packagekit,
+         polkitd,
+         gsettings-desktop-schemas,
+         danphe-toolkit,
+         danphe-framework,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Recommends: va-driver-all | va-driver,
+            systemd-coredump
+Description: Danphe System Components

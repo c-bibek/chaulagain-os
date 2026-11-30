@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Danphe
+Description=The Danphe boot screen
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/danphe-logo
+ScriptFile=/usr/share/plymouth/themes/danphe-logo/danphe-logo.script

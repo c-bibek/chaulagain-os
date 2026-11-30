@@ -1,0 +1,25 @@
+Source: danphe-qt-plugins
+Section: devel
+Priority: optional
+Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
+Build-Depends: cmake,
+               dbus-daemon <!nocheck>,
+               debhelper-compat (= 13),
+               libheif-dev,
+               libjxl-dev,
+               librsvg2-dev,
+               libwayland-dev,
+               wayland-protocols,
+               pkg-config,
+               qt6-base-dev,
+               qt6-base-private-dev,
+               qt6-declarative-dev,
+               qt6-declarative-private-dev
+Standards-Version: 4.7.2
+Homepage: https://github.com/c-bibek/chaulagain-os
+
+Package: danphe-qt-plugins
+Architecture: any
+Depends: ${misc:Depends},
+         ${shlibs:Depends}
+Description: Danphe Qt Plugins

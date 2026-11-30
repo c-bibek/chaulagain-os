@@ -1,0 +1,7 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+find_dependency(DanpheToolkit)
+
+include("${CMAKE_CURRENT_LIST_DIR}/DanphePdfTargets.cmake")
+check_required_components(DanphePdf)

@@ -1,0 +1,41 @@
+Source: danphe-framework
+Section: devel
+Priority: optional
+Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
+Build-Depends: cmake,
+               debhelper-compat (= 13),
+               danphe-toolkit,
+               libabsl-dev,
+               libfontconfig-dev,
+               libfreetype-dev,
+               libharfbuzz-dev,
+               libhwy-dev,
+               libicu-dev,
+               libjpeg-dev,
+               liblcms2-dev,
+               libopenjp2-7-dev,
+               libpng-dev,
+               libsystemd-dev,
+               libpipewire-0.3-dev (>= 0.3.65),
+               libspa-0.2-dev,
+               pkg-config,
+               zlib1g-dev
+Standards-Version: 4.7.2
+Homepage: https://github.com/c-bibek/chaulagain-os
+
+Package: danphe-framework
+Architecture: any
+Depends: danphe-toolkit,
+         bluez,
+         gnome-keyring,
+         libpam-gnome-keyring,
+         network-manager,
+         pipewire,
+         pipewire-pulse,
+         upower,
+         wireplumber,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Breaks: libdanphe
+Replaces: libdanphe
+Description: Danphe Framework

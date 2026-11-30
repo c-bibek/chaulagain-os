@@ -1,0 +1,17 @@
+#!/bin/sh
+
+set -e
+
+if [ "$1" = remove ]; then
+	if command -v update-initramfs >/dev/null 2>&1; then
+		update-initramfs -u
+	fi
+fi
+
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+	if [ -e /boot/grub/grub.cfg ] && command -v update-grub >/dev/null 2>&1; then
+		update-grub
+	fi
+fi
+
+#DEBHELPER#

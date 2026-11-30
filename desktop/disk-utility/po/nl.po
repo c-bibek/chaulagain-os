@@ -1,0 +1,2453 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: danphe-disk-utility\n"
+"Report-Msgid-Bugs-To: https://github.com/danphe\n"
+"POT-Creation-Date: 2026-11-21 01:52+0800\n"
+"PO-Revision-Date: 2026-11-29 22:22+0800\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: nl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: src/actions.cpp src/views/diskwindow.cpp
+msgid "View"
+msgstr "Weergave"
+
+#: src/actions.cpp
+msgid "Add Partition…"
+msgstr "Partitie toevoegen…"
+
+#: src/actions.cpp
+msgid "Delete Partition…"
+msgstr "Partitie verwijderen…"
+
+#: src/actions.cpp
+msgid "First Aid…"
+msgstr "EHBO…"
+
+#: src/actions.cpp
+msgid "Partition…"
+msgstr "Partitioneren…"
+
+#: src/actions.cpp
+msgid "Erase…"
+msgstr "Wissen…"
+
+#: src/actions.cpp
+msgid "Restore…"
+msgstr "Herstellen…"
+
+#: src/actions.cpp
+msgid "Mount"
+msgstr "Koppelen"
+
+#: src/actions.cpp src/dialogs/diskimages.cpp
+msgid "Unmount"
+msgstr "Ontkoppelen"
+
+#: src/actions.cpp
+msgid "Get Info"
+msgstr "Toon info"
+
+#: src/actions.cpp
+msgid "Eject"
+msgstr "Uitwerpen"
+
+#: src/actions.cpp
+msgid "Rename…"
+msgstr "Hernoemen…"
+
+#: src/actions.cpp
+msgid "Lock"
+msgstr "Vergrendelen"
+
+#: src/actions.cpp
+msgid "Open Disk Image…"
+msgstr "Schijfkopie openen…"
+
+#: src/actions.cpp
+msgid "Blank Image…"
+msgstr "Lege schijfkopie…"
+
+#: src/actions.cpp
+msgid "Image from Selection…"
+msgstr "Schijfkopie van selectie…"
+
+#: src/actions.cpp
+msgid "An operation on this disk is in progress."
+msgstr "Er wordt een bewerking op deze schijf uitgevoerd."
+
+#: src/actions.cpp
+msgid "Nothing is restored onto the system's disk: the copy would bring another volume's identity, and the computer could start from the wrong one."
+msgstr "Er wordt niets hersteld op de systeemschijf: de kopie zou de identiteit van een ander volume meebrengen, en de computer zou vanaf het verkeerde volume kunnen opstarten."
+
+#: src/actions.cpp src/dialogs/partition_plan.cpp
+#: src/dialogs/volume_actions.cpp
+msgid "A Master Boot Record holds at most four partitions."
+msgstr "Een Master Boot Record bevat maximaal vier partities."
+
+#: src/actions.cpp src/dialogs/partition_plan.cpp
+#: src/dialogs/volume_actions.cpp
+msgid "There is no free space for another partition."
+msgstr "Er is geen vrije ruimte voor nog een partitie."
+
+#: src/actions.cpp
+msgid "A partition in it is mounted or unlocked."
+msgstr "Een partitie erin is gekoppeld of ontgrendeld."
+
+#: src/dialogs/choice_button.cpp
+#, python-brace-format
+msgid "{choice} ({reason})"
+msgstr "{choice} ({reason})"
+
+#: src/dialogs/copyprogress.cpp
+msgid "Preparing…"
+msgstr "Voorbereiden…"
+
+#: src/dialogs/copyprogress.cpp src/dialogs/erase.cpp src/dialogs/partition.cpp
+msgid "Stop"
+msgstr "Stoppen"
+
+#: src/dialogs/copyprogress.cpp
+msgid "Stopping…"
+msgstr "Stoppen…"
+
+#: src/dialogs/copyprogress.cpp
+msgid "Unmounting…"
+msgstr "Ontkoppelen…"
+
+#: src/dialogs/copyprogress.cpp
+msgid "Opening…"
+msgstr "Openen…"
+
+#: src/dialogs/copyprogress.cpp
+msgid "Stopped. The incomplete image file was removed."
+msgstr "Gestopt. Het onvolledige schijfkopiebestand is verwijderd."
+
+#: src/dialogs/copyprogress.cpp
+msgid "Stopped."
+msgstr "Gestopt."
+
+#: src/dialogs/copyprogress.cpp
+msgid "The destination was overwritten in part. Restore or erase it again before you use it."
+msgstr "Het doel is gedeeltelijk overschreven. Herstel of wis het opnieuw voordat je het gebruikt."
+
+#: src/dialogs/copyprogress.cpp
+msgid "The incomplete image file was removed."
+msgstr "Het onvolledige schijfkopiebestand is verwijderd."
+
+#: src/dialogs/diskimages.cpp
+msgid "The new image could not be mounted."
+msgstr "De nieuwe schijfkopie kan niet worden gekoppeld."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "Restoring “{name}”"
+msgstr "“{name}” herstellen"
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "Copying “{source}” onto “{target}”."
+msgstr "“{source}” kopiëren naar “{target}”."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "“{name}” was restored."
+msgstr "“{name}” is hersteld."
+
+#: src/dialogs/diskimages.cpp
+msgid "A copy is in progress."
+msgstr "Er wordt gekopieerd."
+
+#: src/dialogs/diskimages.cpp src/views/sidebar.cpp
+msgid "Disk Images"
+msgstr "Schijfkopieën"
+
+#: src/dialogs/diskimages.cpp
+msgid "All Files"
+msgstr "Alle bestanden"
+
+#: src/dialogs/diskimages.cpp
+msgid "Open Disk Image"
+msgstr "Schijfkopie openen"
+
+#: src/dialogs/diskimages.cpp
+msgid "Open"
+msgstr "Openen"
+
+#: src/dialogs/diskimages.cpp
+msgid "Open read-only"
+msgstr "Alleen-lezen openen"
+
+#: src/dialogs/diskimages.cpp
+msgid "Restore from Disk Image"
+msgstr "Herstellen vanuit schijfkopie"
+
+#: src/dialogs/diskimages.cpp
+msgid "Choose"
+msgstr "Kiezen"
+
+#: src/dialogs/diskimages.cpp
+msgid "Save Image As"
+msgstr "Schijfkopie bewaren als"
+
+#: src/dialogs/diskimages.cpp
+msgid "Save"
+msgstr "Opslaan"
+
+#: src/dialogs/diskimages.cpp
+msgid "Choose a Folder"
+msgstr "Kies een map"
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "“{name}” could not be opened."
+msgstr "“{name}” kan niet worden geopend."
+
+#: src/dialogs/diskimages.cpp src/dialogs/newimage.cpp
+#: src/dialogs/volume_format.cpp
+msgid "Untitled"
+msgstr "Naamloos"
+
+#: src/dialogs/diskimages.cpp
+msgid "The image could not be created."
+msgstr "De schijfkopie kan niet worden aangemaakt."
+
+#: src/dialogs/diskimages.cpp
+msgid "The file is an attached disk image. Eject it first."
+msgstr "Het bestand is een gekoppelde schijfkopie. Werp deze eerst uit."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "The image cannot be saved on “{name}” itself. Choose a folder on another disk."
+msgstr "De schijfkopie kan niet op “{name}” zelf worden bewaard. Kies een map op een andere schijf."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "“{name}” holds the running system, so it cannot be unmounted to be read."
+msgstr "“{name}” bevat het actieve systeem en kan daarom niet worden ontkoppeld om te worden gelezen."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "Creating “{name}”"
+msgstr "“{name}” aanmaken"
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "Copying “{source}” into “{file}”."
+msgstr "“{source}” kopiëren naar “{file}”."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "“{file}” was created."
+msgstr "“{file}” is aangemaakt."
+
+#: src/dialogs/diskimages.cpp
+#, python-brace-format
+msgid "“{name}” must be unmounted to make an image of it."
+msgstr "“{name}” moet worden ontkoppeld om er een schijfkopie van te maken."
+
+#: src/dialogs/diskimages.cpp
+msgid "It is unmounted, and locked when it is encrypted, before it is read, and stays so afterwards."
+msgstr "Het wordt ontkoppeld, en vergrendeld als het versleuteld is, voordat het wordt gelezen, en blijft dat daarna."
+
+#: src/dialogs/diskimages.cpp
+msgid "Another copy is in progress."
+msgstr "Er wordt al een andere kopie gemaakt."
+
+#: src/dialogs/diskimages.cpp
+msgid "Wait for it to finish, or stop it first."
+msgstr "Wacht tot die klaar is, of stop hem eerst."
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "Erase “{name}”"
+msgstr "“{name}” wissen"
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "Erasing “{name}” deletes every volume on it and everything stored on them. This can't be undone. Choose a name, a format and a partition scheme for it."
+msgstr "Door “{name}” te wissen, worden alle volumes erop verwijderd, met alles wat erop staat. Dit kan niet ongedaan worden gemaakt. Kies een naam, een structuur en een partitieschema."
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "Erasing “{name}” deletes everything stored on it. This can't be undone. Choose a name and a format for it."
+msgstr "Door “{name}” te wissen, wordt alles verwijderd wat erop staat. Dit kan niet ongedaan worden gemaakt. Kies een naam en een structuur."
+
+#: src/dialogs/erase.cpp src/dialogs/newimage.cpp src/dialogs/partition.cpp
+#: src/dialogs/rename.cpp src/dialogs/volume_actions.cpp
+#: src/udisks/properties.cpp
+msgid "Name"
+msgstr "Naam"
+
+#: src/dialogs/erase.cpp src/dialogs/newimage.cpp src/dialogs/partition.cpp
+#: src/dialogs/volume_actions.cpp src/udisks/properties.cpp
+msgid "Format"
+msgstr "Structuur"
+
+#: src/dialogs/erase.cpp src/dialogs/newimage.cpp
+msgid "Scheme"
+msgstr "Schema"
+
+#: src/dialogs/erase.cpp
+msgid "Encrypt"
+msgstr "Versleutelen"
+
+#: src/dialogs/erase.cpp src/dialogs/unlock.cpp
+msgid "Passphrase"
+msgstr "Wachtzin"
+
+#: src/dialogs/erase.cpp src/dialogs/unlock.cpp
+msgid "Required"
+msgstr "Vereist"
+
+#: src/dialogs/erase.cpp src/dialogs/newimage.cpp
+msgid "Verify"
+msgstr "Bevestigen"
+
+#: src/dialogs/erase.cpp
+msgid "The volume can only be read after unlocking it with the passphrase. If you forget the passphrase, the data can't be recovered."
+msgstr "Het volume kan alleen worden gelezen na ontgrendeling met de wachtzin. Als je de wachtzin vergeet, kunnen de gegevens niet worden hersteld."
+
+#: src/dialogs/erase.cpp
+msgid "Security Options…"
+msgstr "Beveiligingsopties…"
+
+#: src/dialogs/erase.cpp
+msgid "Erase"
+msgstr "Wissen"
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "needs at least {size}"
+msgstr "minstens {size} nodig"
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "{format} can't be chosen: {reason}"
+msgstr "{format} kan niet worden gekozen: {reason}"
+
+#: src/dialogs/erase.cpp
+msgid "The passphrases don't match."
+msgstr "De wachtzinnen komen niet overeen."
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "A Master Boot Record reaches only the first {reach} of “{name}”; the other {rest} stay unused. Choose GUID Partition Map to use all of it."
+msgstr "Een Master Boot Record bereikt alleen de eerste {reach} van “{name}”; de overige {rest} blijven ongebruikt. Kies GUID-partitietabel om alles te gebruiken."
+
+#: src/dialogs/erase.cpp
+msgid "The data is overwritten with zeros first, which takes as long as writing the whole volume once."
+msgstr "De gegevens worden eerst met nullen overschreven, wat net zo lang duurt als het hele volume eenmaal beschrijven."
+
+#: src/dialogs/erase.cpp
+msgid "Quick Erase"
+msgstr "Snel wissen"
+
+#: src/dialogs/erase.cpp
+msgid "Zero Out Data"
+msgstr "Gegevens met nullen overschrijven"
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+msgid "Done"
+msgstr "Gereed"
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+#, python-brace-format
+msgid "Step {step} of {count}"
+msgstr "Stap {step} van {count}"
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+#, python-brace-format
+msgid "Stopping “{step}”…"
+msgstr "“{step}” stoppen…"
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "“{name}” was erased."
+msgstr "“{name}” is gewist."
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "“{name}” was erased only in part and has no usable volume now. Erase it again to use it."
+msgstr "“{name}” is maar gedeeltelijk gewist en heeft nu geen bruikbaar volume. Wis het opnieuw om het te gebruiken."
+
+#: src/dialogs/erase.cpp
+#, python-brace-format
+msgid "“{name}” was not erased; nothing stored on it was changed."
+msgstr "“{name}” is niet gewist; er is niets gewijzigd aan wat erop staat."
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{step}” was stopped before it finished."
+msgstr "“{step}” is gestopt voordat het klaar was."
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{step}” was cancelled."
+msgstr "“{step}” is geannuleerd."
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{step}” failed."
+msgstr "“{step}” is mislukt."
+
+#: src/dialogs/erase.cpp src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{step}” failed: {message}"
+msgstr "“{step}” is mislukt: {message}"
+
+#: src/dialogs/firstaid.cpp
+msgid "Hide Details"
+msgstr "Details verbergen"
+
+#: src/dialogs/firstaid.cpp
+msgid "Show Details"
+msgstr "Details tonen"
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Checking {format} volumes needs {tool}, which is not installed."
+msgstr "Voor het controleren van {format}-volumes is {tool} nodig, en dat is niet geïnstalleerd."
+
+#: src/dialogs/firstaid.cpp src/dialogs/identity_guard.cpp
+#, python-brace-format
+msgid "“{name}” is no longer there."
+msgstr "“{name}” is er niet meer."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid checks every volume on the disk for errors and repairs the ones it finds. Mounted volumes are unmounted while they are checked and mounted again afterwards."
+msgstr "EHBO controleert alle volumes op de schijf op fouten en herstelt de gevonden fouten. Gekoppelde volumes worden tijdens de controle ontkoppeld en daarna weer gekoppeld."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid checks every volume on the disk for errors and repairs the ones it finds."
+msgstr "EHBO controleert alle volumes op de schijf op fouten en herstelt de gevonden fouten."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid checks the volume for errors and repairs the ones it finds. The volume is unmounted while it is checked, so its files can’t be used until it’s done."
+msgstr "EHBO controleert het volume op fouten en herstelt de gevonden fouten. Het volume wordt tijdens de controle ontkoppeld, dus de bestanden erop zijn pas weer bruikbaar als de controle klaar is."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid checks the volume for errors and repairs the ones it finds."
+msgstr "EHBO controleert het volume op fouten en herstelt de gevonden fouten."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Run First Aid on “{name}”?"
+msgstr "EHBO uitvoeren op “{name}”?"
+
+#: src/dialogs/firstaid.cpp
+msgid "Run"
+msgstr "Uitvoeren"
+
+#: src/dialogs/firstaid.cpp
+msgid "There are no volumes to check."
+msgstr "Er zijn geen volumes om te controleren."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Checking “{name}”…"
+msgstr "“{name}” controleren…"
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” is no longer there. Skipped."
+msgstr "“{name}” is er niet meer. Overgeslagen."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” is locked. Unlock it to check it. Skipped."
+msgstr "“{name}” is vergrendeld. Ontgrendel het om het te controleren. Overgeslagen."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” holds no file system First Aid can check. Skipped."
+msgstr "“{name}” bevat geen bestandssysteem dat EHBO kan controleren. Overgeslagen."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Checking “{name}” ({device}, {format})."
+msgstr "“{name}” controleren ({device}, {format})."
+
+#: src/dialogs/firstaid.cpp
+msgid "unknown format"
+msgstr "onbekende structuur"
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "UDisks2 could not tell whether {format} volumes can be checked. Try again later."
+msgstr "UDisks2 kan niet bepalen of {format}-volumes kunnen worden gecontroleerd. Probeer het later opnieuw."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "{format} volumes can’t be checked: {tool} is not installed."
+msgstr "{format}-volumes kunnen niet worden gecontroleerd: {tool} is niet geïnstalleerd."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Unmounting “{name}”."
+msgstr "“{name}” ontkoppelen."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” is in use and can’t be unmounted. Close the files and quit the programs using it, then run First Aid again."
+msgstr "“{name}” is in gebruik en kan niet worden ontkoppeld. Sluit de bestanden en stop de programma's die het gebruiken, en voer EHBO opnieuw uit."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” is in use by {programs} and can’t be unmounted. Close their files on it or quit them, then run First Aid again."
+msgstr "“{name}” wordt gebruikt door {programs} en kan niet worden ontkoppeld. Sluit hun bestanden erop of stop ze, en voer EHBO opnieuw uit."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” could not be unmounted: {message}"
+msgstr "“{name}” kan niet worden ontkoppeld: {message}"
+
+#: src/dialogs/firstaid.cpp
+msgid "Checking the file system."
+msgstr "Het bestandssysteem controleren."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "The check failed: {message}"
+msgstr "De controle is mislukt: {message}"
+
+#: src/dialogs/firstaid.cpp
+msgid "The file system appears to be OK."
+msgstr "Het bestandssysteem lijkt in orde."
+
+#: src/dialogs/firstaid.cpp
+msgid "The file system has errors."
+msgstr "Het bestandssysteem bevat fouten."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "UDisks2 could not tell whether {format} volumes can be repaired."
+msgstr "UDisks2 kan niet bepalen of {format}-volumes kunnen worden hersteld."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "{format} volumes can’t be repaired: {tool} is not installed."
+msgstr "{format}-volumes kunnen niet worden hersteld: {tool} is niet geïnstalleerd."
+
+#: src/dialogs/firstaid.cpp
+msgid "Repairing the file system."
+msgstr "Het bestandssysteem herstellen."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Repairing “{name}”…"
+msgstr "“{name}” herstellen…"
+
+#: src/dialogs/firstaid.cpp
+msgid "The file system was repaired."
+msgstr "Het bestandssysteem is hersteld."
+
+#: src/dialogs/firstaid.cpp
+msgid "The file system could not be repaired."
+msgstr "Het bestandssysteem kan niet worden hersteld."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "The repair failed: {message}"
+msgstr "Het herstel is mislukt: {message}"
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "Mounting “{name}” again."
+msgstr "“{name}” opnieuw koppelen."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "“{name}” could not be mounted again: {message}"
+msgstr "“{name}” kan niet opnieuw worden gekoppeld: {message}"
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid was cancelled."
+msgstr "EHBO is geannuleerd."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid found errors it could not repair. Back up the data you can and erase the volume."
+msgstr "EHBO heeft fouten gevonden die niet kunnen worden hersteld. Maak een reservekopie van de gegevens die je kunt redden en wis het volume."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid process has failed."
+msgstr "EHBO-proces is mislukt."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid process has completed."
+msgstr "EHBO-proces is voltooid."
+
+#: src/dialogs/firstaid.cpp
+#, python-brace-format
+msgid "{n} volume was skipped."
+msgid_plural "{n} volumes were skipped."
+msgstr[0] "{n} volume is overgeslagen."
+msgstr[1] "{n} volumes zijn overgeslagen."
+
+#: src/dialogs/firstaid.cpp
+msgid "First Aid"
+msgstr "EHBO"
+
+#: src/dialogs/identity_guard.cpp
+msgid "It was removed or replaced by another disk, so nothing more is done to it."
+msgstr "Het is verwijderd of vervangen door een andere schijf, dus er wordt verder niets mee gedaan."
+
+#: src/dialogs/info.cpp
+msgid "S.M.A.R.T. Details…"
+msgstr "S.M.A.R.T.-details…"
+
+#: src/dialogs/mount.cpp
+msgid " and "
+msgstr " en "
+
+#: src/dialogs/mount.cpp
+#, python-brace-format
+msgid "“{name}” couldn’t be mounted."
+msgstr "“{name}” kan niet worden gekoppeld."
+
+#: src/dialogs/mount.cpp
+#, python-brace-format
+msgid "“{name}” couldn’t be unmounted."
+msgstr "“{name}” kan niet worden ontkoppeld."
+
+#: src/dialogs/mount.cpp
+#, python-brace-format
+msgid "“{name}” couldn’t be locked."
+msgstr "“{name}” kan niet worden vergrendeld."
+
+#: src/dialogs/mount.cpp
+#, python-brace-format
+msgid "“{name}” couldn’t be ejected."
+msgstr "“{name}” kan niet worden uitgeworpen."
+
+#: src/dialogs/mount.cpp
+msgid "A program is still using a file on it. Close the files and quit the programs using it, then try again."
+msgstr "Een programma gebruikt nog een bestand erop. Sluit de bestanden en stop de programma's die het gebruiken, en probeer het opnieuw."
+
+#: src/dialogs/mount.cpp
+#, python-brace-format
+msgid "It is in use by {programs}. Close their files on it or quit them, then try again."
+msgstr "Het wordt gebruikt door {programs}. Sluit hun bestanden erop of stop ze, en probeer het opnieuw."
+
+#: src/dialogs/mount.cpp
+msgid "Another operation on this disk is still running."
+msgstr "Er wordt nog een andere bewerking op deze schijf uitgevoerd."
+
+#: src/dialogs/newimage.cpp
+msgid "New Blank Image"
+msgstr "Nieuwe lege schijfkopie"
+
+#: src/dialogs/newimage.cpp
+msgid "Save As"
+msgstr "Bewaar als"
+
+#: src/dialogs/newimage.cpp
+msgid "Where"
+msgstr "Locatie"
+
+#: src/dialogs/newimage.cpp
+msgid "Choose…"
+msgstr "Kiezen…"
+
+#: src/dialogs/newimage.cpp src/dialogs/partition.cpp
+#: src/dialogs/volume_actions.cpp src/udisks/properties.cpp
+msgid "Size"
+msgstr "Grootte"
+
+#: src/dialogs/newimage.cpp src/udisks/properties.cpp
+msgid "None"
+msgstr "Geen"
+
+#: src/dialogs/newimage.cpp src/udisks/properties.cpp
+msgid "Encryption"
+msgstr "Versleuteling"
+
+#: src/dialogs/newimage.cpp
+msgid "Encrypted with a Password"
+msgstr "Versleuteld met een wachtwoord"
+
+#: src/dialogs/newimage.cpp
+msgid "Password"
+msgstr "Wachtwoord"
+
+#: src/dialogs/newimage.cpp
+msgid "Create"
+msgstr "Aanmaken"
+
+#: src/dialogs/newimage.cpp
+msgid "Type a name for the image file."
+msgstr "Typ een naam voor het schijfkopiebestand."
+
+#: src/dialogs/newimage.cpp
+msgid "The folder is no longer there."
+msgstr "De map is er niet meer."
+
+#: src/dialogs/newimage.cpp
+#, python-brace-format
+msgid "A file named “{name}” already exists in this folder."
+msgstr "Er staat al een bestand met de naam “{name}” in deze map."
+
+#: src/dialogs/newimage.cpp
+msgid "Type a size, such as 100 MB."
+msgstr "Typ een grootte, zoals 100 MB."
+
+#: src/dialogs/newimage.cpp
+#, python-brace-format
+msgid "A {format} image needs at least {size}."
+msgstr "Een {format}-schijfkopie heeft minstens {size} nodig."
+
+#: src/dialogs/newimage.cpp
+msgid "Type a password for the image."
+msgstr "Typ een wachtwoord voor de schijfkopie."
+
+#: src/dialogs/newimage.cpp
+msgid "The passwords do not match."
+msgstr "De wachtwoorden komen niet overeen."
+
+#: src/dialogs/newimage.cpp
+msgid "Creating the file…"
+msgstr "Het bestand aanmaken…"
+
+#: src/dialogs/newimage.cpp
+msgid "Attaching the image…"
+msgstr "De schijfkopie koppelen…"
+
+#: src/dialogs/newimage.cpp
+msgid "Creating the partition map…"
+msgstr "De partitietabel aanmaken…"
+
+#: src/dialogs/newimage.cpp
+msgid "Formatting…"
+msgstr "Formatteren…"
+
+#: src/dialogs/newimage.cpp
+msgid "Mounting…"
+msgstr "Koppelen…"
+
+#: src/dialogs/partition.cpp src/dialogs/volume_actions.cpp
+msgid "Add Partition"
+msgstr "Partitie toevoegen"
+
+#: src/dialogs/partition.cpp
+msgid "Delete Partition"
+msgstr "Partitie verwijderen"
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "Partition “{name}”"
+msgstr "“{name}” partitioneren"
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{name}” ({size}) has no partition map. Click + to add partitions; Apply creates a GUID Partition Map for them, erasing what is on the disk."
+msgstr "“{name}” ({size}) heeft geen partitietabel. Klik op + om partities toe te voegen; Pas toe maakt er een GUID-partitietabel voor aan en wist wat op de schijf staat."
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "{scheme}, {size}. Click + to add a partition, drag the handles on the rim to resize. Nothing changes until you click Apply."
+msgstr "{scheme}, {size}. Klik op + om een partitie toe te voegen, sleep de grepen op de rand om het formaat te wijzigen. Er verandert niets totdat je op Pas toe klikt."
+
+#: src/dialogs/partition.cpp
+msgid "Revert"
+msgstr "Terugzetten"
+
+#: src/dialogs/partition.cpp
+msgid "Apply"
+msgstr "Pas toe"
+
+#: src/dialogs/partition.cpp
+msgid "Free Space"
+msgstr "Vrije ruimte"
+
+#: src/dialogs/partition.cpp src/views/detailcontent.cpp
+msgid "Unformatted"
+msgstr "Niet geformatteerd"
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "Between {minimum} and {maximum}."
+msgstr "Tussen {minimum} en {maximum}."
+
+#: src/dialogs/partition.cpp
+msgid "How far the filesystem can shrink is only known when it is applied; a shrink runs before anything is deleted."
+msgstr "Hoever het bestandssysteem kan krimpen, is pas bekend bij het toepassen; verkleinen gebeurt voordat er iets wordt verwijderd."
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "Changing the format erases everything on “{name}”."
+msgstr "Als je de structuur wijzigt, wordt alles op “{name}” gewist."
+
+#: src/dialogs/partition.cpp
+msgid "Click + to add a partition in this free space."
+msgstr "Klik op + om een partitie in deze vrije ruimte toe te voegen."
+
+#: src/dialogs/partition.cpp src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "{format} can't be made: {reason}"
+msgstr "{format} kan niet worden aangemaakt: {reason}"
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "These steps will be taken on “{name}”, in this order:"
+msgstr "Deze stappen worden op “{name}” uitgevoerd, in deze volgorde:"
+
+#: src/dialogs/partition.cpp
+msgid "Deleted and erased volumes lose everything stored on them. Resizing can take a while; keep the disk connected until it is done."
+msgstr "Verwijderde en gewiste volumes verliezen alles wat erop staat. Formaat wijzigen kan even duren; houd de schijf aangesloten totdat het klaar is."
+
+#: src/dialogs/partition.cpp
+msgid "Resizing can take a while; keep the disk connected until it is done."
+msgstr "Formaat wijzigen kan even duren; houd de schijf aangesloten totdat het klaar is."
+
+#: src/dialogs/partition.cpp
+msgid "Back"
+msgstr "Terug"
+
+#: src/dialogs/partition.cpp src/udisks/properties.cpp
+#: src/views/detailcontent.cpp
+msgid "Partition"
+msgstr "Partitioneren"
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{name}” was partitioned."
+msgstr "“{name}” is gepartitioneerd."
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "Nothing was changed on “{name}”."
+msgstr "Er is niets gewijzigd op “{name}”."
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{name}” was partitioned only in part: “{step}” may have changed it before it failed."
+msgstr "“{name}” is maar gedeeltelijk gepartitioneerd: “{step}” heeft het mogelijk gewijzigd voordat het mislukte."
+
+#: src/dialogs/partition.cpp
+#, python-brace-format
+msgid "“{name}” was partitioned only in part: the first {count} steps were taken."
+msgstr "“{name}” is maar gedeeltelijk gepartitioneerd: de eerste {count} stappen zijn uitgevoerd."
+
+#: src/dialogs/partition_plan.cpp
+msgid "Encrypted volumes can't be resized here."
+msgstr "Het formaat van versleutelde volumes kan hier niet worden gewijzigd."
+
+#: src/dialogs/partition_plan.cpp
+msgid "The partition has no filesystem that can be resized."
+msgstr "De partitie heeft geen bestandssysteem waarvan het formaat kan worden gewijzigd."
+
+#: src/dialogs/partition_plan.cpp
+msgid "Checking whether the filesystem can be resized…"
+msgstr "Controleren of het formaat van het bestandssysteem kan worden gewijzigd…"
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "Resizing {format} needs {tool}, which is not installed."
+msgstr "Voor het wijzigen van het formaat van {format} is {tool} nodig, en dat is niet geïnstalleerd."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "{format} can't be resized."
+msgstr "Het formaat van {format} kan niet worden gewijzigd."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "Unmount “{name}” to shrink it."
+msgstr "Ontkoppel “{name}” om het te verkleinen."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "Unmount “{name}” to grow it."
+msgstr "Ontkoppel “{name}” om het te vergroten."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "Mount “{name}” to shrink it."
+msgstr "Koppel “{name}” om het te verkleinen."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "Mount “{name}” to grow it."
+msgstr "Koppel “{name}” om het te vergroten."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "{format} can't shrink."
+msgstr "{format} kan niet krimpen."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "{format} can't grow."
+msgstr "{format} kan niet groeien."
+
+#: src/dialogs/partition_plan.cpp src/dialogs/volume_actions.cpp
+msgid "The partition map holds no more partitions."
+msgstr "De partitietabel kan geen partities meer bevatten."
+
+#: src/dialogs/partition_plan.cpp
+msgid "Extended partitions and the partitions inside them can't be changed here."
+msgstr "Uitgebreide partities en de partities daarin kunnen hier niet worden gewijzigd."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "“{name}” is too small for {format}, which needs at least {size}."
+msgstr "“{name}” is te klein voor {format}, dat minstens {size} nodig heeft."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "“{name}” can't be resized."
+msgstr "Het formaat van “{name}” kan niet worden gewijzigd."
+
+#: src/dialogs/partition_plan.cpp
+#, python-brace-format
+msgid "“{name}” can't be smaller than {size}."
+msgstr "“{name}” kan niet kleiner zijn dan {size}."
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Unmount “{name}”"
+msgstr "“{name}” ontkoppelen"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Lock “{name}”"
+msgstr "“{name}” vergrendelen"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Delete “{name}”"
+msgstr "“{name}” verwijderen"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Shrink the filesystem of “{name}” to {size}"
+msgstr "Bestandssysteem van “{name}” verkleinen tot {size}"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Resize “{name}” to {size}"
+msgstr "Formaat van “{name}” wijzigen naar {size}"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Grow the filesystem of “{name}” to fill its partition"
+msgstr "Bestandssysteem van “{name}” vergroten tot de hele partitie"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Create a {scheme} on “{name}”"
+msgstr "Een {scheme} aanmaken op “{name}”"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Erase “{name}” as encrypted {format}"
+msgstr "“{name}” wissen als versleuteld {format}"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Erase “{name}” as {format}"
+msgstr "“{name}” wissen als {format}"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Create “{name}”, encrypted {format}, {size}"
+msgstr "“{name}” aanmaken, versleuteld {format}, {size}"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Create “{name}”, {format}, {size}"
+msgstr "“{name}” aanmaken, {format}, {size}"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Rename “{name}” to “{label}”"
+msgstr "“{name}” hernoemen naar “{label}”"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Unmounting “{name}”…"
+msgstr "“{name}” ontkoppelen…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Locking “{name}”…"
+msgstr "“{name}” vergrendelen…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Deleting “{name}”…"
+msgstr "“{name}” verwijderen…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Resizing the filesystem of “{name}”…"
+msgstr "Formaat van bestandssysteem van “{name}” wijzigen…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Resizing “{name}”…"
+msgstr "Formaat van “{name}” wijzigen…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Creating the partition map on “{name}”…"
+msgstr "Partitietabel aanmaken op “{name}”…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Erasing “{name}”…"
+msgstr "“{name}” wissen…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Creating “{name}”…"
+msgstr "“{name}” aanmaken…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "Renaming “{name}”…"
+msgstr "“{name}” hernoemen…"
+
+#: src/dialogs/plan_runner.cpp
+#, python-brace-format
+msgid "“{name}” is no longer the one the changes were made for."
+msgstr "“{name}” is niet meer degene waarvoor de wijzigingen zijn gemaakt."
+
+#: src/dialogs/plan_runner.cpp src/images/transfer.cpp
+msgid "The disk was removed or replaced by another."
+msgstr "De schijf is verwijderd of vervangen door een andere."
+
+#: src/dialogs/rename.cpp
+msgid "Rename Volume"
+msgstr "Volume hernoemen"
+
+#: src/dialogs/rename.cpp
+msgid "Rename"
+msgstr "Hernoemen"
+
+#: src/dialogs/rename.cpp
+#, python-brace-format
+msgid "{format} names have up to {n} characters and are kept in capitals."
+msgstr "{format}-namen hebben maximaal {n} tekens en worden in hoofdletters bewaard."
+
+#: src/dialogs/rename.cpp
+#, python-brace-format
+msgid "{format} names have up to {n} characters."
+msgstr "{format}-namen hebben maximaal {n} tekens."
+
+#: src/dialogs/rename.cpp
+msgid "The volume could not be renamed."
+msgstr "Het volume kan niet worden hernoemd."
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "Restore “{name}”"
+msgstr "“{name}” herstellen"
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "Choose a volume, disk or disk image to copy onto “{name}”. Everything on “{name}” is erased and replaced with the copy."
+msgstr "Kies een volume, schijf of schijfkopie om naar “{name}” te kopiëren. Alles op “{name}” wordt gewist en vervangen door de kopie."
+
+#: src/dialogs/restore.cpp
+msgid "Restore From"
+msgstr "Herstellen vanaf"
+
+#: src/dialogs/restore.cpp
+msgid "Image…"
+msgstr "Schijfkopie…"
+
+#: src/dialogs/restore.cpp
+msgid "Restore"
+msgstr "Herstellen"
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "{name} ({device}, {size})"
+msgstr "{name} ({device}, {size})"
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "“{name}” is no longer there. Choose another source."
+msgstr "“{name}” is er niet meer. Kies een andere bron."
+
+#: src/dialogs/restore.cpp
+msgid "Choose a disk image, or attach a disk to restore from."
+msgstr "Kies een schijfkopie, of sluit een schijf aan om vanaf te herstellen."
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "Everything on “{target}” is replaced with the contents of “{source}”. This cannot be undone."
+msgstr "Alles op “{target}” wordt vervangen door de inhoud van “{source}”. Dit kan niet ongedaan worden gemaakt."
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "“{source}” is unmounted before it is read, and stays so afterwards."
+msgstr "“{source}” wordt ontkoppeld voordat het wordt gelezen, en blijft dat daarna."
+
+#: src/dialogs/restore.cpp
+#, python-brace-format
+msgid "Erase “{target}”?"
+msgstr "“{target}” wissen?"
+
+#: src/dialogs/restore.cpp
+msgid "Erase and Restore"
+msgstr "Wissen en herstellen"
+
+#: src/dialogs/restore.cpp
+msgid "The restore could not start."
+msgstr "Het herstel kan niet starten."
+
+#: src/dialogs/smart.cpp src/udisks/properties.cpp
+msgid "S.M.A.R.T."
+msgstr "S.M.A.R.T."
+
+#: src/dialogs/smart.cpp
+#, python-brace-format
+msgid "The attributes could not be read: {message}"
+msgstr "De attributen kunnen niet worden gelezen: {message}"
+
+#: src/dialogs/smart.cpp
+#, python-brace-format
+msgid "The self-test could not be started: {message}"
+msgstr "De zelftest kan niet worden gestart: {message}"
+
+#: src/dialogs/smart.cpp
+msgid "Status"
+msgstr "Status"
+
+#: src/dialogs/smart.cpp src/udisks/properties.cpp
+msgid "Temperature"
+msgstr "Temperatuur"
+
+#: src/dialogs/smart.cpp src/udisks/properties.cpp
+msgid "Powered On"
+msgstr "Ingeschakeld"
+
+#: src/dialogs/smart.cpp src/udisks/properties.cpp
+msgid "Bad Sectors"
+msgstr "Slechte sectoren"
+
+#: src/dialogs/smart.cpp src/udisks/properties.cpp
+msgid "Critical Warnings"
+msgstr "Kritieke waarschuwingen"
+
+#: src/dialogs/smart.cpp
+msgid "Self-Test"
+msgstr "Zelftest"
+
+#: src/dialogs/smart.cpp
+msgid "Last Read"
+msgstr "Laatst gelezen"
+
+#: src/dialogs/smart.cpp
+msgid "Attributes"
+msgstr "Attributen"
+
+#: src/dialogs/smart.cpp
+#, python-brace-format
+msgid "Failing: {value}"
+msgstr "Faalt: {value}"
+
+#: src/dialogs/smart.cpp
+msgid "Health"
+msgstr "Gezondheid"
+
+#: src/dialogs/smart.cpp
+msgid "Run Self-Test"
+msgstr "Zelftest uitvoeren"
+
+#: src/dialogs/unlock.cpp
+msgid "Unlock Volume"
+msgstr "Volume ontgrendelen"
+
+#: src/dialogs/unlock.cpp
+#, python-brace-format
+msgid "Enter the passphrase to unlock “{name}”."
+msgstr "Voer de wachtzin in om “{name}” te ontgrendelen."
+
+#: src/dialogs/unlock.cpp
+msgid "Unlock"
+msgstr "Ontgrendelen"
+
+#: src/dialogs/unlock.cpp
+msgid "The passphrase is incorrect."
+msgstr "De wachtzin is onjuist."
+
+#: src/dialogs/unlock.cpp
+msgid "The volume could not be unlocked."
+msgstr "Het volume kan niet worden ontgrendeld."
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "Up to {size} of free space, from {offset} into the disk."
+msgstr "Tot {size} vrije ruimte, vanaf {offset} op de schijf."
+
+#: src/dialogs/volume_actions.cpp
+msgid "Add"
+msgstr "Toevoegen"
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "{format} needs at least {size}."
+msgstr "{format} heeft minstens {size} nodig."
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "Added “{name}”."
+msgstr "“{name}” toegevoegd."
+
+#: src/dialogs/volume_actions.cpp
+msgid "The partition could not be added."
+msgstr "De partitie kan niet worden toegevoegd."
+
+#: src/dialogs/volume_actions.cpp
+msgid "Everything stored on the partition is deleted. This can't be undone."
+msgstr "Alles wat op de partitie staat, wordt verwijderd. Dit kan niet ongedaan worden gemaakt."
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "“{name}”"
+msgstr "“{name}”"
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "The partitions in it, {names}, and everything stored on them are deleted. This can't be undone."
+msgstr "De partities erin, {names}, en alles wat erop staat, worden verwijderd. Dit kan niet ongedaan worden gemaakt."
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "Delete “{name}”?"
+msgstr "“{name}” verwijderen?"
+
+#: src/dialogs/volume_actions.cpp
+msgid "Delete"
+msgstr "Verwijderen"
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "Deleted “{name}”."
+msgstr "“{name}” verwijderd."
+
+#: src/dialogs/volume_actions.cpp
+#, python-brace-format
+msgid "“{name}” could not be deleted."
+msgstr "“{name}” kan niet worden verwijderd."
+
+#: src/dialogs/volume_format.cpp
+msgid "FAT32 (MS-DOS)"
+msgstr "FAT32 (MS-DOS)"
+
+#: src/dialogs/volume_format.cpp src/udisks/describe.cpp
+#: src/udisks/properties.cpp
+msgid "Swap"
+msgstr "Swap"
+
+#: src/dialogs/volume_format.cpp
+msgid "The name can't contain control characters."
+msgstr "De naam mag geen stuurtekens bevatten."
+
+#: src/dialogs/volume_format.cpp
+msgid "FAT32 names can only use unaccented letters, digits and simple punctuation."
+msgstr "FAT32-namen kunnen alleen letters zonder accenten, cijfers en eenvoudige leestekens bevatten."
+
+#: src/dialogs/volume_format.cpp
+#, python-brace-format
+msgid "FAT32 names can't contain “{character}”."
+msgstr "FAT32-namen mogen geen “{character}” bevatten."
+
+#: src/dialogs/volume_format.cpp
+#, python-brace-format
+msgid "{format} names can have at most {count} characters."
+msgstr "{format}-namen mogen maximaal {count} tekens hebben."
+
+#: src/dialogs/volume_format.cpp
+#, python-brace-format
+msgid "{format} names can have at most {count} bytes."
+msgstr "{format}-namen mogen maximaal {count} bytes hebben."
+
+#: src/dialogs/volume_format.cpp
+msgid "Checking for its tools…"
+msgstr "Hulpprogramma's zoeken…"
+
+#: src/dialogs/volume_format.cpp
+msgid "Its tools are not installed."
+msgstr "De hulpprogramma's zijn niet geïnstalleerd."
+
+#: src/dialogs/volume_format.cpp
+#, python-brace-format
+msgid "Needs {tool}, which is not installed."
+msgstr "Vereist {tool}, dat niet is geïnstalleerd."
+
+#: src/images/copy.cpp
+#, python-brace-format
+msgid "The source could not be read: {reason}"
+msgstr "De bron kan niet worden gelezen: {reason}"
+
+#: src/images/copy.cpp
+msgid "The destination is too small."
+msgstr "Het doel is te klein."
+
+#: src/images/copy.cpp
+#, python-brace-format
+msgid "The destination could not be written: {reason}"
+msgstr "Er kan niet naar het doel worden geschreven: {reason}"
+
+#: src/images/copy.cpp
+msgid "The source ended before all of it was read."
+msgstr "De bron eindigde voordat alles was gelezen."
+
+#: src/images/copy.cpp
+#, python-brace-format
+msgid "The data could not be saved on the destination: {reason}"
+msgstr "De gegevens kunnen niet op het doel worden bewaard: {reason}"
+
+#: src/images/imagefile.cpp
+msgid "There is not enough free space for an image of that size."
+msgstr "Er is niet genoeg vrije ruimte voor een schijfkopie van die grootte."
+
+#: src/images/imagefile.cpp
+msgid "A file with that name already exists."
+msgstr "Er bestaat al een bestand met die naam."
+
+#: src/images/imagefile.cpp
+#, python-brace-format
+msgid "The file could not be created: {reason}"
+msgstr "Het bestand kan niet worden aangemaakt: {reason}"
+
+#: src/images/imagefile.cpp
+msgid "The file is too large for the disk it is on."
+msgstr "Het bestand is te groot voor de schijf waarop het staat."
+
+#: src/images/progress.cpp
+#, python-brace-format
+msgid "{copied} of {total}"
+msgstr "{copied} van {total}"
+
+#: src/images/progress.cpp
+#, python-brace-format
+msgid "{size}/s"
+msgstr "{size}/s"
+
+#: src/images/progress.cpp
+#, python-brace-format
+msgid "About {n} second left"
+msgid_plural "About {n} seconds left"
+msgstr[0] "Nog ongeveer {n} seconde"
+msgstr[1] "Nog ongeveer {n} seconden"
+
+#: src/images/progress.cpp
+#, python-brace-format
+msgid "About {n} minute left"
+msgid_plural "About {n} minutes left"
+msgstr[0] "Nog ongeveer {n} minuut"
+msgstr[1] "Nog ongeveer {n} minuten"
+
+#: src/images/progress.cpp
+#, python-brace-format
+msgid "About {n} hour left"
+msgid_plural "About {n} hours left"
+msgstr[0] "Nog ongeveer {n} uur"
+msgstr[1] "Nog ongeveer {n} uur"
+
+#: src/images/progress.cpp
+#, python-brace-format
+msgid "{amount} ({rate})"
+msgstr "{amount} ({rate})"
+
+#: src/images/transfer.cpp
+msgid "The destination is no longer there."
+msgstr "Het doel is er niet meer."
+
+#: src/images/transfer.cpp
+msgid "A volume cannot be restored from itself."
+msgstr "Een volume kan niet vanuit zichzelf worden hersteld."
+
+#: src/images/transfer.cpp
+msgid "The source and the destination overlap: one lies inside the other."
+msgstr "De bron en het doel overlappen: het ene ligt binnen het andere."
+
+#: src/images/transfer.cpp
+#, python-brace-format
+msgid "The file is compressed ({format}). Decompress it first."
+msgstr "Het bestand is gecomprimeerd ({format}). Pak het eerst uit."
+
+#: src/images/transfer.cpp
+msgid "A disk image cannot be restored onto itself."
+msgstr "Een schijfkopie kan niet op zichzelf worden hersteld."
+
+#: src/images/transfer.cpp
+msgid "The disk image is attached and mounted. Eject it first."
+msgstr "De schijfkopie is gekoppeld. Werp deze eerst uit."
+
+#: src/images/transfer.cpp
+msgid "The source could not be read."
+msgstr "De bron kan niet worden gelezen."
+
+#: src/images/transfer.cpp
+#, python-brace-format
+msgid "The source ({source}) is larger than the destination ({destination})."
+msgstr "De bron ({source}) is groter dan het doel ({destination})."
+
+#: src/images/transfer.cpp
+msgid "The source is empty."
+msgstr "De bron is leeg."
+
+#: src/images/transfer.cpp
+#, python-brace-format
+msgid "The source could not be opened: {reason}"
+msgstr "De bron kan niet worden geopend: {reason}"
+
+#: src/images/transfer.cpp
+msgid "The source could not be opened."
+msgstr "De bron kan niet worden geopend."
+
+#: src/images/transfer.cpp
+#, python-brace-format
+msgid "The destination could not be opened: {reason}"
+msgstr "Het doel kan niet worden geopend: {reason}"
+
+#: src/images/transfer.cpp
+msgid "The destination could not be opened."
+msgstr "Het doel kan niet worden geopend."
+
+#: src/udisks/describe.cpp
+msgid "GUID Partition Map"
+msgstr "GUID-partitietabel"
+
+#: src/udisks/describe.cpp
+msgid "Master Boot Record"
+msgstr "Master Boot Record"
+
+#. TRANSLATORS: a disk without a model name, such as "16 GB Disk".
+#: src/udisks/describe.cpp
+#, python-brace-format
+msgid "{size} Disk"
+msgstr "Schijf van {size}"
+
+#: src/udisks/describe.cpp src/udisks/properties.cpp
+#: src/views/detailcontent.cpp
+msgid "Extended Partition"
+msgstr "Uitgebreide partitie"
+
+#. TRANSLATORS: a volume without a label, named by its size, such as "16 GB Volume".
+#: src/udisks/describe.cpp
+#, python-brace-format
+msgid "{size} Encrypted Volume"
+msgstr "Versleuteld volume van {size}"
+
+#: src/udisks/describe.cpp
+#, python-brace-format
+msgid "{size} Volume"
+msgstr "Volume van {size}"
+
+#: src/udisks/describe.cpp src/udisks/properties.cpp
+msgid "SD Card"
+msgstr "SD-kaart"
+
+#: src/udisks/describe.cpp src/udisks/properties.cpp
+#: src/views/detailcontent.cpp
+msgid "Disk Image"
+msgstr "Schijfkopie"
+
+#: src/udisks/guard.cpp
+msgid "The device is no longer available."
+msgstr "Het apparaat is niet meer beschikbaar."
+
+#: src/udisks/guard.cpp
+msgid "The disks of the running system could not be found."
+msgstr "De schijven van het actieve systeem zijn niet gevonden."
+
+#: src/udisks/guard.cpp
+msgid "The volume holds the running system."
+msgstr "Het volume bevat het actieve systeem."
+
+#: src/udisks/guard.cpp
+msgid "The disk holds the running system."
+msgstr "De schijf bevat het actieve systeem."
+
+#: src/udisks/operations.cpp
+msgid "Another operation on this disk is in progress."
+msgstr "Er wordt een andere bewerking op deze schijf uitgevoerd."
+
+#: src/udisks/operations.cpp
+msgid "The disk is no longer available."
+msgstr "De schijf is niet meer beschikbaar."
+
+#: src/udisks/operations.cpp
+msgid "The disk cannot be ejected."
+msgstr "De schijf kan niet worden uitgeworpen."
+
+#: src/udisks/properties.cpp
+#, python-brace-format
+msgid "{n} byte"
+msgid_plural "{n} bytes"
+msgstr[0] "{n} byte"
+msgstr[1] "{n} bytes"
+
+#: src/udisks/properties.cpp
+#, python-brace-format
+msgid "{size} ({bytes})"
+msgstr "{size} ({bytes})"
+
+#: src/udisks/properties.cpp
+msgid "EFI System"
+msgstr "EFI-systeem"
+
+#: src/udisks/properties.cpp
+msgid "BIOS Boot"
+msgstr "BIOS-opstart"
+
+#: src/udisks/properties.cpp
+msgid "Linux Filesystem"
+msgstr "Linux-bestandssysteem"
+
+#: src/udisks/properties.cpp
+msgid "Linux Root (x86-64)"
+msgstr "Linux-root (x86-64)"
+
+#: src/udisks/properties.cpp
+msgid "Linux Root (ARM64)"
+msgstr "Linux-root (ARM64)"
+
+#: src/udisks/properties.cpp
+msgid "Linux Home"
+msgstr "Linux-home"
+
+#: src/udisks/properties.cpp
+msgid "Linux Extended Boot"
+msgstr "Linux uitgebreid opstarten"
+
+#: src/udisks/properties.cpp
+msgid "Linux Swap"
+msgstr "Linux-swap"
+
+#: src/udisks/properties.cpp
+msgid "Linux LVM"
+msgstr "Linux LVM"
+
+#: src/udisks/properties.cpp
+msgid "Linux RAID"
+msgstr "Linux RAID"
+
+#: src/udisks/properties.cpp
+msgid "Linux LUKS"
+msgstr "Linux LUKS"
+
+#: src/udisks/properties.cpp
+msgid "Microsoft Basic Data"
+msgstr "Microsoft basisgegevens"
+
+#: src/udisks/properties.cpp
+msgid "Microsoft Reserved"
+msgstr "Microsoft gereserveerd"
+
+#: src/udisks/properties.cpp
+msgid "Windows Recovery"
+msgstr "Windows-herstel"
+
+#: src/udisks/properties.cpp
+msgid "Apple HFS+"
+msgstr "Apple HFS+"
+
+#: src/udisks/properties.cpp
+msgid "Apple APFS"
+msgstr "Apple APFS"
+
+#: src/udisks/properties.cpp
+msgid "FAT12"
+msgstr "FAT12"
+
+#: src/udisks/properties.cpp
+msgid "FAT16"
+msgstr "FAT16"
+
+#: src/udisks/properties.cpp
+msgid "Extended"
+msgstr "Uitgebreid"
+
+#: src/udisks/properties.cpp
+msgid "NTFS or exFAT"
+msgstr "NTFS of exFAT"
+
+#: src/udisks/properties.cpp
+msgid "FAT32"
+msgstr "FAT32"
+
+#: src/udisks/properties.cpp
+msgid "FAT32 (LBA)"
+msgstr "FAT32 (LBA)"
+
+#: src/udisks/properties.cpp
+msgid "FAT16 (LBA)"
+msgstr "FAT16 (LBA)"
+
+#: src/udisks/properties.cpp
+msgid "Extended (LBA)"
+msgstr "Uitgebreid (LBA)"
+
+#: src/udisks/properties.cpp
+msgid "Linux"
+msgstr "Linux"
+
+#: src/udisks/properties.cpp
+msgid "Linux Extended"
+msgstr "Linux uitgebreid"
+
+#: src/udisks/properties.cpp
+msgid "Non-Filesystem Data"
+msgstr "Gegevens zonder bestandssysteem"
+
+#: src/udisks/properties.cpp
+msgid "GPT Protective"
+msgstr "GPT-beschermend"
+
+#: src/udisks/properties.cpp
+msgid "Bootable"
+msgstr "Opstartbaar"
+
+#: src/udisks/properties.cpp
+msgctxt "partition flag"
+msgid "Required"
+msgstr "Vereist"
+
+#: src/udisks/properties.cpp
+msgid "Ignored by Firmware"
+msgstr "Genegeerd door firmware"
+
+#: src/udisks/properties.cpp
+msgid "Legacy BIOS Bootable"
+msgstr "Opstartbaar met legacy-BIOS"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Read Only"
+msgstr "Alleen-lezen"
+
+#: src/udisks/properties.cpp
+msgid "Hidden"
+msgstr "Verborgen"
+
+#: src/udisks/properties.cpp
+msgid "No Automount"
+msgstr "Niet automatisch koppelen"
+
+#: src/udisks/properties.cpp
+msgid "Acoustic Management Enabled"
+msgstr "Akoestisch beheer ingeschakeld"
+
+#: src/udisks/properties.cpp
+msgid "Acoustic Management Supported"
+msgstr "Akoestisch beheer ondersteund"
+
+#: src/udisks/properties.cpp
+msgid "Acoustic Management Recommended Value"
+msgstr "Aanbevolen waarde akoestisch beheer"
+
+#: src/udisks/properties.cpp
+msgid "Active"
+msgstr "Actief"
+
+#: src/udisks/properties.cpp
+msgid "Power Management (APM) Enabled"
+msgstr "Energiebeheer (APM) ingeschakeld"
+
+#: src/udisks/properties.cpp
+msgid "Power Management (APM) Supported"
+msgstr "Energiebeheer (APM) ondersteund"
+
+#: src/udisks/properties.cpp
+msgid "Detaches When Unused"
+msgstr "Ontkoppelt bij niet-gebruik"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Image File"
+msgstr "Schijfkopiebestand"
+
+#: src/udisks/properties.cpp
+msgid "Can Power Off"
+msgstr "Kan uitschakelen"
+
+#: src/udisks/properties.cpp
+msgid "Unlocked Configuration"
+msgstr "Ontgrendelde configuratie"
+
+#: src/udisks/properties.cpp
+msgid "Unlocked Device"
+msgstr "Ontgrendeld apparaat"
+
+#: src/udisks/properties.cpp
+msgid "Configuration"
+msgstr "Configuratie"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Connection"
+msgstr "Verbinding"
+
+#: src/udisks/properties.cpp
+msgid "Controller ID"
+msgstr "Controller-ID"
+
+#: src/udisks/properties.cpp
+msgid "Encrypted Device"
+msgstr "Versleuteld apparaat"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Device"
+msgstr "Apparaat"
+
+#: src/udisks/properties.cpp
+msgid "Device Number"
+msgstr "Apparaatnummer"
+
+#: src/udisks/properties.cpp
+msgid "Drive"
+msgstr "Station"
+
+#: src/udisks/properties.cpp
+msgid "Ejectable"
+msgstr "Uitwerpbaar"
+
+#: src/udisks/properties.cpp
+msgid "FRU GUID"
+msgstr "FRU-GUID"
+
+#: src/udisks/properties.cpp
+msgid "Flags"
+msgstr "Vlaggen"
+
+#: src/udisks/properties.cpp
+msgid "Mounts Automatically"
+msgstr "Koppelt automatisch"
+
+#: src/udisks/properties.cpp
+msgid "Icon"
+msgstr "Pictogram"
+
+#: src/udisks/properties.cpp
+msgid "Hidden from Users"
+msgstr "Verborgen voor gebruikers"
+
+#: src/udisks/properties.cpp
+msgid "Suggested Name"
+msgstr "Voorgestelde naam"
+
+#: src/udisks/properties.cpp
+msgid "Partitionable"
+msgstr "Partitioneerbaar"
+
+#: src/udisks/properties.cpp
+msgid "Symbolic Icon"
+msgstr "Symbolisch pictogram"
+
+#: src/udisks/properties.cpp
+msgid "System Device"
+msgstr "Systeemapparaat"
+
+#: src/udisks/properties.cpp
+msgid "Identifier"
+msgstr "ID"
+
+#: src/udisks/properties.cpp
+msgid "Label"
+msgstr "Label"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "UUID"
+msgstr "UUID"
+
+#: src/udisks/properties.cpp
+msgid "Contents"
+msgstr "Inhoud"
+
+#: src/udisks/properties.cpp
+msgid "Format Version"
+msgstr "Structuurversie"
+
+#: src/udisks/properties.cpp
+msgid "Logical Partition"
+msgstr "Logische partitie"
+
+#: src/udisks/properties.cpp
+msgid "RAID Array"
+msgstr "RAID-array"
+
+#: src/udisks/properties.cpp
+msgid "RAID Member Of"
+msgstr "RAID-lid van"
+
+#: src/udisks/properties.cpp
+msgid "Media"
+msgstr "Medium"
+
+#: src/udisks/properties.cpp
+msgid "Media Present"
+msgstr "Medium aanwezig"
+
+#: src/udisks/properties.cpp
+msgid "Media Change Detected"
+msgstr "Mediumwijziging gedetecteerd"
+
+#: src/udisks/properties.cpp
+msgid "Compatible Media"
+msgstr "Compatibele media"
+
+#: src/udisks/properties.cpp
+msgid "Removable Media"
+msgstr "Verwisselbaar medium"
+
+#: src/udisks/properties.cpp
+msgid "Header Size"
+msgstr "Headergrootte"
+
+#: src/udisks/properties.cpp
+msgid "Model"
+msgstr "Model"
+
+#: src/udisks/properties.cpp
+msgid "Mount Points"
+msgstr "Koppelpunten"
+
+#: src/udisks/properties.cpp
+msgid "NVMe Version"
+msgstr "NVMe-versie"
+
+#: src/udisks/properties.cpp
+msgid "Number"
+msgstr "Nummer"
+
+#: src/udisks/properties.cpp
+msgid "Offset"
+msgstr "Offset"
+
+#: src/udisks/properties.cpp
+msgid "Optical"
+msgstr "Optisch"
+
+#: src/udisks/properties.cpp
+msgid "Blank Disc"
+msgstr "Lege schijf"
+
+#: src/udisks/properties.cpp
+msgid "Audio Tracks"
+msgstr "Audiotracks"
+
+#: src/udisks/properties.cpp
+msgid "Data Tracks"
+msgstr "Datatracks"
+
+#: src/udisks/properties.cpp
+msgid "Sessions"
+msgstr "Sessies"
+
+#: src/udisks/properties.cpp
+msgid "Tracks"
+msgstr "Tracks"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Partitions"
+msgstr "Partities"
+
+#: src/udisks/properties.cpp
+msgid "Power Management Enabled"
+msgstr "Energiebeheer ingeschakeld"
+
+#: src/udisks/properties.cpp
+msgid "Power Management Supported"
+msgstr "Energiebeheer ondersteund"
+
+#: src/udisks/properties.cpp
+msgid "Preferred Device"
+msgstr "Voorkeursapparaat"
+
+#: src/udisks/properties.cpp
+msgid "Read-Ahead Enabled"
+msgstr "Read-ahead ingeschakeld"
+
+#: src/udisks/properties.cpp
+msgid "Read-Ahead Supported"
+msgstr "Read-ahead ondersteund"
+
+#: src/udisks/properties.cpp
+msgid "Removable"
+msgstr "Verwisselbaar"
+
+#: src/udisks/properties.cpp
+msgid "Firmware Revision"
+msgstr "Firmwarerevisie"
+
+#: src/udisks/properties.cpp
+msgid "Rotation Rate"
+msgstr "Rotatiesnelheid"
+
+#: src/udisks/properties.cpp
+msgid "Sanitize Remaining"
+msgstr "Sanitize resterend"
+
+#: src/udisks/properties.cpp
+msgid "Sanitize Status"
+msgstr "Sanitize-status"
+
+#: src/udisks/properties.cpp
+msgid "Seat"
+msgstr "Seat"
+
+#: src/udisks/properties.cpp
+msgid "Enhanced Secure Erase Time"
+msgstr "Tijd voor uitgebreid veilig wissen"
+
+#: src/udisks/properties.cpp
+msgid "Secure Erase Time"
+msgstr "Tijd voor veilig wissen"
+
+#: src/udisks/properties.cpp
+msgid "Security Frozen"
+msgstr "Beveiliging bevroren"
+
+#: src/udisks/properties.cpp
+msgid "Serial Number"
+msgstr "Serienummer"
+
+#: src/udisks/properties.cpp
+msgid "Attached by User"
+msgstr "Gekoppeld door gebruiker"
+
+#: src/udisks/properties.cpp
+msgid "Sibling Identifier"
+msgstr "Zuster-ID"
+
+#: src/udisks/properties.cpp
+msgid "S.M.A.R.T. Enabled"
+msgstr "S.M.A.R.T. ingeschakeld"
+
+#: src/udisks/properties.cpp
+msgid "Predicts Failure"
+msgstr "Voorspelt storing"
+
+#: src/udisks/properties.cpp
+msgid "Attributes Failed in the Past"
+msgstr "Attributen in het verleden gefaald"
+
+#: src/udisks/properties.cpp
+msgid "Attributes Failing"
+msgstr "Falende attributen"
+
+#: src/udisks/properties.cpp
+msgid "Self-Test Remaining"
+msgstr "Zelftest resterend"
+
+#: src/udisks/properties.cpp
+msgid "Last Self-Test"
+msgstr "Laatste zelftest"
+
+#: src/udisks/properties.cpp
+msgid "S.M.A.R.T. Supported"
+msgstr "S.M.A.R.T. ondersteund"
+
+#: src/udisks/properties.cpp
+msgid "S.M.A.R.T. Read"
+msgstr "S.M.A.R.T. gelezen"
+
+#: src/udisks/properties.cpp
+msgid "Sort Key"
+msgstr "Sorteersleutel"
+
+#: src/udisks/properties.cpp
+msgid "State"
+msgstr "Status"
+
+#: src/udisks/properties.cpp
+msgid "Subsystem NQN"
+msgstr "Subsysteem-NQN"
+
+#: src/udisks/properties.cpp
+msgid "Links"
+msgstr "Koppelingen"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Partition Map"
+msgstr "Partitietabel"
+
+#: src/udisks/properties.cpp
+msgid "Detected"
+msgstr "Gedetecteerd"
+
+#: src/udisks/properties.cpp
+msgid "Media Detected"
+msgstr "Medium gedetecteerd"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Type"
+msgstr "Type"
+
+#: src/udisks/properties.cpp
+msgid "Unallocated Capacity"
+msgstr "Niet-toegewezen capaciteit"
+
+#: src/udisks/properties.cpp
+msgid "Mount Options"
+msgstr "Koppelopties"
+
+#: src/udisks/properties.cpp
+msgid "Vendor"
+msgstr "Leverancier"
+
+#: src/udisks/properties.cpp
+msgid "World Wide Name"
+msgstr "World Wide Name"
+
+#: src/udisks/properties.cpp
+msgid "Write Cache Enabled"
+msgstr "Schrijfcache ingeschakeld"
+
+#: src/udisks/properties.cpp
+msgid "Write Cache Supported"
+msgstr "Schrijfcache ondersteund"
+
+#: src/udisks/properties.cpp
+msgid "NVMe Controller"
+msgstr "NVMe-controller"
+
+#: src/udisks/properties.cpp
+msgid "Block Device"
+msgstr "Blokapparaat"
+
+#: src/udisks/properties.cpp
+msgid "File System"
+msgstr "Bestandssysteem"
+
+#: src/udisks/properties.cpp
+msgid "Yes"
+msgstr "Ja"
+
+#: src/udisks/properties.cpp
+msgid "No"
+msgstr "Nee"
+
+#: src/udisks/properties.cpp
+msgid "Never"
+msgstr "Nooit"
+
+#: src/udisks/properties.cpp src/views/detailcontent.cpp
+msgid "Solid State"
+msgstr "Solid-state"
+
+#: src/udisks/properties.cpp
+msgid "Unknown"
+msgstr "Onbekend"
+
+#: src/udisks/properties.cpp
+#, python-brace-format
+msgid "{n} RPM"
+msgstr "{n} rpm"
+
+#: src/udisks/properties.cpp
+#, python-brace-format
+msgid "{name} ({type})"
+msgstr "{name} ({type})"
+
+#: src/udisks/properties.cpp
+msgid "Unlocked Block Device"
+msgstr "Ontgrendeld blokapparaat"
+
+#: src/udisks/smart.cpp
+msgid "Not Supported"
+msgstr "Niet ondersteund"
+
+#: src/udisks/smart.cpp
+msgid "Verified"
+msgstr "Geverifieerd"
+
+#: src/udisks/smart.cpp
+msgid "Failing"
+msgstr "Faalt"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{n} °C"
+msgstr "{n} °C"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{n} hour"
+msgid_plural "{n} hours"
+msgstr[0] "{n} uur"
+msgstr[1] "{n} uur"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{n} day"
+msgid_plural "{n} days"
+msgstr[0] "{n} dag"
+msgstr[1] "{n} dagen"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{days} ({hours})"
+msgstr "{days} ({hours})"
+
+#: src/udisks/smart.cpp
+msgid "In progress"
+msgstr "Bezig"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "In progress, {n}% left"
+msgstr "Bezig, nog {n}%"
+
+#: src/udisks/smart.cpp
+msgid "Completed without error"
+msgstr "Voltooid zonder fouten"
+
+#: src/udisks/smart.cpp
+msgid "Aborted"
+msgstr "Afgebroken"
+
+#: src/udisks/smart.cpp
+msgid "Interrupted by a reset"
+msgstr "Onderbroken door een reset"
+
+#: src/udisks/smart.cpp
+msgid "Failed: electrical error"
+msgstr "Mislukt: elektrische fout"
+
+#: src/udisks/smart.cpp
+msgid "Failed: servo error"
+msgstr "Mislukt: servofout"
+
+#: src/udisks/smart.cpp
+msgid "Failed: read error"
+msgstr "Mislukt: leesfout"
+
+#: src/udisks/smart.cpp
+msgid "Failed: damage found"
+msgstr "Mislukt: schade gevonden"
+
+#: src/udisks/smart.cpp
+msgid "Failed"
+msgstr "Mislukt"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "Attribute {n}"
+msgstr "Attribuut {n}"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{n} ms"
+msgstr "{n} ms"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{n} sector"
+msgid_plural "{n} sectors"
+msgstr[0] "{n} sector"
+msgstr[1] "{n} sectoren"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{n} minute"
+msgid_plural "{n} minutes"
+msgstr[0] "{n} minuut"
+msgstr[1] "{n} minuten"
+
+#: src/udisks/smart.cpp
+#, python-brace-format
+msgid "{value} (threshold {threshold})"
+msgstr "{value} (drempel {threshold})"
+
+#: src/udisks/smart.cpp
+msgid "Available Spare"
+msgstr "Beschikbare reserve"
+
+#: src/udisks/smart.cpp
+msgid "Wear"
+msgstr "Slijtage"
+
+#: src/udisks/smart.cpp
+msgid "Data Read"
+msgstr "Gelezen gegevens"
+
+#: src/udisks/smart.cpp
+msgid "Data Written"
+msgstr "Geschreven gegevens"
+
+#: src/udisks/smart.cpp
+msgid "Busy Time"
+msgstr "Bezette tijd"
+
+#: src/udisks/smart.cpp
+msgid "Power Cycles"
+msgstr "Aan/uit-cycli"
+
+#: src/udisks/smart.cpp
+msgid "Unsafe Shutdowns"
+msgstr "Onveilige uitschakelingen"
+
+#: src/udisks/smart.cpp
+msgid "Media Errors"
+msgstr "Mediumfouten"
+
+#: src/udisks/smart.cpp
+msgid "Error Log Entries"
+msgstr "Foutlogitems"
+
+#: src/udisks/smart.cpp
+msgid "Warning Temperature"
+msgstr "Waarschuwingstemperatuur"
+
+#: src/udisks/smart.cpp
+msgid "Critical Temperature"
+msgstr "Kritieke temperatuur"
+
+#: src/udisks/smart.cpp
+msgid "Time Above Warning"
+msgstr "Tijd boven waarschuwing"
+
+#: src/udisks/smart.cpp
+msgid "Time Above Critical"
+msgstr "Tijd boven kritiek"
+
+#: src/views/detail.cpp
+msgid "No Disks"
+msgstr "Geen schijven"
+
+#: src/views/detail.cpp
+msgid "Disks, volumes and disk images show here when they are attached."
+msgstr "Schijven, volumes en schijfkopieën verschijnen hier als ze zijn aangesloten."
+
+#: src/views/detailcards.cpp
+#, python-brace-format
+msgid "{percent}%"
+msgstr "{percent}%"
+
+#: src/views/detailcontent.cpp
+msgid "Erasing"
+msgstr "Wissen"
+
+#: src/views/detailcontent.cpp
+msgid "Checking"
+msgstr "Controleren"
+
+#: src/views/detailcontent.cpp
+msgid "Repairing"
+msgstr "Herstellen"
+
+#: src/views/detailcontent.cpp
+msgid "Resizing"
+msgstr "Formaat wijzigen"
+
+#: src/views/detailcontent.cpp
+msgid "Mounting"
+msgstr "Koppelen"
+
+#: src/views/detailcontent.cpp
+msgid "Unmounting"
+msgstr "Ontkoppelen"
+
+#: src/views/detailcontent.cpp
+msgid "Adding a partition"
+msgstr "Partitie toevoegen"
+
+#: src/views/detailcontent.cpp
+msgid "Deleting a partition"
+msgstr "Partitie verwijderen"
+
+#: src/views/detailcontent.cpp
+msgid "Changing the partition"
+msgstr "Partitie wijzigen"
+
+#: src/views/detailcontent.cpp
+msgid "Unlocking"
+msgstr "Ontgrendelen"
+
+#: src/views/detailcontent.cpp
+msgid "Locking"
+msgstr "Vergrendelen"
+
+#: src/views/detailcontent.cpp
+msgid "Ejecting"
+msgstr "Uitwerpen"
+
+#: src/views/detailcontent.cpp
+msgid "Powering off"
+msgstr "Uitschakelen"
+
+#: src/views/detailcontent.cpp
+msgid "Running a self-test"
+msgstr "Zelftest uitvoeren"
+
+#: src/views/detailcontent.cpp
+msgid "Attaching"
+msgstr "Koppelen"
+
+#: src/views/detailcontent.cpp
+msgid "Working"
+msgstr "Bezig"
+
+#: src/views/detailcontent.cpp src/views/sidebar.cpp
+msgid "External"
+msgstr "Extern"
+
+#: src/views/detailcontent.cpp src/views/sidebar.cpp
+msgid "Internal"
+msgstr "Intern"
+
+#: src/views/detailcontent.cpp
+msgid "Optical Disc"
+msgstr "Optische schijf"
+
+#: src/views/detailcontent.cpp
+msgid "Flash Memory"
+msgstr "Flashgeheugen"
+
+#: src/views/detailcontent.cpp
+msgid "Hard Disk"
+msgstr "Harde schijf"
+
+#. TRANSLATORS: an encrypted volume that is locked, such as "LUKS (Locked)".
+#: src/views/detailcontent.cpp
+#, python-brace-format
+msgid "{type} (Locked)"
+msgstr "{type} (vergrendeld)"
+
+#. TRANSLATORS: an unlocked encrypted volume, such as "ext4 (Encrypted)".
+#: src/views/detailcontent.cpp
+#, python-brace-format
+msgid "{type} (Encrypted)"
+msgstr "{type} (versleuteld)"
+
+#: src/views/detailcontent.cpp
+msgid "Free"
+msgstr "Vrij"
+
+#: src/views/detailcontent.cpp
+msgid "Location"
+msgstr "Locatie"
+
+#: src/views/detailcontent.cpp
+msgid "Capacity"
+msgstr "Capaciteit"
+
+#: src/views/detailcontent.cpp
+msgid "S.M.A.R.T. Status"
+msgstr "S.M.A.R.T.-status"
+
+#: src/views/detailcontent.cpp
+msgid "Access"
+msgstr "Toegang"
+
+#: src/views/detailcontent.cpp
+msgid "Used"
+msgstr "Gebruikt"
+
+#: src/views/detailcontent.cpp
+msgid "Other"
+msgstr "Overig"
+
+#: src/views/detailcontent.cpp
+msgid "Mount Point"
+msgstr "Koppelpunt"
+
+#: src/views/detailcontent.cpp
+msgid "Not Mounted"
+msgstr "Niet gekoppeld"
+
+#: src/views/detailcontent.cpp
+msgid "Available"
+msgstr "Beschikbaar"
+
+#: src/views/detailcontent.cpp
+msgid "Owner"
+msgstr "Eigenaar"
+
+#: src/views/diskwindow.cpp src/views/toolbar.cpp danphe-disk-utility.desktop
+msgid "Disk Utility"
+msgstr "Schijfhulpprogramma"
+
+#: src/views/diskwindow.cpp
+msgid "The operation was refused."
+msgstr "De bewerking is geweigerd."
+
+#: src/views/diskwindow.cpp
+msgid "Show Only Volumes"
+msgstr "Alleen volumes tonen"
+
+#: src/views/diskwindow.cpp
+msgid "Show All Devices"
+msgstr "Alle apparaten tonen"
+
+#: src/views/diskwindow.cpp
+msgid "An operation is in progress."
+msgstr "Er wordt een bewerking uitgevoerd."
+
+#: src/views/diskwindow.cpp
+msgid "Quitting now stops it partway, which can leave the disk unusable. Wait until it is done."
+msgstr "Als je nu stopt, wordt de bewerking halverwege afgebroken, waardoor de schijf onbruikbaar kan worden. Wacht tot het klaar is."
+
+#: src/views/diskwindow.cpp
+msgid "Keep Running"
+msgstr "Laten doorgaan"
+
+#: src/views/diskwindow.cpp
+msgid "Quit Anyway"
+msgstr "Toch afsluiten"
+
+#: src/views/diskwindow.cpp
+msgid "OK"
+msgstr "OK"
+
+#: src/views/diskwindow.cpp
+msgid "Erases, partitions, checks and images the disks of your computer."
+msgstr "Wist, partitioneert, controleert en kopieert de schijven van je computer."
+
+#: src/views/diskwindow.cpp
+msgid "About Disk Utility"
+msgstr "Over Schijfhulpprogramma"
+
+#: src/views/diskwindow.cpp
+msgid "Hide Disk Utility"
+msgstr "Schijfhulpprogramma verbergen"
+
+#: src/views/diskwindow.cpp
+msgid "Quit Disk Utility"
+msgstr "Schijfhulpprogramma afsluiten"
+
+#: src/views/diskwindow.cpp
+msgid "File"
+msgstr "Bestand"
+
+#: src/views/diskwindow.cpp
+msgid "New Image"
+msgstr "Nieuwe schijfkopie"
+
+#: src/views/diskwindow.cpp
+msgid "Close Window"
+msgstr "Venster sluiten"
+
+#: src/views/diskwindow.cpp
+msgid "Edit"
+msgstr "Bewerken"
+
+#: src/views/diskwindow.cpp
+msgid "Window"
+msgstr "Venster"
+
+#: src/views/diskwindow.cpp
+msgid "Minimize"
+msgstr "Minimaliseren"
+
+#: src/views/diskwindow.cpp
+msgid "Zoom"
+msgstr "Zoomen"
+
+#: danphe-disk-utility.desktop
+msgid "Manage disks, volumes and disk images"
+msgstr "Schijven, volumes en schijfkopieën beheren"
+
+#: danphe-disk-utility.desktop
+msgid "Disk;Drive;Volume;Partition;Format;Erase;Mount;Image;ISO;USB;"
+msgstr "Schijf;Station;Volume;Partitie;Formatteren;Wissen;Koppelen;Schijfkopie;ISO;USB;Disk;Drive;Partition;Format;Erase;Mount;Image;"

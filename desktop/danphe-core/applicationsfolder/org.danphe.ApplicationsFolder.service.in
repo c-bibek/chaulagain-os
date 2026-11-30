@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=org.danphe.ApplicationsFolder
+Exec=@CMAKE_INSTALL_FULL_LIBEXECDIR@/danphe-applications-folder
+User=root
+SystemdService=danphe-applications-folder.service

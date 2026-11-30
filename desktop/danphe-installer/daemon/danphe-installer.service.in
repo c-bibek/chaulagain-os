@@ -1,0 +1,8 @@
+[Unit]
+Description=Danphe installer
+ConditionPathExists=/run/live/medium
+
+[Service]
+Type=dbus
+BusName=org.danphe.Installer
+ExecStart=@CMAKE_INSTALL_FULL_LIBEXECDIR@/danphe-installer-service

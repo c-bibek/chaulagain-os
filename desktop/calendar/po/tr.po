@@ -1,0 +1,645 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: danphe-calendar\n"
+"Report-Msgid-Bugs-To: https://github.com/danphe\n"
+"POT-Creation-Date: 2026-11-20 18:46+0800\n"
+"PO-Revision-Date: 2026-11-29 12:00+0800\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: tr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: src/calendarmodel.cpp
+msgid "Personal"
+msgstr "Kişisel"
+
+#: src/calendarmodel.cpp
+msgid "Undo New Event"
+msgstr "Yeni Etkinliği Geri Al"
+
+#: src/calendarmodel.cpp
+msgid "Undo Edit"
+msgstr "Düzenlemeyi Geri Al"
+
+#: src/calendarmodel.cpp
+msgid "Undo Delete"
+msgstr "Silmeyi Geri Al"
+
+#: src/calendarmodel.cpp
+msgid "Undo Move"
+msgstr "Taşımayı Geri Al"
+
+#: src/reminderservice.cpp
+msgid "Today, all day"
+msgstr "Bugün, tüm gün"
+
+#: src/reminderservice.cpp
+msgid "Tomorrow, all day"
+msgstr "Yarın, tüm gün"
+
+#. TRANSLATORS: a time range, such as "9:00 – 10:00".
+#: src/reminderservice.cpp src/ui/eventviews.cpp src/ui/timegridview.cpp
+#, python-brace-format
+msgid "{start} – {end}"
+msgstr "{start} – {end}"
+
+#: src/reminderservice.cpp
+#, python-brace-format
+msgid "Tomorrow, {time}"
+msgstr "Yarın, {time}"
+
+#. TRANSLATORS: a reminder's date and time, such as "Wednesday, 7 October, 9:00 – 10:00".
+#: src/reminderservice.cpp
+#, python-brace-format
+msgid "{date}, {time}"
+msgstr "{date}, {time}"
+
+#: src/reminderservice.cpp
+#, python-brace-format
+msgid "Snooze {n} Minute"
+msgid_plural "Snooze {n} Minutes"
+msgstr[0] "{n} Dakika Ertele"
+msgstr[1] "{n} Dakika Ertele"
+
+#: src/reminderservice.cpp src/ui/calendarwindow.cpp src/ui/eventdialog.cpp
+#: src/ui/eventviews.cpp src/ui/searchresults.cpp
+msgid "New Event"
+msgstr "Yeni Etkinlik"
+
+#: src/subscriptions.cpp
+msgid "The calendar could not be reached."
+msgstr "Takvime ulaşılamadı."
+
+#: src/subscriptions.cpp
+#, python-brace-format
+msgid "The server answered with error {status}."
+msgstr "Sunucu {status} hatasıyla yanıt verdi."
+
+#: src/subscriptions.cpp
+msgid "There is no calendar at this address."
+msgstr "Bu adreste takvim yok."
+
+#: src/subscriptions.cpp src/ui/dialogs.cpp
+msgid "This is not a web address."
+msgstr "Bu bir web adresi değil."
+
+#: src/subscriptions.cpp
+msgid "The calendar could not be read."
+msgstr "Takvim okunamadı."
+
+#: src/subscriptions.cpp
+msgid "The calendar could not be saved."
+msgstr "Takvim kaydedilemedi."
+
+#: src/subscriptions.cpp
+msgid "This calendar is not a subscription."
+msgstr "Bu takvim bir abonelik değil."
+
+#: src/ui/calendarwindow.cpp src/ui/eventdialog.cpp danphe-calendar.desktop
+msgid "Calendar"
+msgstr "Takvim"
+
+#: src/ui/calendarwindow.cpp
+msgid "Save changes to this repeating event?"
+msgstr "Bu yinelenen etkinlikteki değişiklikler kaydedilsin mi?"
+
+#: src/ui/calendarwindow.cpp
+msgid "The new repeat applies to this and the following events."
+msgstr "Yeni tekrar bu ve sonraki etkinliklere uygulanır."
+
+#: src/ui/calendarwindow.cpp
+msgid "Change only this event, or this and the events after it?"
+msgstr "Yalnızca bu etkinlik mi, yoksa bu ve sonraki etkinlikler mi değiştirilsin?"
+
+#: src/ui/calendarwindow.cpp
+msgid "Only This Event"
+msgstr "Yalnızca Bu Etkinlik"
+
+#: src/ui/calendarwindow.cpp
+msgid "All Events"
+msgstr "Tüm Etkinlikler"
+
+#: src/ui/calendarwindow.cpp
+msgid "All Future Events"
+msgstr "Gelecekteki Tüm Etkinlikler"
+
+#: src/ui/calendarwindow.cpp
+#, python-brace-format
+msgid "“{title}” deleted"
+msgstr "“{title}” silindi"
+
+#: src/ui/calendarwindow.cpp
+msgid "Undo"
+msgstr "Geri Al"
+
+#: src/ui/calendarwindow.cpp
+#, python-brace-format
+msgid "Delete “{title}”?"
+msgstr "“{title}” silinsin mi?"
+
+#: src/ui/calendarwindow.cpp
+msgid "This is a repeating event."
+msgstr "Bu yinelenen bir etkinlik."
+
+#: src/ui/calendarwindow.cpp
+msgid "Move this repeating event?"
+msgstr "Bu yinelenen etkinlik taşınsın mı?"
+
+#: src/ui/calendarwindow.cpp
+msgid "Move only this event, or this and the events after it?"
+msgstr "Yalnızca bu etkinlik mi, yoksa bu ve sonraki etkinlikler mi taşınsın?"
+
+#: src/ui/calendarwindow.cpp
+msgid "Show Details…"
+msgstr "Ayrıntıları Göster…"
+
+#: src/ui/calendarwindow.cpp
+msgid "Edit…"
+msgstr "Düzenle…"
+
+#: src/ui/calendarwindow.cpp
+msgid "Delete"
+msgstr "Sil"
+
+#: src/ui/calendarwindow.cpp
+msgid "New All-Day Event"
+msgstr "Yeni Tüm Gün Etkinliği"
+
+#: src/ui/calendarwindow.cpp
+msgid "Refresh"
+msgstr "Yenile"
+
+#: src/ui/calendarwindow.cpp
+msgid "Export…"
+msgstr "Dışa Aktar…"
+
+#: src/ui/calendarwindow.cpp
+msgid "Unsubscribe…"
+msgstr "Aboneliği İptal Et…"
+
+#: src/ui/calendarwindow.cpp
+msgid "Delete…"
+msgstr "Sil…"
+
+#: src/ui/calendarwindow.cpp
+#, python-brace-format
+msgid "Subscribed to “{name}”"
+msgstr "“{name}” takvimine abone olundu"
+
+#: src/ui/calendarwindow.cpp
+#, python-brace-format
+msgid "“{name}” could not be refreshed. {error}"
+msgstr "“{name}” yenilenemedi. {error}"
+
+#: src/ui/calendarwindow.cpp
+#, python-brace-format
+msgid "Unsubscribe from “{name}”?"
+msgstr "“{name}” aboneliği iptal edilsin mi?"
+
+#: src/ui/calendarwindow.cpp
+msgid "Its events are removed from this computer."
+msgstr "Etkinlikleri bu bilgisayardan kaldırılır."
+
+#: src/ui/calendarwindow.cpp
+msgid "Unsubscribe"
+msgstr "Aboneliği İptal Et"
+
+#: src/ui/calendarwindow.cpp
+#, python-brace-format
+msgid "Delete “{name}”?"
+msgstr "“{name}” silinsin mi?"
+
+#: src/ui/calendarwindow.cpp
+#, python-brace-format
+msgid "Its event is moved to the trash."
+msgid_plural "Its {n} events are moved to the trash."
+msgstr[0] "Etkinliği çöp kutusuna taşınır."
+msgstr[1] "{n} etkinliği çöp kutusuna taşınır."
+
+#: src/ui/calendarwindow.cpp
+msgid "Export"
+msgstr "Dışa Aktar"
+
+#. TRANSLATORS: keep the ASCII parentheses and the pattern in them unchanged.
+#: src/ui/calendarwindow.cpp
+msgid "Calendar files (*.ics)"
+msgstr "Takvim dosyaları (*.ics)"
+
+#: src/ui/calendarwindow.cpp
+msgid "The calendar could not be exported."
+msgstr "Takvim dışa aktarılamadı."
+
+#: src/ui/calendarwindow.cpp
+msgid "No events could be read from the file."
+msgstr "Dosyadan hiçbir etkinlik okunamadı."
+
+#: src/ui/calendarwindow.cpp
+#, python-brace-format
+msgid "{n} event imported"
+msgid_plural "{n} events imported"
+msgstr[0] "{n} etkinlik içe aktarıldı"
+msgstr[1] "{n} etkinlik içe aktarıldı"
+
+#: src/ui/calendarwindow.cpp src/ui/dialogs.cpp
+msgid "Import"
+msgstr "İçe Aktar"
+
+#. TRANSLATORS: keep the ASCII parentheses and the pattern in them unchanged.
+#: src/ui/calendarwindow.cpp
+msgid "All files (*)"
+msgstr "Tüm dosyalar (*)"
+
+#: src/ui/calendarwindow.cpp
+msgid "Keeps track of your events."
+msgstr "Etkinliklerinizi takip eder."
+
+#: src/ui/calendarwindow.cpp
+msgid "About Calendar"
+msgstr "Takvim Hakkında"
+
+#: src/ui/calendarwindow.cpp
+msgid "Settings…"
+msgstr "Ayarlar…"
+
+#: src/ui/calendarwindow.cpp
+msgid "Hide Calendar"
+msgstr "Takvim'i Gizle"
+
+#: src/ui/calendarwindow.cpp
+msgid "Quit Calendar"
+msgstr "Takvim'den Çık"
+
+#: src/ui/calendarwindow.cpp
+msgid "File"
+msgstr "Dosya"
+
+#: src/ui/calendarwindow.cpp
+msgid "New Calendar…"
+msgstr "Yeni Takvim…"
+
+#: src/ui/calendarwindow.cpp
+msgid "New Subscription…"
+msgstr "Yeni Abonelik…"
+
+#: src/ui/calendarwindow.cpp
+msgid "Import…"
+msgstr "İçe Aktar…"
+
+#: src/ui/calendarwindow.cpp
+msgid "Edit"
+msgstr "Düzen"
+
+#: src/ui/calendarwindow.cpp
+msgid "Edit Event…"
+msgstr "Etkinliği Düzenle…"
+
+#: src/ui/calendarwindow.cpp
+msgid "Find"
+msgstr "Bul"
+
+#: src/ui/calendarwindow.cpp
+msgid "View"
+msgstr "Görünüm"
+
+#: src/ui/calendarwindow.cpp src/ui/headerbar.cpp
+msgid "Day"
+msgstr "Gün"
+
+#: src/ui/calendarwindow.cpp src/ui/headerbar.cpp
+msgid "Week"
+msgstr "Hafta"
+
+#: src/ui/calendarwindow.cpp src/ui/headerbar.cpp
+msgid "Month"
+msgstr "Ay"
+
+#: src/ui/calendarwindow.cpp src/ui/headerbar.cpp
+msgid "Year"
+msgstr "Yıl"
+
+#: src/ui/calendarwindow.cpp
+msgid "Hide Sidebar"
+msgstr "Kenar Çubuğunu Gizle"
+
+#: src/ui/calendarwindow.cpp
+msgid "Go to Today"
+msgstr "Bugüne Git"
+
+#: src/ui/calendarwindow.cpp
+msgid "Previous"
+msgstr "Önceki"
+
+#: src/ui/calendarwindow.cpp
+msgid "Next"
+msgstr "Sonraki"
+
+#: src/ui/calendarwindow.cpp
+msgid "Show Sidebar"
+msgstr "Kenar Çubuğunu Göster"
+
+#: src/ui/calendarwindow.cpp
+msgid "Window"
+msgstr "Pencere"
+
+#: src/ui/calendarwindow.cpp
+msgid "Minimize"
+msgstr "Küçült"
+
+#: src/ui/calendarwindow.cpp
+msgid "Zoom"
+msgstr "Büyüt"
+
+#: src/ui/dialogs.cpp
+msgid "Cancel"
+msgstr "İptal"
+
+#: src/ui/dialogs.cpp
+msgid "Edit Calendar"
+msgstr "Takvimi Düzenle"
+
+#: src/ui/dialogs.cpp
+msgid "New Calendar"
+msgstr "Yeni Takvim"
+
+#: src/ui/dialogs.cpp
+msgid "Name"
+msgstr "Ad"
+
+#: src/ui/dialogs.cpp src/ui/eventdialog.cpp
+msgid "Save"
+msgstr "Kaydet"
+
+#: src/ui/dialogs.cpp
+msgid "Create"
+msgstr "Oluştur"
+
+#: src/ui/dialogs.cpp
+msgid "Public Holidays"
+msgstr "Resmî Tatiller"
+
+#: src/ui/dialogs.cpp
+msgid "New Subscription"
+msgstr "Yeni Abonelik"
+
+#: src/ui/dialogs.cpp
+msgid "A calendar published on the web, such as public holidays. It is kept up to date and cannot be edited."
+msgstr "Web'de yayımlanan, resmî tatiller gibi bir takvim. Güncel tutulur ve düzenlenemez."
+
+#: src/ui/dialogs.cpp
+msgid "webcal:// or https:// address"
+msgstr "webcal:// veya https:// adresi"
+
+#: src/ui/dialogs.cpp
+msgid "Subscribe"
+msgstr "Abone Ol"
+
+#: src/ui/dialogs.cpp
+msgid "Subscribing…"
+msgstr "Abone olunuyor…"
+
+#: src/ui/dialogs.cpp
+msgid "Import Events"
+msgstr "Etkinlikleri İçe Aktar"
+
+#: src/ui/dialogs.cpp
+#, python-brace-format
+msgid "{n} file"
+msgid_plural "{n} files"
+msgstr[0] "{n} dosya"
+msgstr[1] "{n} dosya"
+
+#: src/ui/dialogs.cpp
+msgid "Add to"
+msgstr "Şuraya ekle"
+
+#: src/ui/dialogs.cpp
+msgid "Settings"
+msgstr "Ayarlar"
+
+#: src/ui/dialogs.cpp
+msgid "System Default"
+msgstr "Sistem Varsayılanı"
+
+#: src/ui/dialogs.cpp
+msgid "Week Starts On"
+msgstr "Haftanın İlk Günü"
+
+#: src/ui/dialogs.cpp
+msgid "Show Week Numbers"
+msgstr "Hafta Numaralarını Göster"
+
+#: src/ui/eventdialog.cpp
+msgid "Event"
+msgstr "Etkinlik"
+
+#: src/ui/eventdialog.cpp
+msgid "Edit Event"
+msgstr "Etkinliği Düzenle"
+
+#: src/ui/eventdialog.cpp
+msgid "Title"
+msgstr "Başlık"
+
+#: src/ui/eventdialog.cpp
+msgid "Location"
+msgstr "Konum"
+
+#: src/ui/eventdialog.cpp
+msgid "All Day"
+msgstr "Tüm Gün"
+
+#: src/ui/eventdialog.cpp
+msgid "Starts"
+msgstr "Başlangıç"
+
+#: src/ui/eventdialog.cpp
+msgid "Ends"
+msgstr "Bitiş"
+
+#: src/ui/eventdialog.cpp
+msgid "The event ends before it starts."
+msgstr "Etkinlik, başlamadan önce bitiyor."
+
+#: src/ui/eventdialog.cpp
+msgid "Never"
+msgstr "Hiçbir Zaman"
+
+#: src/ui/eventdialog.cpp
+msgid "Every Day"
+msgstr "Her Gün"
+
+#: src/ui/eventdialog.cpp
+msgid "Every Weekday"
+msgstr "Her Hafta İçi"
+
+#: src/ui/eventdialog.cpp
+msgid "Every Week"
+msgstr "Her Hafta"
+
+#: src/ui/eventdialog.cpp
+msgid "Every Month"
+msgstr "Her Ay"
+
+#: src/ui/eventdialog.cpp
+msgid "Every Year"
+msgstr "Her Yıl"
+
+#: src/ui/eventdialog.cpp
+msgid "Custom"
+msgstr "Özel"
+
+#: src/ui/eventdialog.cpp
+msgid "Repeat"
+msgstr "Tekrarla"
+
+#: src/ui/eventdialog.cpp
+msgid "End Repeat"
+msgstr "Tekrarı Bitir"
+
+#: src/ui/eventdialog.cpp
+msgid "On Date"
+msgstr "Tarihte"
+
+#. TRANSLATORS: as in "After 3 times".
+#: src/ui/eventdialog.cpp
+msgid "After"
+msgstr "Tekrar sayısı"
+
+#: src/ui/eventdialog.cpp
+msgid "Alert"
+msgstr "Uyarı"
+
+#: src/ui/eventdialog.cpp
+msgid "Notes"
+msgstr "Notlar"
+
+#: src/ui/eventdialog.cpp
+msgid "Delete Event"
+msgstr "Etkinliği Sil"
+
+#: src/ui/eventdialog.cpp
+msgid "Add"
+msgstr "Ekle"
+
+#: src/ui/eventdialog.cpp
+msgid "None"
+msgstr "Yok"
+
+#: src/ui/eventdialog.cpp
+msgid "On the Day (9:00)"
+msgstr "Etkinlik Günü (9:00)"
+
+#: src/ui/eventdialog.cpp
+#, python-brace-format
+msgid "{n} Day Before (9:00)"
+msgid_plural "{n} Days Before (9:00)"
+msgstr[0] "{n} Gün Önce (9:00)"
+msgstr[1] "{n} Gün Önce (9:00)"
+
+#: src/ui/eventdialog.cpp
+#, python-brace-format
+msgid "{n} Week Before (9:00)"
+msgid_plural "{n} Weeks Before (9:00)"
+msgstr[0] "{n} Hafta Önce (9:00)"
+msgstr[1] "{n} Hafta Önce (9:00)"
+
+#: src/ui/eventdialog.cpp
+msgid "At Time of Event"
+msgstr "Etkinlik Saatinde"
+
+#: src/ui/eventdialog.cpp
+#, python-brace-format
+msgid "{n} Minute Before"
+msgid_plural "{n} Minutes Before"
+msgstr[0] "{n} Dakika Önce"
+msgstr[1] "{n} Dakika Önce"
+
+#: src/ui/eventdialog.cpp
+#, python-brace-format
+msgid "{n} Hour Before"
+msgid_plural "{n} Hours Before"
+msgstr[0] "{n} Saat Önce"
+msgstr[1] "{n} Saat Önce"
+
+#: src/ui/eventdialog.cpp
+#, python-brace-format
+msgid "{n} Day Before"
+msgid_plural "{n} Days Before"
+msgstr[0] "{n} Gün Önce"
+msgstr[1] "{n} Gün Önce"
+
+#: src/ui/eventdialog.cpp
+#, python-brace-format
+msgid "{n} Week Before"
+msgid_plural "{n} Weeks Before"
+msgstr[0] "{n} Hafta Önce"
+msgstr[1] "{n} Hafta Önce"
+
+#. TRANSLATORS: after "After" and a number field, as in "After 3 times".
+#: src/ui/eventdialog.cpp
+msgid "time"
+msgid_plural "times"
+msgstr[0] "kez"
+msgstr[1] "kez"
+
+#. TRANSLATORS: the events of a day that do not fit in it, as in "3 more".
+#: src/ui/eventviews.cpp
+#, python-brace-format
+msgid "{n} more"
+msgid_plural "{n} more"
+msgstr[0] "{n} daha"
+msgstr[1] "{n} daha"
+
+#. TRANSLATORS: an event that began on an earlier day, such as "until 10:00".
+#: src/ui/eventviews.cpp
+#, python-brace-format
+msgid "until {time}"
+msgstr "{time} saatine kadar"
+
+#: src/ui/headerbar.cpp
+msgid "Search events"
+msgstr "Etkinlik ara"
+
+#: src/ui/headerbar.cpp src/ui/searchresults.cpp
+msgid "Today"
+msgstr "Bugün"
+
+#: src/ui/searchresults.cpp
+msgid "All day"
+msgstr "Tüm gün"
+
+#: src/ui/searchresults.cpp
+msgid "Tomorrow"
+msgstr "Yarın"
+
+#: src/ui/searchresults.cpp
+msgid "No Events Found"
+msgstr "Etkinlik Bulunamadı"
+
+#: src/ui/sidebar.cpp
+msgid "Calendars"
+msgstr "Takvimler"
+
+#: src/ui/sidebar.cpp
+msgid "Subscriptions"
+msgstr "Abonelikler"
+
+#. TRANSLATORS: the label of the all-day row in the day and week views, in a narrow column beside it.
+#: src/ui/timegridview.cpp
+msgid "all-day"
+msgstr "tüm gün"
+
+#: danphe-calendar.desktop
+msgid "Keep track of events and appointments"
+msgstr "Etkinlikleri ve randevuları takip edin"
+
+#: danphe-calendar.desktop
+msgid "Events;Appointments;Schedule;Date;"
+msgstr "Etkinlikler;Randevular;Program;Tarih;Takvim;"
+
+#: danphe-calendar-reminders.desktop
+msgid "Calendar Reminders"
+msgstr "Takvim Anımsatıcıları"

@@ -1,0 +1,50 @@
+Source: danphe-compositor
+Section: x11
+Priority: optional
+Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
+Build-Depends: cmake (>= 3.22),
+               debhelper-compat (= 13),
+               pkg-config,
+               danphe-toolkit,
+               danphe-framework,
+               libwayland-dev (>= 1.23),
+               libwayland-bin,
+               wayland-protocols (>= 1.39),
+               libseat-dev,
+               libdrm-dev,
+               libgbm-dev,
+               libegl-dev,
+               libgles-dev,
+               libxkbcommon-dev,
+               libinput-dev,
+               libudev-dev,
+               libpam0g-dev,
+               libpipewire-0.3-dev,
+               libspa-0.2-dev,
+               libsystemd-dev,
+               libharfbuzz-dev,
+               libfreetype-dev,
+               libfontconfig-dev,
+               libicu-dev,
+               libxcb1-dev,
+               libxcb-composite0-dev,
+               libxcb-xfixes0-dev,
+               libxcb-shape0-dev,
+               libxcb-sync-dev
+Standards-Version: 4.7.2
+Homepage: https://github.com/c-bibek/chaulagain-os
+
+Package: danphe-compositor
+Architecture: any
+Depends: danphe-toolkit,
+         danphe-framework,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Recommends: appmenu-gtk3-module,
+            xwayland,
+            pipewire-bin
+Description: Danphe Wayland compositor and desktop shell
+ The Danphe desktop's display server: DRM/KMS output, input, window
+ management, server-side decorations, animations and the lock screen, with
+ the menu bar, dock, launcher, notifications and screen capture built in.
+ X11 applications run through Xwayland when it is installed.

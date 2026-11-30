@@ -1,0 +1,9 @@
+[Unit]
+Description=Danphe camera and microphone switches
+
+[Service]
+Type=dbus
+BusName=org.danphe.Privacy
+ExecStart=@CMAKE_INSTALL_FULL_LIBEXECDIR@/danphe-privacy
+StateDirectory=danphe-privacy
+Restart=on-failure

@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=org.danphe.Installer
+Exec=@CMAKE_INSTALL_FULL_LIBEXECDIR@/danphe-installer-service
+User=root
+SystemdService=danphe-installer.service

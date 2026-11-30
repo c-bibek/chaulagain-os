@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=org.danphe.Privacy
+Exec=@CMAKE_INSTALL_FULL_LIBEXECDIR@/danphe-privacy
+User=root
+SystemdService=danphe-privacy.service

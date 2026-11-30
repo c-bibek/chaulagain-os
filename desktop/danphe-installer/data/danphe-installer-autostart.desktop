@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Install Danphe
+Exec=danphe-installer --autostart
+TryExec=danphe-installer
+NoDisplay=true
+OnlyShowIn=Danphe;

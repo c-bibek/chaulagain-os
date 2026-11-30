@@ -1,0 +1,58 @@
+#!/bin/sh
+
+. /usr/lib/live/config.sh
+
+# Logs the live user in without a password, and again after Log Out. The file
+# is written at boot, into the live system's memory, so an installed copy of
+# the system never has it.
+
+Cmdline ()
+{
+	for _PARAMETER in ${LIVE_CONFIG_CMDLINE}
+	do
+		case "${_PARAMETER}" in
+			live-config.noautologin|noautologin)
+				LIVE_CONFIG_NOAUTOLOGIN="true"
+				;;
+
+			live-config.username=*|username=*)
+				LIVE_USERNAME="${_PARAMETER#*username=}"
+				;;
+		esac
+	done
+}
+
+Init ()
+{
+	case "${LIVE_CONFIG_NOAUTOLOGIN}" in
+		true)
+			exit 0
+			;;
+	esac
+
+	if ! pkg_is_installed "danphe-dm" || \
+	   component_was_executed "danphe-dm"
+	then
+		exit 0
+	fi
+
+	echo -n " danphe-dm"
+}
+
+Config ()
+{
+	if [ -n "${LIVE_USERNAME}" ]
+	then
+		cat > /etc/danphe-dm.conf << EOF
+[Autologin]
+User=${LIVE_USERNAME}
+Relogin=true
+EOF
+	fi
+
+	touch /var/lib/live/config/danphe-dm
+}
+
+Cmdline
+Init
+Config

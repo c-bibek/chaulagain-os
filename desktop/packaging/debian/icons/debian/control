@@ -1,0 +1,17 @@
+Source: danphe-icon-theme
+Section: x11
+Priority: optional
+Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
+Standards-Version: 4.7.2
+Build-Depends:
+    cmake,
+    debhelper-compat (= 13),
+    gtk-update-icon-cache
+Rules-Requires-Root: no
+Homepage: https://github.com/c-bibek/chaulagain-os
+
+Package: danphe-icon-theme
+Architecture: all
+Depends: ${misc:Depends}
+Description: Danphe icon theme
+ Danphe icon theme based on Colloid-icon-theme.

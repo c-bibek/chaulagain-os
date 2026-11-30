@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=org.danphe.Locales
+Exec=@CMAKE_INSTALL_FULL_LIBEXECDIR@/danphe-locales
+User=root
+SystemdService=danphe-locales.service

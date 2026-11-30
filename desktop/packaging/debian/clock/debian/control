@@ -1,0 +1,23 @@
+Source: danphe-clock
+Section: utils
+Priority: optional
+Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
+Build-Depends: cmake,
+               debhelper-compat (= 13),
+               danphe-toolkit,
+               libicu-dev,
+               libpipewire-0.3-dev,
+               pkg-config
+Standards-Version: 4.7.2
+Homepage: https://github.com/c-bibek/chaulagain-os
+
+Package: danphe-clock
+Architecture: any
+Depends: danphe-toolkit,
+         tzdata,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Description: Danphe Clock
+ World clock, alarms, stopwatch and timers. Alarms and timers ring from
+ danphe-clock-alarms, a small service started with the session, while the
+ window is closed.

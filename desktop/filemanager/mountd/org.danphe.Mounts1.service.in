@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=org.danphe.Mounts1
+Exec=@CMAKE_INSTALL_FULL_LIBEXECDIR@/danphe-mountd

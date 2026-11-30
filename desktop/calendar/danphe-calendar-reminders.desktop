@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Calendar Reminders
+Exec=danphe-calendar-reminders
+TryExec=danphe-calendar-reminders
+NoDisplay=true
+OnlyShowIn=Danphe;

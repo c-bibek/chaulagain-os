@@ -1,0 +1,20 @@
+Source: danphe-calendar
+Section: utils
+Priority: optional
+Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
+Build-Depends: cmake,
+               debhelper-compat (= 13),
+               danphe-toolkit,
+               libcurl4-openssl-dev,
+               libical-dev,
+               libicu-dev,
+               pkg-config
+Standards-Version: 4.7.2
+Homepage: https://github.com/c-bibek/chaulagain-os
+
+Package: danphe-calendar
+Architecture: any
+Depends: danphe-toolkit,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Description: Danphe Calendar

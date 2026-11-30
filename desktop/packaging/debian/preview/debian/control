@@ -1,0 +1,21 @@
+Source: danphe-preview
+Section: graphics
+Priority: optional
+Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
+Build-Depends: cmake,
+               debhelper-compat (= 13),
+               danphe-toolkit,
+               danphe-framework,
+               gettext,
+               libpng-dev,
+               pkg-config
+Standards-Version: 4.7.2
+Homepage: https://github.com/c-bibek/chaulagain-os
+
+Package: danphe-preview
+Architecture: any
+Depends: danphe-toolkit,
+         danphe-framework,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Description: Danphe Preview

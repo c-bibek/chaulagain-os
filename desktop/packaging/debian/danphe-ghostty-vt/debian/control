@@ -1,0 +1,24 @@
+Source: danphe-ghostty-vt
+Section: libdevel
+Priority: optional
+Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
+# Zig 0.17 also builds it; Debian has no Zig, so it is not listed here and
+# debian/danphe-ghostty-vt/fetch-zig.sh puts the pinned release on PATH.
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.2
+Homepage: https://github.com/ghostty-org/ghostty
+Rules-Requires-Root: no
+
+Package: danphe-ghostty-vt-dev
+Architecture: any
+Multi-Arch: same
+Depends: ${misc:Depends}
+Description: libghostty-vt as a static library for building danphe-terminal
+ libghostty-vt parses terminal output and keeps a terminal's state: its
+ screens, scrollback, modes and colours, with render state, selection,
+ search and the encoding of keys, the mouse and pastes.
+ .
+ This package holds it only for building Danphe: a static library and
+ headers in directories of their own and the pkg-config module
+ danphe-ghostty-vt, none of which a distribution's libghostty-vt uses, so
+ both can be installed together. Nothing of it is needed at run time.

@@ -1,0 +1,18 @@
+Source: danphe-plymouth-theme
+Section: misc
+Priority: optional
+Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+Homepage: https://github.com/c-bibek/chaulagain-os
+
+Package: danphe-plymouth-theme
+Architecture: all
+Depends: plymouth,
+         plymouth-label,
+         ${misc:Depends}
+Description: Danphe boot splash and boot menu themes
+ The Plymouth boot splash of Danphe: the logo on a dark background with a
+ password prompt, and a plain text theme for consoles without graphics. Also
+ the GRUB theme, which shows the boot menu entries on the same background.

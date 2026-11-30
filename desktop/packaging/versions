@@ -1,0 +1,27 @@
+# Upstream version of each project. The Debian changelogs (and the Arch
+# PKGBUILDs) follow these; debian/build.sh checks that they do.
+danphe-toolkit 1.0
+danphe-framework 1.0
+qt-plugins 1.0
+icons 1.0
+wallpapers 1.0
+plymouth-theme 1.0
+danphe-core 1.0
+danphe-dm 1.0
+filemanager 1.0
+danphe-ghostty-vt 1.0.1
+terminal 1.0
+xdg-desktop-portal-danphe 1.0
+settings 1.0
+system-monitor 1.0
+disk-utility 1.0
+clock 1.0
+text-editor 1.0
+video-player 1.0
+calendar 1.0
+calculator 1.0
+preview 1.0
+danphe-compositor 1.0
+danphe-computer-use 1.0
+danphe-installer 1.0
+danphe-desktop 1.0

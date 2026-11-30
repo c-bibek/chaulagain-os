@@ -1,0 +1,30 @@
+Source: danphe-settings
+Section: devel
+Priority: optional
+Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
+Build-Depends: cmake,
+               debhelper-compat (= 13),
+               danphe-toolkit,
+               danphe-framework,
+               libicu-dev,
+               libcrypt-dev,
+               libexpat1-dev,
+               libfontconfig-dev,
+               libpipewire-0.3-dev,
+               libspa-0.2-dev,
+               libsystemd-dev,
+               libxcursor-dev,
+               libxkbcommon-dev,
+               pkg-config
+Standards-Version: 4.7.2
+Homepage: https://github.com/c-bibek/chaulagain-os
+
+Package: danphe-settings
+Architecture: any
+Depends: power-profiles-daemon,
+         danphe-toolkit,
+         danphe-framework,
+         danphe-wallpapers,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Description: Danphe Settings

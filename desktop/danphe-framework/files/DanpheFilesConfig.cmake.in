@@ -1,0 +1,8 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+find_dependency(DanpheToolkit)
+find_dependency(Threads)
+
+include("${CMAKE_CURRENT_LIST_DIR}/DanpheFilesTargets.cmake")
+check_required_components(DanpheFiles)
