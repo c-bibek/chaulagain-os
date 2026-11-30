@@ -51,6 +51,45 @@ TEST_F(RememberedAppsTest, ApplicationIsTheParentsExecutable)
     EXPECT_FALSE(application->file.empty());
 }
 
+// setsid starts whatever command it is given, so a grant remembered for it
+// would let any program of the user take control without being asked.
+TEST_F(RememberedAppsTest, NoApplicationForALauncherThatRunsAnything)
+{
+    const char *setsid = "/usr/bin/setsid";
+    if (access(setsid, X_OK) != 0)
+        GTEST_SKIP() << "no " << setsid;
+    const pid_t launcher = fork();
+    ASSERT_GE(launcher, 0);
+    if (launcher == 0) {
+        execl(setsid, "setsid", "--fork", "--wait", "sleep", "30", static_cast<char *>(nullptr));
+        _exit(127);
+    }
+    // The command setsid started: the process whose parent is the launcher.
+    pid_t command = 0;
+    for (int attempt = 0; attempt < 200 && !command; ++attempt) {
+        for (const auto &entry : std::filesystem::directory_iterator("/proc")) {
+            const std::string name = entry.path().filename().string();
+            if (name.find_first_not_of("0123456789") != std::string::npos)
+                continue;
+            if (parentProcess(std::stoll(name)) == launcher) {
+                command = static_cast<pid_t>(std::stoll(name));
+                break;
+            }
+        }
+        if (!command)
+            usleep(10000);
+    }
+    const std::optional<AgentApplication> application =
+            command ? RememberedApps::applicationOf(command) : std::nullopt;
+    if (command)
+        kill(command, SIGKILL);
+    kill(launcher, SIGKILL);
+    waitpid(launcher, nullptr, 0);
+
+    ASSERT_NE(command, 0) << "setsid started nothing";
+    EXPECT_FALSE(application);
+}
+
 TEST_F(RememberedAppsTest, NoApplicationForAnUnknownProcess)
 {
     EXPECT_FALSE(RememberedApps::applicationOf(0));
