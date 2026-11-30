@@ -1,0 +1,83 @@
+name: Build packages
+
+# Builds every Danphe package for Debian 13 from this repository and keeps
+# them as a downloadable artifact. Publishing them as the update server and
+# building the installer image come after this.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - desktop/**
+      - .github/workflows/build.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Debian 13 ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
+          df -h /
+
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # The graphics library is built from source; its checkout is kept
+      # between runs, keyed on the revision the fetch script pins.
+      - name: Cache Skia
+        uses: actions/cache@v6
+        with:
+          path: desktop/danphe-toolkit/third_party/skia
+          key: skia-${{ matrix.arch }}-${{ hashFiles(desktop/danphe-toolkit/scripts/fetch-skia.sh) }}
+
+      - name: Fetch Skia
+        run: desktop/danphe-toolkit/scripts/fetch-skia.sh
+
+      - name: Fetch PDFium
+        run: desktop/danphe-framework/scripts/fetch-pdfium.sh
+
+      - name: Build
+        run: |
+          docker run --rm \
+            -v "$PWD:/work" \
+            -w /work/desktop \
+            -e BUILD="$(date -u +%Y%m%d%H%M%S)" \
+            debian:trixie \
+            bash -euo pipefail -c '
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                build-essential ca-certificates curl devscripts equivs git minisign xz-utils
+              # The terminal library builds with a pinned Zig, which Debian does not package.
+              export PATH="$(packaging/debian/danphe-ghostty-vt/fetch-zig.sh /opt):$PATH"
+              git config --global --add safe.directory "*"
+              packaging/debian/build.sh --install --snapshot --build "$BUILD"
+            '
+          sudo chown -R "$(id -u):$(id -g)" desktop/packaging/out
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: packages-${{ matrix.arch }}
+          path: |
+            desktop/packaging/out/debian/*
+            !desktop/packaging/out/debian/*-dbgsym_*
+          if-no-files-found: error
+          retention-days: 14
