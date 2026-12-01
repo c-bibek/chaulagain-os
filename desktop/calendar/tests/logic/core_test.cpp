@@ -1257,3 +1257,33 @@ TEST(EventFileTest, StartThatIsNoDay)
     ASSERT_TRUE(file);
     EXPECT_TRUE(expand(*file, Date(2026, 1, 1), Date(2026, 12, 31)).empty());
 }
+
+// Every instance of an event that lasts two thousand years lies in the view,
+// and the rule is given three times: the view still walks no more than one
+// event's worth of them.
+TEST(EventFileTest, RepeatedRulesShareOneWalk)
+{
+    const std::string rule = "RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR;UNTIL=40520101T000000\r\n";
+    const auto file = EventFile::fromData(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//t//EN\r\nBEGIN:VEVENT\r\n"
+            "UID:long@test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:00260105T090000\r\n"
+            "DTEND:20260105T100000\r\nSUMMARY:S\r\n" + rule + rule + rule + "END:VEVENT\r\nEND:VCALENDAR\r\n");
+    ASSERT_TRUE(file);
+    const std::vector<Occurrence> occurrences = expand(*file, Date(2026, 1, 1), Date(2026, 12, 31));
+    EXPECT_FALSE(occurrences.empty());
+    EXPECT_LE(occurrences.size(), 10000u);
+}
+
+// COUNT is walked from the start: thirty-six years of days still reach the end.
+TEST(EventFileTest, CountedRuleReachesItsLastDays)
+{
+    const auto file = EventFile::fromData(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//t//EN\r\nBEGIN:VEVENT\r\n"
+            "UID:count@test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:19900101T090000\r\n"
+            "DTEND:19900101T100000\r\nSUMMARY:S\r\nRRULE:FREQ=DAILY;COUNT=13154\r\n"
+            "END:VEVENT\r\nEND:VCALENDAR\r\n");
+    ASSERT_TRUE(file);
+    const std::vector<Occurrence> occurrences = expand(*file, Date(2026, 1, 1), Date(2026, 2, 1));
+    ASSERT_EQ(occurrences.size(), 5u);
+    EXPECT_EQ(occurrences.back().firstDay, Date(2026, 1, 5));
+}
