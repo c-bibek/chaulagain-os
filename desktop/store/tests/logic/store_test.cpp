@@ -324,18 +324,42 @@ TEST_F(StoreTest, FreshListsAreLeftAlone)
     EXPECT_EQ(backend.created, 0);
 }
 
+TEST_F(StoreTest, AMissingCatalogIsFetchedWhenTheStoreOpens)
+{
+    // The lists are new, but were fetched before the store was installed.
+    backend.sinceRefresh = 1h;
+    auto store = makeStore(false);
+    ASSERT_TRUE(waitUntil([&] { return loaded(*store); }));
+    EXPECT_EQ(store->catalogState(), Store::CatalogState::Missing);
+    FakeTask* refresh = backend.task(FakeTask::Kind::Refresh);
+    ASSERT_NE(refresh, nullptr);
+    EXPECT_FALSE(refresh->interactive);
+    EXPECT_EQ(backend.timeQueries, 0);
+
+    backend.catalogs = {catalogPath};
+    refresh->succeed();
+    ASSERT_TRUE(waitUntil([&] { return store->catalogState() == Store::CatalogState::Ready; }));
+    EXPECT_EQ(store->apps().size(), 4u);
+    settle();
+    EXPECT_EQ(backend.created, 1);
+}
+
 TEST_F(StoreTest, TryAgainFetchesAndTellsWhyNot)
 {
     backend.sinceRefresh = 1h;
     auto store = makeStore(false);
     ASSERT_TRUE(waitUntil([&] { return loaded(*store); }));
     EXPECT_EQ(store->catalogState(), Store::CatalogState::Missing);
+    // The fetch on opening fails without a word.
+    backend.task(FakeTask::Kind::Refresh)->fail(Task::Problem::Offline, "Could not resolve host");
+    EXPECT_TRUE(notices->empty());
+
     store->refresh();
     FakeTask* refresh = backend.task(FakeTask::Kind::Refresh);
     ASSERT_NE(refresh, nullptr);
     EXPECT_TRUE(refresh->interactive);
     store->refresh();
-    EXPECT_EQ(backend.created, 1) << "one refresh at a time";
+    EXPECT_EQ(backend.created, 2) << "one refresh at a time";
     refresh->fail(Task::Problem::Offline, "Could not resolve host");
     ASSERT_EQ(notices->size(), 1u);
     EXPECT_EQ(notices->front(), "The app list could not be fetched. Check the network connection and try again.");

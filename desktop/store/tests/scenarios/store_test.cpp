@@ -220,6 +220,13 @@ TEST(StoreScenario, NoCatalogOffersTryAgain)
 {
     Scenario scenario(false);
     TestDriver& driver = *scenario.driver;
+    // With no catalog at all, the store fetches the lists as it opens.
+    FakeTask* opening = scenario.backend.task(FakeTask::Kind::Refresh);
+    ASSERT_NE(opening, nullptr);
+    EXPECT_FALSE(opening->interactive);
+    EXPECT_EQ(driver.text("message:title"), "Checking for Apps…");
+    opening->succeed();
+    driver.layout();
     EXPECT_TRUE(driver.shows("page:message"));
     EXPECT_EQ(driver.text("message:title"), "No Apps Yet");
     EXPECT_TRUE(driver.shows("message:retry"));
@@ -247,6 +254,10 @@ TEST(StoreScenario, AFailedTryAgainIsToldAsAToast)
 {
     Scenario scenario(false);
     TestDriver& driver = *scenario.driver;
+    // The fetch on opening fails without a word; Try Again's does not.
+    scenario.backend.task(FakeTask::Kind::Refresh)->fail(Task::Problem::Offline);
+    driver.layout();
+    EXPECT_FALSE(driver.showsText("The app list could not be fetched. Check the network connection and try again."));
     ASSERT_TRUE(driver.click("message:retry"));
     scenario.backend.task(FakeTask::Kind::Refresh)->fail(Task::Problem::Offline);
     driver.layout();

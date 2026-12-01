@@ -264,6 +264,12 @@ void Store::applyCatalogs(CatalogRead read, bool checkAge)
 
     if (!checkAge || !m_options.catalogPath.empty())
         return;
+    // No catalog at all, as right after the store is installed: lists fetched
+    // before APT knew to fetch one never bring it, however new they are.
+    if (m_catalogState == CatalogState::Missing) {
+        startRefresh(false);
+        return;
+    }
     std::weak_ptr<bool> alive = m_alive;
     std::vector<std::chrono::seconds> ages = std::move(read.ages);
     m_backend.timeSinceRefresh([this, alive, ages](std::optional<std::chrono::seconds> sinceRefresh) mutable {
