@@ -55,6 +55,7 @@ public:
         store::StoreOptions options;
         options.statusPath = statusPath;
         options.aptStampPath = directory.path() + "/no-stamp";
+        options.aptListsPath = directory.path();
         model = std::make_unique<store::Store>(backend, options);
         window = std::make_unique<store::StoreWindow>(*model);
         window->window().resize({980, 640});

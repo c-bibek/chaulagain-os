@@ -28,6 +28,8 @@ struct StoreOptions
     std::string statusPath = dpkg::kStatusPath;
     // APT's stamp of its last daily fetch of the package lists.
     std::string aptStampPath = "/var/lib/apt/periodic/update-success-stamp";
+    // Where APT keeps the package lists and catalogs it downloads.
+    std::string aptListsPath = "/var/lib/apt/lists";
     // Package lists fetched longer ago are fetched again as the store opens.
     std::chrono::seconds maximumAge = std::chrono::hours(6);
 };

@@ -247,10 +247,17 @@ void Store::applyCatalogs(CatalogRead read, bool checkAge)
         m_index.emplace(app.id, i);
     }
 
-    // Changes made by APT elsewhere, such as its daily fetch, come in too.
+    // Changes made by APT elsewhere, such as its daily fetch, come in too,
+    // a catalog that arrives for the first time included.
     m_catalogWatches.clear();
     for (const std::string& path : read.files)
         m_catalogWatches.push_back(base::FileWatch::file(path, [this] { m_catalogTimer.start(); }));
+    if (m_options.catalogPath.empty() && !m_options.aptListsPath.empty()) {
+        m_catalogWatches.push_back(base::FileWatch::directory(m_options.aptListsPath, [this](const std::string& name) {
+            if (name.ends_with("catalog.json"))
+                m_catalogTimer.start();
+        }));
+    }
 
     catalogChanged.emit();
     appChanged.emit(std::string());

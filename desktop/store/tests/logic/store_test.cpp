@@ -57,6 +57,7 @@ protected:
             options.catalogPath = catalogPath;
         options.statusPath = statusPath;
         options.aptStampPath = directory.path() + "/no-stamp";
+        options.aptListsPath = directory.path();
         auto made = std::make_unique<Store>(backend, options);
         notices = std::make_shared<std::vector<std::string>>();
         subscription = made->notice.connect([notices = notices](const std::string& text) { notices->push_back(text); });
@@ -403,4 +404,18 @@ TEST_F(StoreTest, AptCatalogsResolveAgainstTheirAddress)
     EXPECT_EQ(store.find("danphe-clock")->screenshots[0].location,
               "https://c-bibek.github.io/chaulagain-os/debian/dists/trixie-nightly/main/store/"
               "screenshots/danphe-clock/1.png");
+}
+
+TEST_F(StoreTest, ACatalogThatArrivesLaterIsRead)
+{
+    backend.sinceRefresh = 1h;
+    auto store = makeStore(false);
+    ASSERT_TRUE(waitUntil([&] { return loaded(*store); }));
+    EXPECT_EQ(store->catalogState(), Store::CatalogState::Missing);
+    // As APT names the file it downloads.
+    const std::string arrived = directory.path() + "/example.org_debian_dists_x_main_store_catalog.json";
+    backend.catalogs = {arrived};
+    ASSERT_TRUE(base::file::writeAtomically(arrived, sampleCatalog()));
+    ASSERT_TRUE(waitUntil([&] { return store->catalogState() == Store::CatalogState::Ready; }));
+    EXPECT_EQ(store->apps().size(), 4u);
 }
