@@ -377,7 +377,7 @@ void AppPage::build(const App& app)
     bar->setLayoutHints({.fillWidth = true, .margins = {}});
     m_progress = bar->addChild<ProgressBar>();
     m_progress->setName("app:progress");
-    m_progress->setLayoutHints({.fillWidth = true, .alignment = Alignment::Center, .margins = {}});
+    m_progress->setLayoutHints({.fillWidth = true, .margins = {}});
     m_cancel = bar->addChild<Button>(tr("Cancel"));
     m_cancel->setName("app:cancel");
     m_cancel->onClicked = [this] { m_actions.cancel(m_id); };
@@ -517,9 +517,9 @@ MessagePage::MessagePage(Store& store, PageActions actions, std::string title)
     ColumnLayout* column = content();
     column->setSpacing(metrics::s);
     m_glyph = column->addChild<Icon>("store-bag", 48);
-    m_glyph->setLayoutHints({.alignment = Alignment::Center, .margins = {}});
+    m_glyph->setLayoutHints({.horizontalAlignment = Alignment::Center, .margins = {}});
     m_busy = column->addChild<BusyIndicator>();
-    m_busy->setLayoutHints({.alignment = Alignment::Center, .margins = {}});
+    m_busy->setLayoutHints({.horizontalAlignment = Alignment::Center, .margins = {}});
     m_heading = column->addChild<Label>();
     m_heading->setName("message:title");
     m_heading->setFontSize(metrics::points(13));
@@ -530,12 +530,13 @@ MessagePage::MessagePage(Store& store, PageActions actions, std::string title)
     m_text->setName("message:text");
     m_text->setWrap(true);
     m_text->setTextAlignment(Label::TextAlignment::Center);
-    m_text->setLayoutHints({.fillWidth = true, .alignment = Alignment::Center, .maximumWidth = 420, .margins = {}});
+    m_text->setLayoutHints(
+            {.fillWidth = true, .maximumWidth = 420, .horizontalAlignment = Alignment::Center, .margins = {}});
     View* gap = column->addChild<View>();
     gap->setLayoutHints({.preferredHeight = metrics::xs, .margins = {}});
     m_retry = column->addChild<Button>(tr("Try Again"));
     m_retry->setName("message:retry");
-    m_retry->setLayoutHints({.alignment = Alignment::Center, .margins = {}});
+    m_retry->setLayoutHints({.horizontalAlignment = Alignment::Center, .margins = {}});
     m_retry->onClicked = [this] { m_actions.retry(); };
     update();
 }
