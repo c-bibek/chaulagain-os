@@ -1,0 +1,30 @@
+Source: danphe-store
+Section: admin
+Priority: optional
+Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
+Build-Depends: cmake,
+               debhelper-compat (= 13),
+               danphe-framework,
+               danphe-toolkit,
+               gettext,
+               libcurl4-openssl-dev,
+               libgtest-dev,
+               libicu-dev,
+               pkgconf
+Standards-Version: 4.7.2
+Homepage: https://github.com/c-bibek/chaulagain-os
+
+Package: danphe-store
+Architecture: any
+Depends: apt,
+         danphe-framework,
+         danphe-toolkit,
+         packagekit,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Description: app store for Danphe
+ The Danphe App Store lists the apps published on the Danphe update server,
+ and installs, opens, updates and removes them.
+ .
+ Its catalog arrives with the package lists from the same signed server, so
+ the server's signature covers it.

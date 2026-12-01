@@ -118,7 +118,7 @@ jobs:
             debian:trixie \
             bash -euo pipefail -c '
               apt-get update
-              apt-get install -y --no-install-recommends apt-utils devscripts gnupg xz-utils
+              apt-get install -y --no-install-recommends apt-utils devscripts gnupg python3 xz-utils
               gpg --batch --import <<< "$SIGNING_KEY"
               desktop/packaging/debian/publish.sh --sign --binary-only trixie-nightly site/debian out/packages-amd64
             '
@@ -129,6 +129,7 @@ jobs:
           touch site/.nojekyll
           du -sh site
           echo "Packages: $(find site -name '*.deb' | wc -l), $(du -sh site | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+          echo "App Store: $(grep -o '"package":' site/debian/dists/trixie-nightly/main/store/catalog.json | wc -l) apps" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload update server
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -164,6 +165,11 @@ jobs:
               apt-get update
               apt-get install -y danphe-desktop
               dpkg -l | grep danphe
+              apt-get update
+              catalog=$(apt-get indextargets --format "\$(FILENAME)" "Created-By: DanpheStoreCatalog")
+              test -s "$catalog"
+              grep -q "\"package\":\"danphe-calculator\"" "$catalog"
+              echo "App Store catalog: $catalog"
             '
 
   publish:
