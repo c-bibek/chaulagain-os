@@ -1,0 +1,10 @@
+// SPDX-FileCopyrightText: 2026 Chaulagain OS
+// SPDX-License-Identifier: BSD-3-Clause
+
+// The Danphe App Store's catalog: APT downloads it from every package
+// source whose signed Release file lists it, and leaves the others alone.
+Acquire::IndexTargets::deb::DanpheStoreCatalog {
+    MetaKey "$(COMPONENT)/store/catalog.json";
+    ShortDescription "App catalog";
+    Description "$(RELEASE)/$(COMPONENT) app catalog";
+};

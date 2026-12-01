@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 Chaulagain OS
+# SPDX-License-Identifier: BSD-3-Clause
+[Desktop Entry]
+Version=1.0
+Name=Danphe App Store
+GenericName=App Store
+Comment=Get, update and remove apps for Danphe
+Exec=danphe-store
+Icon=danphe-store
+Terminal=false
+Type=Application
+Categories=System;PackageManager;
+Keywords=Apps;Install;Software;Store;Update;Remove;
+StartupNotify=true

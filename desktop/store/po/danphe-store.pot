@@ -1,0 +1,336 @@
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: danphe-store\n"
+"Report-Msgid-Bugs-To: https://github.com/danphe\n"
+"POT-Creation-Date: 2026-12-01 14:31-0500\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: src/core/app.cpp
+msgid "Music & Video"
+msgstr ""
+
+#: src/core/app.cpp
+msgid "Developer Tools"
+msgstr ""
+
+#: src/core/app.cpp
+msgid "Education"
+msgstr ""
+
+#: src/core/app.cpp
+msgid "Games"
+msgstr ""
+
+#: src/core/app.cpp
+msgid "Graphics & Design"
+msgstr ""
+
+#: src/core/app.cpp
+msgid "Internet"
+msgstr ""
+
+#: src/core/app.cpp
+msgid "Productivity"
+msgstr ""
+
+#: src/core/app.cpp
+msgid "Science"
+msgstr ""
+
+#: src/core/app.cpp
+msgid "System"
+msgstr ""
+
+#: src/core/app.cpp
+msgid "Utilities"
+msgstr ""
+
+#: src/core/store.cpp
+msgid "The app list could not be fetched. Check the network connection and try again."
+msgstr ""
+
+#: src/core/store.cpp
+#, python-brace-format
+msgid "The app list could not be fetched: {error}"
+msgstr ""
+
+#: src/core/store.cpp
+msgid "unknown error"
+msgstr ""
+
+#: src/core/store.cpp
+#, python-brace-format
+msgid "{name} cannot be opened from here."
+msgstr ""
+
+#: src/core/store.cpp
+#, python-brace-format
+msgid "{name} could not be opened."
+msgstr ""
+
+#: src/core/store.cpp
+#, python-brace-format
+msgid "No newer version of {name} is available yet."
+msgstr ""
+
+#: src/core/store.cpp
+#, python-brace-format
+msgid "{name} is not available from the update server right now."
+msgstr ""
+
+#. TRANSLATORS: {others} lists what depends on the app, such as
+#. "Danphe desktop environment".
+#: src/core/store.cpp
+#, python-brace-format
+msgid "{name} can't be removed on its own, because other software needs it: {others}."
+msgstr ""
+
+#: src/core/store.cpp
+msgid "other packages"
+msgstr ""
+
+#: src/core/store.cpp
+#, python-brace-format
+msgid "{name} could not be removed."
+msgstr ""
+
+#: src/core/store.cpp
+#, python-brace-format
+msgid "{name} could not be downloaded. Check the network connection and try again."
+msgstr ""
+
+#: src/core/store.cpp
+#, python-brace-format
+msgid "{name} could not be updated."
+msgstr ""
+
+#: src/core/store.cpp
+#, python-brace-format
+msgid "{name} could not be installed."
+msgstr ""
+
+#. TRANSLATORS: sizes; {size} is a number such as 840 or 12.4.
+#: src/core/text.cpp
+#, python-brace-format
+msgid "{size} bytes"
+msgstr ""
+
+#: src/core/text.cpp
+#, python-brace-format
+msgid "{size} KB"
+msgstr ""
+
+#: src/core/text.cpp
+#, python-brace-format
+msgid "{size} MB"
+msgstr ""
+
+#: src/core/text.cpp
+#, python-brace-format
+msgid "{size} GB"
+msgstr ""
+
+#: src/core/text.cpp
+#, python-brace-format
+msgid "{size} TB"
+msgstr ""
+
+#: src/ui/pages.cpp src/ui/storewindow.cpp
+msgid "Remove"
+msgstr ""
+
+#: src/ui/pages.cpp src/ui/storewindow.cpp
+msgid "Cancel"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Information"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Version"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Size"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Download Size"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Category"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Developer"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Website"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Package"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Preparing…"
+msgstr ""
+
+#. TRANSLATORS: {percent} is how far it has come, such as 42.
+#: src/ui/pages.cpp
+msgid "Downloading…"
+msgstr ""
+
+#: src/ui/pages.cpp
+#, python-brace-format
+msgid "Downloading… {percent}%"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Updating…"
+msgstr ""
+
+#: src/ui/pages.cpp
+#, python-brace-format
+msgid "Updating… {percent}%"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Installing…"
+msgstr ""
+
+#: src/ui/pages.cpp
+#, python-brace-format
+msgid "Installing… {percent}%"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Removing…"
+msgstr ""
+
+#: src/ui/pages.cpp
+#, python-brace-format
+msgid "Removing… {percent}%"
+msgstr ""
+
+#. TRANSLATORS: the version on the update server, then the one
+#. installed.
+#: src/ui/pages.cpp
+#, python-brace-format
+msgid "{available} ({installed} installed)"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Try Again"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Loading Apps…"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Checking for Apps…"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "The list of apps is being fetched from the update server."
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "The Apps Can't Be Shown"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "The list of apps from the update server can't be read. A newer version of the App Store may be needed."
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "No Apps Yet"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "The list of apps hasn't come from the update server yet. Check the network connection and try again."
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "The update server doesn't offer any apps yet."
+msgstr ""
+
+#: src/ui/sidebar.cpp src/ui/storewindow.cpp
+msgid "Search"
+msgstr ""
+
+#: src/ui/storewindow.cpp danphe-store.desktop
+msgid "App Store"
+msgstr ""
+
+#: src/ui/storewindow.cpp
+msgid "Discover"
+msgstr ""
+
+#: src/ui/storewindow.cpp
+msgid "Installed"
+msgstr ""
+
+#: src/ui/storewindow.cpp
+msgid "Apps you get from the App Store show up here."
+msgstr ""
+
+#: src/ui/storewindow.cpp
+#, python-brace-format
+msgid "Results for “{query}”"
+msgstr ""
+
+#: src/ui/storewindow.cpp
+#, python-brace-format
+msgid "No apps match “{query}”."
+msgstr ""
+
+#: src/ui/storewindow.cpp
+#, python-brace-format
+msgid "Remove {name}?"
+msgstr ""
+
+#: src/ui/storewindow.cpp
+#, python-brace-format
+msgid "{name} is removed from this computer. You can get it again from the App Store."
+msgstr ""
+
+#. TRANSLATORS: the button that installs an app.
+#: src/ui/tiles.cpp
+msgid "Get"
+msgstr ""
+
+#: src/ui/tiles.cpp
+msgid "Update"
+msgstr ""
+
+#: src/ui/tiles.cpp
+msgid "Open"
+msgstr ""
+
+#: src/ui/tiles.cpp
+msgid "Stop"
+msgstr ""
+
+#: danphe-store.desktop
+msgid "Danphe App Store"
+msgstr ""
+
+#: danphe-store.desktop
+msgid "Get, update and remove apps for Danphe"
+msgstr ""
+
+#: danphe-store.desktop
+msgid "Apps;Install;Software;Store;Update;Remove;"
+msgstr ""
