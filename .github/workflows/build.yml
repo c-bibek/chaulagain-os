@@ -91,6 +91,9 @@ jobs:
     name: Update server
     needs: build
     runs-on: ubuntu-24.04
+    # The signing key lives in this environment, which only main may use.
+    environment:
+      name: release
 
     steps:
       - name: Checkout
@@ -107,6 +110,7 @@ jobs:
           path: out/packages-amd64
 
       # Only the .deb packages go on the server: the sources are this repository.
+      # The Release file is valid for 14 days; refresh.yml signs it again weekly.
       - name: Index and sign
         env:
           SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
@@ -120,7 +124,8 @@ jobs:
               apt-get update
               apt-get install -y --no-install-recommends apt-utils devscripts gnupg xz-utils
               gpg --batch --import <<< "$SIGNING_KEY"
-              desktop/packaging/debian/publish.sh --sign --binary-only trixie-nightly site/debian out/packages-amd64
+              desktop/packaging/debian/publish.sh --sign --binary-only --valid-for 14 \
+                trixie-nightly site/debian out/packages-amd64
             '
           sudo chown -R "$(id -u):$(id -g)" site
           desktop/packaging/web/index.sh > site/index.html

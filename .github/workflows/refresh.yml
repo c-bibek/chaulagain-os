@@ -1,0 +1,137 @@
+name: Refresh update server
+
+# Signs the update server again every week, without building anything, so
+# its Release file, valid for 14 days, never runs out while nothing changes.
+# The live server is checked against its own signature first: only what was
+# signed before is signed again, and a mismatch stops here, before anything
+# is published.
+
+on:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+# Every action is pinned to a full commit, with its release in a comment, so a
+# moved tag cannot change what runs here. A weekly check proposes updates.
+permissions:
+  contents: read
+
+concurrency:
+  group: packages
+  cancel-in-progress: false
+
+jobs:
+  repository:
+    name: Check and sign again
+    runs-on: ubuntu-24.04
+    # The signing key lives in this environment, which only main may use.
+    environment:
+      name: release
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Without the key: this step reads what the server sends.
+      - name: Copy and check the live server
+        run: |
+          docker run --rm \
+            -v "$PWD:/work" \
+            -w /work \
+            debian:trixie \
+            bash -euo pipefail -c '
+              apt-get update
+              apt-get install -y --no-install-recommends ca-certificates curl gnupg
+              desktop/packaging/web/mirror.sh https://c-bibek.github.io/chaulagain-os/debian \
+                desktop/packaging/iso/config/archives/danphe.key trixie-nightly site/debian
+            '
+
+      - name: Sign again
+        env:
+          SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          docker run --rm \
+            -v "$PWD:/work" \
+            -w /work \
+            -e SIGNING_KEY \
+            debian:trixie \
+            bash -euo pipefail -c '
+              apt-get update
+              apt-get install -y --no-install-recommends apt-utils gnupg
+              gpg --batch --import <<< "$SIGNING_KEY"
+              desktop/packaging/debian/publish.sh --sign --release-only --valid-for 14 trixie-nightly site/debian
+              # Signed with the key clients have, or nothing is published.
+              gpg --dearmor < desktop/packaging/iso/config/archives/danphe.key > /tmp/danphe.gpg
+              gpgv --keyring /tmp/danphe.gpg site/debian/dists/trixie-nightly/InRelease
+            '
+          sudo chown -R "$(id -u):$(id -g)" site
+          desktop/packaging/web/index.sh > site/index.html
+          cp site/index.html site/debian/index.html
+          cp desktop/packaging/web/favicon.svg site/favicon.svg
+          touch site/.nojekyll
+          grep -E '^(Date|Valid-Until):' site/debian/dists/trixie-nightly/Release >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload update server
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: update-server
+          path: site/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  # A clean Debian 13 installs the whole desktop from the signed copy before
+  # anything is published.
+  install:
+    name: Test install
+    needs: repository
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Download update server
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: update-server
+          path: site
+
+      - name: Install
+        run: |
+          docker run --rm \
+            -v "$PWD/site/debian:/repo:ro" \
+            -e DEBIAN_FRONTEND=noninteractive \
+            debian:trixie \
+            bash -euo pipefail -c '
+              echo "deb [signed-by=/repo/danphe.asc] file:/repo trixie-nightly main" > /etc/apt/sources.list.d/danphe.list
+              apt-get update
+              apt-get install -y danphe-desktop
+              dpkg -l | grep danphe
+            '
+
+  publish:
+    name: Publish
+    needs: install
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+
+    steps:
+      - name: Download update server
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: update-server
+          path: site
+
+      - name: Upload to Pages
+        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4.0.0
+        with:
+          path: site
+
+      - name: Deploy
+        id: deploy
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
