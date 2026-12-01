@@ -252,7 +252,8 @@ def main():
                 # package's synopsis does better then.
                 comment = entry.get("Comment", "")
                 from_comment = bool(comment) and not comment.startswith("Danphe ")
-                summary = comment if from_comment else synopsis
+                # Debian synopses start in lower case; the store shows a sentence.
+                summary = comment if from_comment else synopsis[:1].upper() + synopsis[1:]
                 app = {
                     "package": package,
                     "version": control_field(deb, "Version"),

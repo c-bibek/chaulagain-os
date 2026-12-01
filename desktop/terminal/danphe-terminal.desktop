@@ -1,6 +1,7 @@
 [Desktop Entry]
 Version=1.0
 Name=Terminal
+Comment=Use the command line
 Exec=/usr/bin/danphe-terminal
 Icon=utilities-terminal
 Terminal=false
