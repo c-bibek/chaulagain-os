@@ -8,13 +8,21 @@ its name, summary, description, category, icon and sizes. The catalog sits
 next to the package indexes, so the suite's signed Release covers it, and
 APT on each computer downloads it with the package lists.
 
-    store-catalog.py POOL CATALOG.json
+    store-catalog.py [--screenshots DESKTOP] POOL CATALOG.json
+
+With --screenshots, each application's PNG screenshots, from the screenshots
+folder of its project in DESKTOP (the folder that holds packaging/), are
+copied next to the catalog under screenshots/<package>/, and the catalog
+gives each one's SHA-256, which the store checks before showing it.
 """
 
 import base64
+import hashlib
 import json
 import os
 import re
+import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -31,6 +39,8 @@ MAIN_CATEGORIES = {
     "Science": "Science", "Settings": "Settings", "System": "System",
     "Utility": "Utility",
 }
+
+PNG_SIGNATURE = bytes([0x89]) + b"PNG\r\n" + bytes([0x1A]) + b"\n"
 
 # Icon themes searched after the application's own package, best first.
 THEMES = ["Danphe", "hicolor"]
@@ -148,15 +158,67 @@ def icon_data(candidates, own_root, name):
     return {"format": "png", "data": base64.b64encode(data).decode("ascii")}
 
 
+def projects_of_packages(desktop):
+    """package -> project folder, from the control files under packaging/."""
+    result = {}
+    packaging = os.path.join(desktop, "packaging", "debian")
+    for project in sorted(os.listdir(packaging)):
+        control = os.path.join(packaging, project, "debian", "control")
+        if not os.path.isfile(control):
+            continue
+        with open(control, encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("Package:"):
+                    result[line.split(":", 1)[1].strip()] = project
+    return result
+
+
+def png_size(path):
+    with open(path, "rb") as f:
+        head = f.read(24)
+    if head[:8] != PNG_SIGNATURE or head[12:16] != b"IHDR":
+        return None
+    return struct.unpack(">II", head[16:24])
+
+
+def publish_screenshots(desktop, project, package, catalog_dir):
+    """Copies the project's PNG screenshots next to the catalog and lists
+    them, with their SHA-256, as the catalog gives them."""
+    folder = os.path.join(desktop, project, "screenshots")
+    if not os.path.isdir(folder):
+        return []
+    shots = []
+    for name in sorted(os.listdir(folder)):
+        source = os.path.join(folder, name)
+        size = png_size(source) if name.lower().endswith(".png") else None
+        if not size:
+            continue
+        relative = f"screenshots/{package}/{len(shots) + 1}.png"
+        target = os.path.join(catalog_dir, relative)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.copyfile(source, target)
+        with open(target, "rb") as f:
+            digest = hashlib.sha256(f.read()).hexdigest()
+        shots.append({"url": relative, "sha256": digest, "width": size[0], "height": size[1]})
+    return shots
+
+
 def newer(a, b):
     """Whether version a is newer than b, as dpkg orders versions."""
     return subprocess.run(["dpkg", "--compare-versions", a, "gt", b]).returncode == 0
 
 
 def main():
-    if len(sys.argv) != 3:
-        sys.exit("Usage: store-catalog.py POOL CATALOG.json")
-    pool, output = sys.argv[1], sys.argv[2]
+    args = sys.argv[1:]
+    desktop = None
+    if args[:1] == ["--screenshots"] and len(args) >= 2:
+        desktop, args = args[1], args[2:]
+    if len(args) != 2:
+        sys.exit("Usage: store-catalog.py [--screenshots DESKTOP] POOL CATALOG.json")
+    pool, output = args
+    projects = projects_of_packages(desktop) if desktop else {}
+    catalog_dir = os.path.dirname(os.path.abspath(output))
+    shutil.rmtree(os.path.join(catalog_dir, "screenshots"), ignore_errors=True)
 
     debs = sorted(os.path.join(d, f) for d, _, files in os.walk(pool)
                   for f in files if f.endswith(".deb") and "-dbgsym_" not in f)
@@ -224,12 +286,19 @@ def main():
         if key not in newest or newer(app["version"], newest[key]["version"]):
             newest[key] = app
     apps = sorted(newest.values(), key=lambda a: (a["name"].casefold(), a["package"]))
-    os.makedirs(os.path.dirname(os.path.abspath(output)), exist_ok=True)
+    for app in apps:
+        if app["package"] in projects:
+            shots = publish_screenshots(desktop, projects[app["package"]], app["package"], catalog_dir)
+            if shots:
+                app["screenshots"] = shots
+    os.makedirs(catalog_dir, exist_ok=True)
     with open(output, "w", encoding="utf-8") as f:
         json.dump({"version": 1, "apps": apps}, f, ensure_ascii=False, separators=(",", ":"))
         f.write("\n")
     missing = [a["package"] for a in apps if "icon" not in a]
-    print(f"store catalog: {len(apps)} apps" + (f", no icon for {', '.join(missing)}" if missing else ""))
+    shots = sum(len(a.get("screenshots", [])) for a in apps)
+    print(f"store catalog: {len(apps)} apps, {shots} screenshots"
+          + (f", no icon for {', '.join(missing)}" if missing else ""))
 
 
 if __name__ == "__main__":

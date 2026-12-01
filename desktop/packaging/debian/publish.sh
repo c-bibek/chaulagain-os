@@ -93,7 +93,7 @@ fi
 # with the indexes, so the signed Release covers it, and APT on each computer
 # downloads it with the package lists.
 mkdir -p "$dists/main/store"
-python3 "$PACKAGING/debian/store-catalog.py" "$pool" "$dists/main/store/catalog.json"
+python3 "$PACKAGING/debian/store-catalog.py" --screenshots "$PACKAGING/.." "$pool" "$dists/main/store/catalog.json"
 
 for index in "${indexes[@]}"; do
   xz -k -f "$index"
