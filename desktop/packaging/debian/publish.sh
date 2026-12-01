@@ -89,6 +89,12 @@ if [[ "$BINARY_ONLY" == false ]]; then
 else
   rm -rf "$dists/main/source"
 fi
+# The App Store's catalog: the applications among these packages. It sits
+# with the indexes, so the signed Release covers it, and APT on each computer
+# downloads it with the package lists.
+mkdir -p "$dists/main/store"
+python3 "$PACKAGING/debian/store-catalog.py" "$pool" "$dists/main/store/catalog.json"
+
 for index in "${indexes[@]}"; do
   xz -k -f "$index"
   gzip -k -f -n "$index"
@@ -102,6 +108,7 @@ apt-ftparchive \
   -o APT::FTPArchive::Release::Architectures="${ARCHITECTURES[*]}" \
   -o APT::FTPArchive::Release::Components=main \
   -o APT::FTPArchive::Release::Acquire-By-Hash=no \
+  -o APT::FTPArchive::Release::Patterns::=catalog.json \
   release "$dists" > "$ROOT/Release.tmp"
 mv "$ROOT/Release.tmp" "$dists/Release"
 
