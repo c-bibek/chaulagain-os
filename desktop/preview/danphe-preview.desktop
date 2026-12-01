@@ -10,3 +10,5 @@ Categories=Graphics;Viewer;Office;
 Keywords=Image;Picture;Photo;Viewer;PDF;Document;
 MimeType=image/png;image/apng;image/jpeg;image/gif;image/webp;image/bmp;image/svg+xml;image/svg+xml-compressed;image/tiff;image/heif;image/avif;image/jxl;image/vnd.microsoft.icon;image/x-tga;image/x-portable-pixmap;image/x-portable-graymap;image/x-portable-bitmap;image/x-xbitmap;image/x-icns;application/pdf;
 StartupNotify=true
+# Listed in the Danphe App Store
+X-Danphe-Store=true

@@ -17,4 +17,9 @@ Architecture: any
 Depends: danphe-toolkit,
          ${misc:Depends},
          ${shlibs:Depends}
-Description: Danphe Calendar
+Description: calendar with events, alerts and subscriptions
+ Shows your events by day, week, month and year, with repeating events, alerts
+ and several coloured calendars. It reads and writes standard iCalendar files.
+ .
+ Calendars published on the web, such as public holidays, can be subscribed to
+ and are kept up to date.

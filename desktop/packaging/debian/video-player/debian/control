@@ -17,4 +17,6 @@ Depends: danphe-toolkit,
          libmpv2,
          ${misc:Depends},
          ${shlibs:Depends}
-Description: Danphe Video Player
+Description: video player for files and streams
+ Plays local files and network streams with subtitles, folder playlists, resume
+ and seek-bar previews, behind controls that hide while the video plays.

@@ -17,7 +17,10 @@ Depends: danphe-toolkit,
          tzdata,
          ${misc:Depends},
          ${shlibs:Depends}
-Description: Danphe Clock
- World clock, alarms, stopwatch and timers. Alarms and timers ring from
- danphe-clock-alarms, a small service started with the session, while the
- window is closed.
+Description: world clock, alarms, stopwatch and timers
+ The time in the cities you follow, alarms, a stopwatch and timers, each a tab
+ of one window.
+ .
+ Alarms and timers ring from danphe-clock-alarms, a small service started with
+ the session, so they go off with the window closed and are back where they
+ were after a restart.

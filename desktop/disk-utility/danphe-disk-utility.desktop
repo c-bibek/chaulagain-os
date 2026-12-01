@@ -10,3 +10,5 @@ Categories=System;Utility;Filesystem;
 Keywords=Disk;Drive;Volume;Partition;Format;Erase;Mount;Image;ISO;USB;
 MimeType=application/vnd.efi.img;application/x-raw-disk-image;application/vnd.efi.iso;application/x-cd-image;application/x-iso9660-image;
 StartupNotify=true
+# Listed in the Danphe App Store
+X-Danphe-Store=true

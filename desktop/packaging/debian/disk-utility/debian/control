@@ -21,7 +21,10 @@ Depends: danphe-toolkit,
          xfsprogs,
          ${misc:Depends},
          ${shlibs:Depends}
-Description: Danphe Disk Utility
- Lists the disks, volumes and disk images, and mounts, erases, partitions,
- checks and repairs them. The disks come from UDisks2; each filesystem it
- formats needs the tools of its own package, all of which this one pulls in.
+Description: manage disks, partitions and volumes
+ Lists the internal and external disks and attached disk images with their
+ partitions and volumes, and shows each one's capacity, usage and health.
+ .
+ It mounts, unmounts and ejects, and erases, partitions, checks and repairs
+ disks, optionally encrypted. Each filesystem it formats needs the tools of its
+ own package, all of which this one pulls in.

@@ -12,3 +12,5 @@ Type=Application
 Categories=System;Monitor;
 Keywords=CPU;Memory;Network;Disk;Processes;
 StartupNotify=true
+# Listed in the Danphe App Store
+X-Danphe-Store=true

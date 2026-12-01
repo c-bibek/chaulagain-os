@@ -13,4 +13,7 @@ Architecture: any
 Depends: danphe-toolkit,
          ${misc:Depends},
          ${shlibs:Depends}
-Description: Danphe Calculator
+Description: simple calculator for everyday sums
+ Add, subtract, multiply, divide and work out percentages on a keypad you can
+ also drive from the keyboard, with your last calculations shown above the one
+ you are typing.

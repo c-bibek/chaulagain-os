@@ -15,4 +15,6 @@ Architecture: any
 Depends: danphe-toolkit,
          ${misc:Depends},
          ${shlibs:Depends}
-Description: Danphe System Monitor
+Description: CPU, memory, disk and network usage
+ Shows CPU, memory, disk, network and graphics usage, and lists the running
+ processes so they can be stopped.

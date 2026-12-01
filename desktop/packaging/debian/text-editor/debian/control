@@ -16,4 +16,6 @@ Architecture: any
 Depends: danphe-toolkit,
          ${misc:Depends},
          ${shlibs:Depends}
-Description: Danphe Text Editor
+Description: simple text editor for quick edits
+ Made for quick edits such as a configuration file or a note, with tabs, find
+ and replace, encoding detection and syntax highlighting for common languages.

@@ -18,4 +18,10 @@ Depends: danphe-toolkit,
          danphe-framework,
          ${misc:Depends},
          ${shlibs:Depends}
-Description: Danphe Preview
+Description: image and PDF viewer
+ Opens an image with the other images of its folder and steps through them from
+ the keyboard, the arrows or a swipe, with zoom, thumbnails and a full screen
+ view.
+ .
+ A PDF scrolls as one column of pages, with page thumbnails, its table of
+ contents, search, text selection and links.

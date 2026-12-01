@@ -7,3 +7,5 @@ Terminal=false
 Type=Application
 Categories=System;TerminalEmulator;
 StartupNotify=true
+# Listed in the Danphe App Store
+X-Danphe-Store=true

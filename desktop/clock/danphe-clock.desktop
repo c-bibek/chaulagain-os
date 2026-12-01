@@ -9,3 +9,5 @@ Type=Application
 Categories=Utility;Clock;
 Keywords=Clock;Time;Alarm;Timer;Stopwatch;World;Time Zone;
 StartupNotify=true
+# Listed in the Danphe App Store
+X-Danphe-Store=true
