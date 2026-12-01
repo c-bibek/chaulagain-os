@@ -34,7 +34,7 @@ constexpr const char* kTransactionInterface = "org.freedesktop.PackageKit.Transa
 constexpr uint32_t kStatusRunning = 3;
 constexpr uint32_t kStatusDownload = 8;
 constexpr uint32_t kStatusInstall = 9;
-constexpr uint32_t kStatusWaitingForAuth = 28;
+constexpr uint32_t kStatusWaitingForAuth = 31;
 
 using PackageEntry = std::tuple<uint32_t, std::string, std::string>;
 

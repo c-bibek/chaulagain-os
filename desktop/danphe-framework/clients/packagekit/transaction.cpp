@@ -19,7 +19,7 @@ static constexpr uint32_t kExitSuccess = 1;
 static constexpr uint32_t kExitCancelled = 3;
 // PK_STATUS_ENUM_UNKNOWN and PK_STATUS_ENUM_WAITING_FOR_AUTH.
 static constexpr uint32_t kStatusUnknown = 0;
-static constexpr uint32_t kStatusWaitingForAuth = 28;
+static constexpr uint32_t kStatusWaitingForAuth = 31; // PackageKit's waiting-for-auth
 // The Percentage property's value while the progress is unknown.
 static constexpr uint32_t kPercentageUnknown = 101;
 
