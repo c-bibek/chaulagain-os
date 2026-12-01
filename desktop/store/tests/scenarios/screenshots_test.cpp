@@ -8,6 +8,7 @@
 
 #include "base/file.h"
 #include "base/hash.h"
+#include "pages.h"
 #include "scenario.h"
 #include "ui/image.h"
 #include "ui/keys.h"
@@ -151,4 +152,26 @@ TEST(ScreenshotScenario, NoGoodScreenshotsNoStrip)
     ASSERT_TRUE(driver.click("window:back"));
     ASSERT_TRUE(driver.click("tile:danphe-terminal"));
     EXPECT_TRUE(driver.findAll("app:screenshots").empty());
+}
+
+TEST(ScreenshotScenario, AWheelOverTheStripScrollsThePage)
+{
+    const Pictures pictures;
+    Scenario scenario(true, catalogWithScreenshots(pictures));
+    writePictures(scenario, pictures);
+    TestDriver& driver = *scenario.driver;
+    ASSERT_TRUE(driver.click("tile:danphe-clock"));
+    ASSERT_TRUE(TestDriver::waitFor([&] { return strip(scenario)->loadedFiles().size() == 2; }));
+    scenario.window->window().resize({980, 420});
+    driver.layout();
+    auto* page = scenario.window->currentPage();
+    ASSERT_NE(page, nullptr);
+    EXPECT_EQ(page->scrollPosition().y, 0);
+    ScrollEvent wheel;
+    wheel.deltaY = 10;
+    wheel.value120Y = 120;
+    ASSERT_TRUE(driver.scroll("app:screenshots", wheel));
+    driver.layout();
+    EXPECT_GT(page->scrollPosition().y, 0);
+    EXPECT_EQ(strip(scenario)->scrollPosition().x, 0);
 }

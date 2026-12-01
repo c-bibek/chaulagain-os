@@ -261,6 +261,25 @@ SizeF ScreenshotStrip::sizeHint() const
     return {0, kHeight + kBarRoom};
 }
 
+bool ScreenshotStrip::scroll(const ScrollEvent& event)
+{
+    if (!event.precise) {
+        const bool sideways = (event.modifiers & ShiftModifier) || event.deltaX != 0 || event.value120X != 0;
+        return sideways && ScrollView::scroll(event);
+    }
+    if (event.stop) {
+        const bool mine = std::exchange(m_swiping, false);
+        return mine && ScrollView::scroll(event);
+    }
+    // A swipe belongs to the strip from its first sideways move.
+    if (!m_swiping) {
+        if (std::abs(event.deltaY) >= std::abs(event.deltaX))
+            return false;
+        m_swiping = true;
+    }
+    return ScrollView::scroll(event);
+}
+
 void ScreenshotStrip::loaded(size_t index, std::string path, std::string error)
 {
     if (path.empty()) {

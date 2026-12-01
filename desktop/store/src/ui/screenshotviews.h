@@ -48,12 +48,18 @@ public:
     danphe::ui::SizeF sizeHint() const override;
     double heightForWidth(double) const override { return sizeHint().height; }
 
+protected:
+    // Only sideways scrolls move the strip; a wheel and an upward or
+    // downward swipe over it go on to the page.
+    bool scroll(const danphe::ui::ScrollEvent& event) override;
+
 private:
     void loaded(size_t index, std::string path, std::string error);
     void failed(size_t index);
 
     std::vector<ScreenshotThumb*> m_thumbs;
     std::vector<danphe::base::Job> m_jobs;
+    bool m_swiping = false;
 };
 
 // Screenshots large over the whole window, one at a time, with Previous and
