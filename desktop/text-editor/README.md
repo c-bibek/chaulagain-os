@@ -5,7 +5,7 @@ configuration file or a note. It has tabs, find and replace, encoding
 detection and syntax highlighting for common languages, and is not meant to
 replace a code editor.
 
-<img src="screenshots/text-editor.png" alt="Text Editor" width="945">
+<img src="screenshots/text-editor.png" alt="Text Editor" width="1000">
 
 ## Dependencies
 

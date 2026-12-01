@@ -2,7 +2,7 @@
 
 A terminal emulator for Danphe.
 
-<img src="screenshots/terminal.png" alt="Terminal" width="897">
+<img src="screenshots/terminal.png" alt="Terminal" width="900">
 
 The terminal's state, its parsing, scrollback, selection, search and input
 encoding come from [libghostty-vt](https://github.com/ghostty-org/ghostty)

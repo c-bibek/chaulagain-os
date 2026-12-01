@@ -4,7 +4,7 @@ The video player of Danphe Desktop. It plays local files and network
 streams through libmpv, with subtitles, folder playlists, resume and seek-bar
 previews, behind overlay controls that hide while the video plays.
 
-<img src="screenshots/video-player.png" alt="Video Player" width="913">
+<img src="screenshots/video-player.png" alt="Video Player" width="1000">
 
 ## Dependencies
 

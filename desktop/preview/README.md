@@ -7,6 +7,8 @@ with thumbnails in a sidebar and a full screen view. A PDF scrolls as one
 column of pages, with page thumbnails and its contents in the sidebar,
 search, text selection and links.
 
+<img src="screenshots/preview.png" alt="Preview" width="1000">
+
 ## Dependencies
 
 Preview uses danphe-toolkit and danphe-framework; GoogleTest for the

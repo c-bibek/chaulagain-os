@@ -2,7 +2,7 @@
 
 The System Settings application for Danphe Desktop.
 
-<img src="screenshots/settings.png" alt="Settings" width="937">
+<img src="screenshots/settings.png" alt="Settings" width="882">
 
 ## Dependencies
 
