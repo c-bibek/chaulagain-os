@@ -129,6 +129,9 @@ TEST(DateTimeTest, CalendarArithmetic)
     EXPECT_EQ(Date(2024, 2, 29).addYears(1), Date(2025, 2, 28));
     EXPECT_EQ(Date(2026, 12, 31).addDays(1), Date(2027, 1, 1));
     EXPECT_EQ(Date(2026, 10, 1).daysTo(Date(2026, 11, 1)), 31);
+    // Not the difference with the invalid day's sentinel, which overflows.
+    EXPECT_EQ(Date(2026, 10, 1).daysTo(Date()), 0);
+    EXPECT_EQ(Date().daysTo(Date(2026, 10, 1)), 0);
     EXPECT_EQ(Date(2027, 1, 1).weekNumber(), 53);
     EXPECT_EQ(Date(2026, 1, 1).weekNumber(), 1);
     EXPECT_EQ(Date::fromIsoString("2026-10-05"), Date(2026, 10, 5));
@@ -1240,4 +1243,17 @@ TEST(HolidayFeedsTest, OwnRegionFirstInTheSessionsLanguage)
     EXPECT_EQ(std::adjacent_find(urls.begin(), urls.end()), urls.end());
     for (size_t i = 1; i < feeds.size(); ++i)
         EXPECT_LE(naturalCompare(feeds[i - 1].name, feeds[i].name), 0) << feeds[i].name;
+}
+
+// A repeating all-day event starting on a day that does not exist, as a
+// downloaded calendar may carry: nothing is shown for it.
+TEST(EventFileTest, StartThatIsNoDay)
+{
+    const auto file = EventFile::fromData(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//t//EN\r\nBEGIN:VEVENT\r\n"
+            "UID:no-day@test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART;VALUE=DATE:20001625\r\n"
+            "DTEND;VALUE=DATE:20260106\r\nSUMMARY:S\r\nRRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1\r\n"
+            "END:VEVENT\r\nEND:VCALENDAR\r\n");
+    ASSERT_TRUE(file);
+    EXPECT_TRUE(expand(*file, Date(2026, 1, 1), Date(2026, 12, 31)).empty());
 }
