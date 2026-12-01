@@ -356,3 +356,51 @@ TEST(StaleTest, AnyRecentAgeIsEnough)
     // A file dated in the future tells nothing.
     EXPECT_TRUE(isStale(6h, {-5s}));
 }
+
+TEST_F(StoreTest, ScreenshotsAreFoundBesideTheirCatalog)
+{
+    const std::string digest(64, 'c');
+    ASSERT_TRUE(base::file::writeAtomically(catalogPath, R"json({"version": 1, "apps": [
+        {"package": "danphe-clock", "name": "Clock", "screenshots": [
+            {"url": "screenshots/danphe-clock/1.png", "sha256": ")json" + digest + R"json("},
+            {"url": "http://example.org/2.png", "sha256": ")json" + digest + R"json("},
+            {"url": "https://example.org/3.png", "sha256": ")json" + digest + R"json("}
+        ]}]})json"));
+    auto store = makeStore();
+    ASSERT_TRUE(waitUntil([&] { return loaded(*store); }));
+    const App* clock = store->find("danphe-clock");
+    ASSERT_NE(clock, nullptr);
+    ASSERT_EQ(clock->screenshots.size(), 2u);
+    EXPECT_EQ(clock->screenshots[0].location, directory.path() + "/screenshots/danphe-clock/1.png");
+    EXPECT_EQ(clock->screenshots[1].location, "https://example.org/3.png");
+}
+
+TEST_F(StoreTest, AptCatalogsResolveAgainstTheirAddress)
+{
+    const std::string digest(64, 'c');
+    ASSERT_TRUE(base::file::writeAtomically(catalogPath, R"json({"version": 1, "apps": [
+        {"package": "danphe-clock", "name": "Clock", "screenshots": [
+            {"url": "screenshots/danphe-clock/1.png", "sha256": ")json" + digest + R"json("}]}]})json"));
+    class AptBackend : public FakeBackend
+    {
+    public:
+        void findCatalogs(std::function<void(std::vector<CatalogSource> sources)> done) override
+        {
+            done({{path, "https://c-bibek.github.io/chaulagain-os/debian/dists/trixie-nightly/main/store/catalog.json"}});
+        }
+        std::string path;
+    } apt;
+    apt.path = catalogPath;
+    apt.sinceRefresh = std::chrono::seconds(10);
+    StoreOptions options;
+    options.statusPath = statusPath;
+    options.aptStampPath = directory.path() + "/no-stamp";
+    Store store(apt, options);
+    store.start();
+    ASSERT_TRUE(waitUntil([&] { return loaded(store); }));
+    ASSERT_NE(store.find("danphe-clock"), nullptr);
+    ASSERT_EQ(store.find("danphe-clock")->screenshots.size(), 1u);
+    EXPECT_EQ(store.find("danphe-clock")->screenshots[0].location,
+              "https://c-bibek.github.io/chaulagain-os/debian/dists/trixie-nightly/main/store/"
+              "screenshots/danphe-clock/1.png");
+}

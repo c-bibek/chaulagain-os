@@ -11,6 +11,7 @@ add_executable(store-logic-tests
     logic/catalog_test.cpp
     logic/debversion_test.cpp
     logic/dpkgstatus_test.cpp
+    logic/screenshots_test.cpp
     logic/store_test.cpp
     logic/text_test.cpp
 )
@@ -21,6 +22,7 @@ gtest_discover_tests(store-logic-tests PROPERTIES LABELS logic)
 # What the user does and then sees, through the toolkit's test driver.
 add_executable(store-scenario-tests
     scenarios/main.cpp
+    scenarios/screenshots_test.cpp
     scenarios/store_test.cpp
 )
 target_include_directories(store-scenario-tests PRIVATE support)

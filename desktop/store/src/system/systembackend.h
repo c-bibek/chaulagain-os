@@ -34,7 +34,7 @@ public:
     std::unique_ptr<Task> remove(const App& app) override;
     std::unique_ptr<Task> refresh(bool interactive) override;
     void timeSinceRefresh(std::function<void(std::optional<std::chrono::seconds>)> done) override;
-    void findCatalogs(std::function<void(std::vector<std::string> paths)> done) override;
+    void findCatalogs(std::function<void(std::vector<CatalogSource> catalogs)> done) override;
     void launch(const std::string& desktopId, const std::string& activationToken,
                 std::function<void(bool started)> done) override;
     void openWebsite(const std::string& address, const std::string& activationToken) override;

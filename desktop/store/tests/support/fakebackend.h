@@ -84,10 +84,14 @@ public:
         done(sinceRefresh);
     }
 
-    void findCatalogs(std::function<void(std::vector<std::string> paths)> done) override
+    // Each catalog file is its own location, as one given by hand is.
+    void findCatalogs(std::function<void(std::vector<store::CatalogSource> sources)> done) override
     {
         ++catalogQueries;
-        done(catalogs);
+        std::vector<store::CatalogSource> sources;
+        for (const std::string& path : catalogs)
+            sources.push_back({path, path});
+        done(std::move(sources));
     }
 
     void launch(const std::string& desktopId, const std::string& activationToken,

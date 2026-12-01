@@ -19,6 +19,7 @@ class Window;
 
 namespace store {
 
+class ScreenshotViewer;
 class Sidebar;
 class Store;
 class StorePage;
@@ -74,6 +75,8 @@ private:
     void act(const std::string& package);
     void confirmRemove(const std::string& package);
     void openWebsite(const std::string& package);
+    void showScreenshots(std::vector<std::string> files, int index);
+    void closeScreenshots();
     bool isAvailable(const Location& location) const;
 
     Store& m_store;
@@ -84,6 +87,7 @@ private:
     danphe::ui::HeaderButton* m_forward;
     danphe::ui::Label* m_title;
     StorePage* m_page = nullptr;
+    ScreenshotViewer* m_viewer = nullptr;
     std::vector<Location> m_history;
     int m_historyIndex = -1;
     std::vector<std::string> m_sidebarIds;

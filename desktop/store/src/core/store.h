@@ -131,7 +131,7 @@ private:
 
     void readStatus(bool now);
     void loadCatalog(bool checkAge);
-    void readCatalogs(std::vector<std::string> paths, bool checkAge);
+    void readCatalogs(std::vector<CatalogSource> catalogs, bool checkAge);
     void applyCatalogs(CatalogRead read, bool checkAge);
     void checkAge(std::vector<std::chrono::seconds> ages);
     void startRefresh(bool interactive);

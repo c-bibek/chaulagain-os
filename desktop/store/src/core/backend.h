@@ -131,8 +131,9 @@ public:
     // How long ago the package lists were last fetched, when the package
     // system knows.
     virtual void timeSinceRefresh(std::function<void(std::optional<std::chrono::seconds>)> done) = 0;
-    // The catalog files the package lists came with, as APT lists them.
-    virtual void findCatalogs(std::function<void(std::vector<std::string> paths)> done) = 0;
+    // The catalog files the package lists came with, and where they came
+    // from, as APT lists them.
+    virtual void findCatalogs(std::function<void(std::vector<CatalogSource> catalogs)> done) = 0;
 
     // Starts the app of the desktop entry (such as "danphe-calculator.desktop")
     // with the activation token; done(false) when nothing started.

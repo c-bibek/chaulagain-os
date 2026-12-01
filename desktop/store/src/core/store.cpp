@@ -15,6 +15,7 @@
 #include "base/strings.h"
 #include "catalog.h"
 #include "debversion.h"
+#include "screenshots.h"
 
 using danphe::i18n::format;
 using danphe::i18n::tr;
@@ -161,23 +162,27 @@ void Store::readStatus(bool now)
 void Store::loadCatalog(bool checkAge)
 {
     if (!m_options.catalogPath.empty()) {
-        readCatalogs({m_options.catalogPath}, false);
+        // Its screenshots are files beside it.
+        std::error_code error;
+        const std::string path = fs::absolute(m_options.catalogPath, error).lexically_normal().string();
+        readCatalogs({{m_options.catalogPath, error ? m_options.catalogPath : path}}, false);
         return;
     }
     std::weak_ptr<bool> alive = m_alive;
-    m_backend.findCatalogs([this, alive, checkAge](std::vector<std::string> paths) {
+    m_backend.findCatalogs([this, alive, checkAge](std::vector<CatalogSource> catalogs) {
         if (alive.lock())
-            readCatalogs(std::move(paths), checkAge);
+            readCatalogs(std::move(catalogs), checkAge);
     });
 }
 
-void Store::readCatalogs(std::vector<std::string> paths, bool checkAge)
+void Store::readCatalogs(std::vector<CatalogSource> sources, bool checkAge)
 {
     const std::string stamp = m_options.aptStampPath;
-    const auto read = [paths, stamp] {
+    const auto read = [sources, stamp] {
         CatalogRead result;
         std::vector<std::vector<App>> catalogs;
-        for (const std::string& path : paths) {
+        for (const CatalogSource& source : sources) {
+            const std::string& path = source.path;
             const std::optional<std::string> text = base::file::read(path);
             if (!text)
                 continue;
@@ -186,6 +191,13 @@ void Store::readCatalogs(std::vector<std::string> paths, bool checkAge)
                 result.ages.push_back(*age);
             std::string error;
             if (std::optional<std::vector<App>> apps = catalog::parse(*text, &error)) {
+                // Screenshots are found from the catalog's own address; those
+                // that may not be fetched are left out.
+                for (App& app : *apps) {
+                    for (Screenshot& shot : app.screenshots)
+                        shot.location = screenshots::resolve(shot.url, source.location);
+                    std::erase_if(app.screenshots, [](const Screenshot& shot) { return shot.location.empty(); });
+                }
                 catalogs.push_back(std::move(*apps));
                 ++result.read;
             } else {

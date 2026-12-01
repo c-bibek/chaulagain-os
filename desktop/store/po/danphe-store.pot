@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: danphe-store\n"
 "Report-Msgid-Bugs-To: https://github.com/danphe\n"
-"POT-Creation-Date: 2026-12-01 14:31-0500\n"
+"POT-Creation-Date: 2026-12-01 14:45-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: \n"
 "Language-Team: \n"
@@ -264,6 +264,24 @@ msgstr ""
 
 #: src/ui/pages.cpp
 msgid "The update server doesn't offer any apps yet."
+msgstr ""
+
+#: src/ui/screenshotviews.cpp
+msgid "Previous"
+msgstr ""
+
+#: src/ui/screenshotviews.cpp
+msgid "Next"
+msgstr ""
+
+#: src/ui/screenshotviews.cpp
+msgid "Close"
+msgstr ""
+
+#. TRANSLATORS: which screenshot is shown, such as "2 of 4".
+#: src/ui/screenshotviews.cpp
+#, python-brace-format
+msgid "{index} of {count}"
 msgstr ""
 
 #: src/ui/sidebar.cpp src/ui/storewindow.cpp

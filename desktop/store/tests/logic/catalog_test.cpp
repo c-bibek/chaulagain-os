@@ -167,19 +167,23 @@ TEST(CatalogTest, DecodesBase64)
 
 TEST(CatalogTest, ReadsIndexTargets)
 {
-    const std::string output = "/var/lib/apt/lists/a_main_store_catalog.json\n"
-                               "\n"
-                               "  /var/lib/apt/lists/b_main_store_catalog.json  \n"
-                               "relative/path\n"
-                               "/var/lib/apt/lists/a_main_store_catalog.json\n";
+    const std::string output =
+            "/var/lib/apt/lists/a_main_store_catalog.json https://a.example/debian/dists/x/main/store/catalog.json\n"
+            "\n"
+            "  /var/lib/apt/lists/b_main_store_catalog.json  \n"
+            "relative/path https://a.example/catalog.json\n"
+            "/var/lib/apt/lists/a_main_store_catalog.json https://other.example/catalog.json\n";
     EXPECT_EQ(catalog::parseIndexTargets(output),
-              (std::vector<std::string>{"/var/lib/apt/lists/a_main_store_catalog.json",
-                                        "/var/lib/apt/lists/b_main_store_catalog.json"}));
+              (std::vector<CatalogSource>{
+                      {"/var/lib/apt/lists/a_main_store_catalog.json",
+                       "https://a.example/debian/dists/x/main/store/catalog.json"},
+                      {"/var/lib/apt/lists/b_main_store_catalog.json", ""},
+              }));
     const std::vector<std::string> command = catalog::indexTargetCommand();
     ASSERT_EQ(command.size(), 5u);
     EXPECT_EQ(command[0], "apt-get");
     EXPECT_EQ(command[1], "indextargets");
-    EXPECT_EQ(command[3], "$(FILENAME)");
+    EXPECT_EQ(command[3], "$(FILENAME) $(URI)");
     EXPECT_EQ(command[4], "Created-By: DanpheStoreCatalog");
 }
 
@@ -210,4 +214,35 @@ TEST(CatalogTest, Categories)
     EXPECT_STREQ(present[0]->id, "music-video");
     EXPECT_STREQ(present[1]->id, "system");
     EXPECT_STREQ(present[2]->id, "utilities");
+}
+
+TEST(CatalogTest, ReadsScreenshotsWithTheirDigests)
+{
+    const std::string good(64, 'a');
+    const auto apps = catalog::parse(R"json({"version": 1, "apps": [{"package": "danphe-clock", "name": "Clock",
+        "screenshots": [
+            {"url": "screenshots/danphe-clock/1.png", "sha256": ")json" + good + R"json(", "width": 1366, "height": 768},
+            {"url": "screenshots/danphe-clock/2.png", "sha256": ")json" + std::string(64, 'B') + R"json("},
+            {"url": "screenshots/danphe-clock/3.png", "sha256": "abc"},
+            {"url": "screenshots/danphe-clock/4.png"},
+            {"sha256": ")json" + good + R"json("},
+            {"url": "screenshots/danphe-clock/5.png", "sha256": ")json" + std::string(64, 'g') + R"json("},
+            "not an object",
+            {"url": "screenshots/danphe-clock/6.png", "sha256": ")json" + good + R"json(", "width": -3, "height": "x"}
+        ]}]})json");
+    ASSERT_TRUE(apps);
+    ASSERT_EQ(apps->size(), 1u);
+    const std::vector<Screenshot>& shots = (*apps)[0].screenshots;
+    ASSERT_EQ(shots.size(), 3u);
+    EXPECT_EQ(shots[0].url, "screenshots/danphe-clock/1.png");
+    EXPECT_EQ(shots[0].sha256, good);
+    EXPECT_EQ(shots[0].width, 1366);
+    EXPECT_EQ(shots[0].height, 768);
+    // Upper-case hex is read as lower-case.
+    EXPECT_EQ(shots[1].sha256, std::string(64, 'b'));
+    EXPECT_EQ(shots[2].url, "screenshots/danphe-clock/6.png");
+    EXPECT_EQ(shots[2].width, 0);
+    EXPECT_EQ(shots[2].height, 0);
+    // Where they are fetched from is the store's to say.
+    EXPECT_EQ(shots[0].location, "");
 }

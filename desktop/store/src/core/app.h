@@ -9,6 +9,24 @@
 
 namespace store {
 
+// A picture of an app, which the catalog vouches for by its SHA-256.
+struct Screenshot
+{
+    // As the catalog gives it: an https address, or one relative to the
+    // catalog's own.
+    std::string url;
+    // Where it is fetched from: an https address, or a file beside a catalog
+    // read from a file. Never empty for a screenshot the store keeps.
+    std::string location;
+    // Lower-case hex.
+    std::string sha256;
+    // In pixels, for the room it takes before it arrives; 0 when unknown.
+    int width = 0;
+    int height = 0;
+
+    bool operator==(const Screenshot&) const = default;
+};
+
 // An app as the catalog on the update server describes it.
 struct App
 {
@@ -35,8 +53,22 @@ struct App
     std::string developer;
     // An http or https address; empty otherwise.
     std::string website;
+    // In the catalog's order.
+    std::vector<Screenshot> screenshots;
 
     bool operator==(const App&) const = default;
+};
+
+// A catalog file, and where it came from: screenshots of its apps are
+// found next to it.
+struct CatalogSource
+{
+    std::string path;
+    // The https address APT downloaded it from, or the file itself for a
+    // catalog read from a file; empty when unknown.
+    std::string location;
+
+    bool operator==(const CatalogSource&) const = default;
 };
 
 // A sidebar entry gathering apps of some freedesktop main categories.

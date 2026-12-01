@@ -15,19 +15,23 @@ find_package(DanpheToolkit REQUIRED)
 find_package(DanpheClients REQUIRED COMPONENTS packagekit)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(StoreIcu REQUIRED IMPORTED_TARGET icu-uc)
+# The https client the calendar already fetches its subscriptions with.
+pkg_check_modules(StoreCurl REQUIRED IMPORTED_TARGET libcurl)
 
-# The model: the catalog, dpkg's status, Debian versions and the store's
-# state. No toolkit ui and no PackageKit, so the logic tests need neither.
+# The model: the catalog and its screenshots, dpkg's status, Debian versions
+# and the store's state. No toolkit ui and no PackageKit, so the logic tests
+# need neither.
 add_library(store-core STATIC
     src/core/app.cpp
     src/core/catalog.cpp
     src/core/debversion.cpp
     src/core/dpkgstatus.cpp
+    src/core/screenshots.cpp
     src/core/store.cpp
     src/core/text.cpp
 )
 target_include_directories(store-core PUBLIC src/core)
-target_link_libraries(store-core PUBLIC Danphe::ToolkitBase PRIVATE PkgConfig::StoreIcu)
+target_link_libraries(store-core PUBLIC Danphe::ToolkitBase PRIVATE PkgConfig::StoreIcu PkgConfig::StoreCurl)
 
 # This system: PackageKit, the session's app runtime and APT.
 add_library(store-system STATIC src/system/systembackend.cpp)
@@ -52,6 +56,7 @@ add_library(store-ui STATIC
     src/ui/pages.cpp
     src/ui/pillbutton.cpp
     src/ui/registerglyphs.cpp
+    src/ui/screenshotviews.cpp
     src/ui/sidebar.cpp
     src/ui/storewindow.cpp
     src/ui/tiles.cpp

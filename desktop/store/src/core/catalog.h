@@ -38,12 +38,15 @@ std::optional<std::string> decodeBase64(std::string_view text);
 // A Debian package name: lower-case letters, digits, "+", "-" and ".",
 // at least two long and starting with a letter or digit.
 bool isValidPackageName(std::string_view name);
+// 64 lower-case hex digits.
+bool isSha256(std::string_view digest);
 
 // The APT index target APT downloads the catalogs as, and what lists the
-// files: apt-get indextargets with it prints one path a line.
+// files: apt-get indextargets with it prints, a line each, a downloaded
+// catalog's path and the address it came from.
 inline constexpr const char* kIndexTarget = "DanpheStoreCatalog";
 std::vector<std::string> indexTargetCommand();
-// The absolute paths of that output, each once, in order.
-std::vector<std::string> parseIndexTargets(std::string_view output);
+// The catalogs of that output, each once, in order.
+std::vector<CatalogSource> parseIndexTargets(std::string_view output);
 
 } // namespace store::catalog

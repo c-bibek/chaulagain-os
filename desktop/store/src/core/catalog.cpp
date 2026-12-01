@@ -22,6 +22,8 @@ namespace {
 
 // Larger than any package, so a value past it is a mistake.
 constexpr double kMaximumSize = 1e15;
+// More than any app page shows.
+constexpr size_t kMaximumScreenshots = 12;
 
 std::string text(const Value& object, std::string_view key)
 {
@@ -64,6 +66,29 @@ void readIcon(const Value& icon, App& app)
     }
 }
 
+// A screenshot without a valid hash cannot be trusted, so it is left out.
+void readScreenshots(const Value& list, App& app)
+{
+    if (!list.isArray())
+        return;
+    for (const Value& entry : list.toArray()) {
+        if (!entry.isObject() || app.screenshots.size() >= kMaximumScreenshots)
+            continue;
+        Screenshot shot;
+        shot.url = entry["url"].toString();
+        shot.sha256 = strings::toAsciiLower(entry["sha256"].toString());
+        if (shot.url.empty() || !isSha256(shot.sha256))
+            continue;
+        const auto pixels = [&entry](std::string_view key) {
+            const int64_t value = entry[key].toInt(0);
+            return value > 0 && value <= 100000 ? int(value) : 0;
+        };
+        shot.width = pixels("width");
+        shot.height = pixels("height");
+        app.screenshots.push_back(std::move(shot));
+    }
+}
+
 std::optional<App> readApp(const Value& entry)
 {
     if (!entry.isObject())
@@ -88,6 +113,7 @@ std::optional<App> readApp(const Value& entry)
     const std::string website = entry["website"].toString();
     if (isWebAddress(website))
         app.website = website;
+    readScreenshots(entry["screenshots"], app);
     return app;
 }
 
@@ -194,18 +220,35 @@ std::optional<std::string> decodeBase64(std::string_view text)
 
 std::vector<std::string> indexTargetCommand()
 {
-    return {"apt-get", "indextargets", "--format", "$(FILENAME)", std::string("Created-By: ") + kIndexTarget};
+    // APT's file names escape anything but a few characters, so the space
+    // only ever separates the two.
+    return {"apt-get", "indextargets", "--format", "$(FILENAME) $(URI)",
+            std::string("Created-By: ") + kIndexTarget};
 }
 
-std::vector<std::string> parseIndexTargets(std::string_view output)
+std::vector<CatalogSource> parseIndexTargets(std::string_view output)
 {
-    std::vector<std::string> paths;
+    std::vector<CatalogSource> sources;
     for (const std::string_view line : strings::splitViews(output, '\n')) {
-        const std::string path(strings::trimmed(line));
-        if (path.starts_with('/') && std::find(paths.begin(), paths.end(), path) == paths.end())
-            paths.push_back(path);
+        const std::string_view trimmed = strings::trimmed(line);
+        const size_t space = trimmed.find(' ');
+        CatalogSource source;
+        source.path = std::string(trimmed.substr(0, space));
+        if (space != std::string_view::npos)
+            source.location = std::string(strings::trimmed(trimmed.substr(space + 1)));
+        const bool seen = std::any_of(sources.begin(), sources.end(),
+                                      [&source](const CatalogSource& other) { return other.path == source.path; });
+        if (source.path.starts_with('/') && !seen)
+            sources.push_back(std::move(source));
     }
-    return paths;
+    return sources;
+}
+
+bool isSha256(std::string_view digest)
+{
+    return digest.size() == 64 && std::all_of(digest.begin(), digest.end(), [](char c) {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+    });
 }
 
 bool isValidPackageName(std::string_view name)

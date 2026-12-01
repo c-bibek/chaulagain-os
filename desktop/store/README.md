@@ -17,16 +17,21 @@ password itself.
 - **Get** installs the package by its name, **Update** installs the newer
   version, **Remove** removes the package alone: when other packages need it,
   the store says so and removes nothing.
+- **Screenshots** are fetched over https when an app's page opens, from the
+  catalog's own address for relative ones, and shown only when their SHA-256
+  is the one the signed catalog gives; verified files are cached in
+  `~/.cache/danphe-store/screenshots`.
 - **Open** starts the app through the session's app runtime, as the dock does.
 - Package lists older than six hours are fetched again when the store opens.
 
 ## Dependencies
 
 The store uses danphe-toolkit and danphe-framework's PackageKit client, ICU,
-and GoogleTest for the tests. At run time it needs PackageKit and APT.
+libcurl (as the calendar does), and GoogleTest for the tests. At run time it
+needs PackageKit and APT.
 
 ```sh
-sudo apt install cmake libicu-dev libgtest-dev
+sudo apt install cmake libicu-dev libcurl4-openssl-dev libgtest-dev
 ```
 
 ## Build and install

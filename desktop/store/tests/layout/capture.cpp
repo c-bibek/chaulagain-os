@@ -15,10 +15,12 @@
 #include "fakebackend.h"
 #include "glyphs.h"
 #include "pages.h"
+#include "screenshotviews.h"
 #include "store.h"
 #include "storewindow.h"
 #include "ui/application.h"
 #include "ui/image.h"
+#include "ui/keys.h"
 #include "ui/test_driver.h"
 #include "ui/theme.h"
 #include "ui/window.h"
@@ -40,6 +42,7 @@ int main(int argc, char** argv)
     ui::Application application(argc, argv, ui::Application::Platform::Headless);
     store::registerGlyphs();
     store::setIconCacheDirectory(directory + "/icons");
+    store::setScreenshotCacheDirectory(directory + "/screenshot-cache");
     ui::Theme::setCurrent(dark ? ui::Theme::dark() : ui::Theme::light());
 
     FakeBackend backend;
@@ -56,10 +59,13 @@ int main(int argc, char** argv)
 
     const std::string prefix = directory + "/store" + (dark ? "-dark" : "");
     const auto capture = [&](const std::string& name) {
-        // The icons decode on a thread once laid out.
-        driver.layout();
-        const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(800);
-        ui::TestDriver::waitFor([until] { return std::chrono::steady_clock::now() >= until; });
+        // Pictures decode on a thread once laid out, and screenshots are
+        // fetched and checked before that.
+        for (int round = 0; round < 3; ++round) {
+            driver.layout();
+            const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
+            ui::TestDriver::waitFor([until] { return std::chrono::steady_clock::now() >= until; });
+        }
         driver.layout();
         window.window().grab().savePng(prefix + "-" + name + ".png");
         std::ofstream(prefix + "-" + name + ".txt") << window.window().layoutDump();
@@ -69,6 +75,11 @@ int main(int argc, char** argv)
         const std::string first = model.apps().front().package;
         driver.click("tile:" + first);
         capture("app");
+        if (driver.shows("app:screenshot:0")) {
+            driver.click("app:screenshot:0");
+            capture("viewer");
+            driver.typeKey(ui::key::Escape);
+        }
         model.get(model.apps().back().package);
         if (FakeTask* task = backend.task(FakeTask::Kind::Install, model.apps().back().package))
             task->advance(store::Task::Phase::Downloading, 35);

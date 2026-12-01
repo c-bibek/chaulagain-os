@@ -12,6 +12,7 @@
 #include "colors.h"
 #include "metrics.h"
 #include "pillbutton.h"
+#include "screenshotviews.h"
 #include "text.h"
 #include "tiles.h"
 #include "ui/button.h"
@@ -389,6 +390,16 @@ void AppPage::build(const App& app)
     m_problem->setWrap(true);
     m_problem->setColor(StoreColor::ProblemText);
     m_problem->setLayoutHints({.fillWidth = true, .maximumWidth = metrics::textMaximumWidth, .margins = {}});
+
+    // The screenshots under the header, fetched as the page opens.
+    if (!app.screenshots.empty()) {
+        m_screenshots = content()->addChild<ScreenshotStrip>(app.screenshots);
+        m_screenshots->setLayoutHints({.fillWidth = true, .margins = {}});
+        m_screenshots->onOpened = [this](int index) {
+            if (m_actions.showScreenshots)
+                m_actions.showScreenshots(m_screenshots->loadedFiles(), index);
+        };
+    }
 
     const std::vector<std::string> paragraphs = text::paragraphs(app.description);
     if (!paragraphs.empty()) {

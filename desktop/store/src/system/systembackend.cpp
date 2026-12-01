@@ -494,7 +494,7 @@ void SystemBackend::timeSinceRefresh(std::function<void(std::optional<std::chron
             kRoleRefreshCache));
 }
 
-void SystemBackend::findCatalogs(std::function<void(std::vector<std::string> paths)> done)
+void SystemBackend::findCatalogs(std::function<void(std::vector<CatalogSource> catalogs)> done)
 {
     const std::vector<std::string> command = catalog::indexTargetCommand();
     auto process = std::make_unique<base::Process>();

@@ -27,6 +27,7 @@ class AppIcon;
 class AppTile;
 class InfoCard;
 class PillButton;
+class ScreenshotStrip;
 class TileGrid;
 
 // What the pages ask the window to do.
@@ -39,6 +40,8 @@ struct PageActions
     std::function<void(const std::string& package)> cancel;
     std::function<void(const std::string& package)> openWebsite;
     std::function<void()> retry;
+    // Verified screenshot files, large, from the one at the index.
+    std::function<void(std::vector<std::string> files, int index)> showScreenshots;
 };
 
 // A page of the window: a vertical scroll view whose content runs up under
@@ -122,6 +125,7 @@ private:
     danphe::ui::Label* m_problem;
     danphe::ui::ColumnLayout* m_description;
     InfoCard* m_info;
+    ScreenshotStrip* m_screenshots = nullptr;
 };
 
 // The page shown while there are no apps to show: the catalog is loading,

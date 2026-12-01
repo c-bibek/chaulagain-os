@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 
 #include "appicon.h"
+#include "screenshotviews.h"
 #include "base/file.h"
 #include "fakebackend.h"
 #include "store.h"
@@ -39,13 +40,14 @@ inline std::string scenarioCatalog()
 class Scenario
 {
 public:
-    explicit Scenario(bool withCatalog = true)
+    explicit Scenario(bool withCatalog = true, const std::string& catalog = scenarioCatalog())
     {
         catalogPath = directory.path() + "/catalog.json";
         statusPath = directory.path() + "/status";
         store::setIconCacheDirectory(directory.path() + "/icons");
+        store::setScreenshotCacheDirectory(directory.path() + "/screenshot-cache");
         if (withCatalog)
-            danphe::base::file::writeAtomically(catalogPath, scenarioCatalog());
+            danphe::base::file::writeAtomically(catalogPath, catalog);
         writeStatus({{"danphe-terminal", kOldVersion}, {"danphe-calculator", kOldVersion}, {"danphe-clock", kOldVersion}});
         backend.sinceRefresh = std::chrono::seconds(60);
         if (withCatalog)

@@ -13,6 +13,7 @@
 #include "base/settings.h"
 #include "metrics.h"
 #include "pages.h"
+#include "screenshotviews.h"
 #include "sidebar.h"
 #include "store.h"
 #include "text.h"
@@ -445,6 +446,7 @@ void StoreWindow::searchChanged()
 
 void StoreWindow::showPage()
 {
+    closeScreenshots();
     if (m_historyIndex < 0)
         return;
     if (!isAvailable(location())) {
@@ -473,6 +475,9 @@ void StoreWindow::showPage()
     actions.cancel = [this](const std::string& package) { m_store.cancel(package); };
     actions.openWebsite = [this](const std::string& package) { openWebsite(package); };
     actions.retry = [this] { m_store.refresh(); };
+    actions.showScreenshots = [this](std::vector<std::string> files, int index) {
+        showScreenshots(std::move(files), index);
+    };
 
     std::unique_ptr<StorePage> page;
     const bool ready = m_store.catalogState() == Store::CatalogState::Ready && !m_store.apps().empty();
@@ -591,6 +596,29 @@ void StoreWindow::openWebsite(const std::string& package)
 {
     Store* store = &m_store;
     m_window->requestActivationToken([store, package](const std::string& token) { store->openWebsite(package, token); });
+}
+
+void StoreWindow::showScreenshots(std::vector<std::string> files, int index)
+{
+    closeScreenshots();
+    if (files.empty())
+        return;
+    m_viewer = m_window->overlay()->addChild<ScreenshotViewer>(std::move(files), index);
+    m_viewer->onClosed = [this] { closeScreenshots(); };
+    m_viewer->setFocus(FocusReason::Other);
+    m_window->requestLayout();
+}
+
+void StoreWindow::closeScreenshots()
+{
+    if (!m_viewer)
+        return;
+    // The viewer may be what asked; it goes once that call is over.
+    std::shared_ptr<View> old = m_window->overlay()->takeChild(m_viewer);
+    m_viewer = nullptr;
+    base::EventLoop::current()->post([old] {});
+    m_window->contentView()->setFocus();
+    m_window->requestPaint();
 }
 
 } // namespace store
