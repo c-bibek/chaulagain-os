@@ -36,6 +36,9 @@ const std::vector<std::string> &defaults();
 // Nothing when the file has no list yet.
 std::optional<std::vector<std::string>> load(const std::string &path);
 void save(const std::string &path, const std::vector<std::string> &desktopIds);
+// The application a pin of this one moves to once only that one is installed, as
+// a Chromium pin does to Danphe Browser, which hides Chromium's entry; empty for none.
+std::string replacement(const std::string &desktopId);
 
 } // namespace pinned_applications
 

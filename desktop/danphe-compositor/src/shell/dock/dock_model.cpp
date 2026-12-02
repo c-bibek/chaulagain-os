@@ -29,7 +29,7 @@ static constexpr const char *kKey = "Dock/Pinned";
 const std::vector<std::string> &defaults()
 {
     static const std::vector<std::string> list = {
-            "danphe-filemanager", "danphe-terminal",     "chromium",            "danphe-settings",
+            "danphe-filemanager", "danphe-terminal",     "danphe-browser",      "danphe-settings",
             "danphe-calculator",  "danphe-debinstaller", "danphe-screenshot", "danphe-videoplayer",
     };
     return list;
@@ -46,6 +46,11 @@ std::optional<std::vector<std::string>> load(const std::string &path)
 void save(const std::string &path, const std::vector<std::string> &desktopIds)
 {
     writeSettings(path, [desktopIds](base::Settings &settings) { settings.setValue(kKey, desktopIds); });
+}
+
+std::string replacement(const std::string &desktopId)
+{
+    return desktopId == "chromium" ? "danphe-browser" : std::string();
 }
 
 } // namespace pinned_applications
@@ -609,8 +614,17 @@ void DockModel::loadPins(const std::optional<std::vector<std::string>> &saved)
     std::vector<std::unique_ptr<DockItem>> items;
     items.push_back(std::move(launchpad));
     const std::vector<std::string> &ids = saved ? *saved : pinned_applications::defaults();
-    for (const std::string &id : ids) {
-        const DesktopEntryPtr entry = m_applications.byId(id);
+    bool replaced = false;
+    for (std::string id : ids) {
+        DesktopEntryPtr entry = m_applications.byId(id);
+        if (!entry) {
+            const std::string other = pinned_applications::replacement(id);
+            if (DesktopEntryPtr standIn = other.empty() ? nullptr : m_applications.byId(other)) {
+                id = other;
+                entry = standIn;
+                replaced = true;
+            }
+        }
         const bool listed = std::any_of(items.begin(), items.end(), [&id](const auto &item) { return item->id == id; });
         const std::string bundle = base::bundle::bundlePath(id);
         if ((!entry && bundle.empty()) || listed)
@@ -635,7 +649,7 @@ void DockModel::loadPins(const std::optional<std::vector<std::string>> &saved)
     rowsInserted(first, added);
     sectionsChanged();
 
-    if (saved && size_t(added - 1) < saved->size())
+    if (saved && (replaced || size_t(added - 1) < saved->size()))
         savePins();
 }
 
@@ -692,6 +706,18 @@ void DockModel::checkInstalled()
                 updateFromEntry(item, *entry);
             changed(item);
             continue;
+        }
+        // An application standing in for this one takes its pin, in its place.
+        if (uninstalled && item->isPinned && item->windows.empty()) {
+            const std::string other = pinned_applications::replacement(item->id);
+            const DesktopEntryPtr standIn = other.empty() || findById(other) ? nullptr : m_applications.byId(other);
+            if (standIn && standIn->shouldShow(desktops)) {
+                updateFromEntry(item, *standIn);
+                item->uninstalled = false;
+                changed(item);
+                savePins();
+                continue;
+            }
         }
         item->uninstalled = uninstalled;
         if (uninstalled && item->isPinned)

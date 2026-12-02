@@ -1,4 +1,9 @@
 [Default Applications]
+text/html=danphe-browser.desktop
+application/xhtml+xml=danphe-browser.desktop
+x-scheme-handler/http=danphe-browser.desktop
+x-scheme-handler/https=danphe-browser.desktop
+
 inode/directory=danphe-filemanager.desktop
 application/gzip=danphe-filemanager.desktop
 application/vnd.rar=danphe-filemanager.desktop

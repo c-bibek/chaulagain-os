@@ -9,7 +9,8 @@ Homepage: https://github.com/c-bibek/chaulagain-os
 
 Package: danphe-desktop
 Architecture: all
-Depends: danphe-compositor,
+Depends: danphe-browser,
+         danphe-compositor,
          danphe-core,
          danphe-dm,
          danphe-filemanager,
@@ -42,6 +43,5 @@ Recommends: danphe-calculator,
 Description: Danphe desktop environment
  This metapackage installs the complete Danphe desktop: the compositor and
  shell, the display manager, the system components, the App Store and the
- applications; the applications can be removed and installed again from the
- App Store.
- It also makes Firefox show its menus in the global menu bar by default.
+ applications, with Danphe Browser as the web browser; the other
+ applications can be removed and installed again from the App Store.

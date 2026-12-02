@@ -1,0 +1,1 @@
+rm_conffile /etc/firefox/policies/policies.json 1.0+git20261202~ danphe-desktop
