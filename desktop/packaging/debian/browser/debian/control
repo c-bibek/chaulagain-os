@@ -1,0 +1,24 @@
+Source: danphe-browser
+Section: web
+Priority: optional
+Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
+Build-Depends: cmake,
+               debhelper-compat (= 13)
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+Homepage: https://github.com/c-bibek/chaulagain-os
+
+Package: danphe-browser
+Architecture: all
+Depends: chromium,
+         ${misc:Depends}
+Provides: www-browser
+Description: Danphe's web browser
+ Danphe Browser is the system's Chromium, kept patched by Debian's security
+ updates, with Danphe's name, icon and settings. It searches with DuckDuckGo,
+ opens the New Tab page, blocks third-party cookies and turns usage reports
+ and ad features off; users can change the defaults in its settings.
+ .
+ It becomes the system's default browser and hides Chromium's own menu
+ entry while installed, so the launcher shows one browser. It uses
+ Chromium's profile, so bookmarks, passwords and sign-ins carry over.

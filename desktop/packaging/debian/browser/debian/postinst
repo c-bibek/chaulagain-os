@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+
+# Programs that open "the browser" through Debian's alternatives get Danphe
+# Browser, ahead of Chromium (40).
+if [ "$1" = configure ]; then
+    update-alternatives --install /usr/bin/x-www-browser x-www-browser /usr/bin/danphe-browser 50
+    update-alternatives --install /usr/bin/gnome-www-browser gnome-www-browser /usr/bin/danphe-browser 50
+fi
+
+#DEBHELPER#
