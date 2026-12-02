@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: danphe-camera\n"
 "Report-Msgid-Bugs-To: https://github.com/danphe\n"
-"POT-Creation-Date: 2026-12-01 19:30-0500\n"
+"POT-Creation-Date: 2026-12-02 10:08-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: \n"
 "Language-Team: \n"
@@ -71,6 +71,14 @@ msgid "The Camera Is Turned Off"
 msgstr ""
 
 #: src/ui/camerawindow.cpp
+msgid "The camera and the microphone were turned off in Control Center. Turning them on asks for your password once."
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Turn On Camera and Microphone…"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
 msgid "It was turned off in Control Center. Turning it on asks for your password."
 msgstr ""
 
@@ -112,6 +120,14 @@ msgstr ""
 
 #: src/ui/camerawindow.cpp
 msgid "Try unplugging it and plugging it in again."
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Microphone On: videos have sound"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Microphone Off: click to turn it on for sound"
 msgstr ""
 
 #: src/ui/camerawindow.cpp

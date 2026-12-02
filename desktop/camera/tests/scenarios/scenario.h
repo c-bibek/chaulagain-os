@@ -28,6 +28,10 @@ public:
     void turnOnCamera(std::function<void(bool on)> done) override
     {
         ++turnOnRequests;
+        // The system asks for the password, then remembers it for a few minutes.
+        if (!passwordRemembered)
+            ++passwordPrompts;
+        passwordRemembered = allowTurningOn;
         if (allowTurningOn && !camera) {
             camera = true;
             if (onTurnedOn)
@@ -37,11 +41,29 @@ public:
         if (done)
             done(allowTurningOn);
     }
+    void setMicrophoneEnabled(bool on, std::function<void(bool done)> done) override
+    {
+        ++microphoneRequests;
+        if (on && !passwordRemembered)
+            ++passwordPrompts;
+        if (on)
+            passwordRemembered = allowTurningOn;
+        const bool allowed = !on || allowTurningOn;
+        if (allowed && microphone != on) {
+            microphone = on;
+            changed.emit();
+        }
+        if (done)
+            done(allowed);
+    }
 
     bool camera = true;
     bool microphone = true;
     bool allowTurningOn = true;
     int turnOnRequests = 0;
+    int microphoneRequests = 0;
+    int passwordPrompts = 0;
+    bool passwordRemembered = false;
     std::function<void()> onTurnedOn;
 };
 

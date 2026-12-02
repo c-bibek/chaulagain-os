@@ -22,6 +22,9 @@ public:
     // Asks the system to turn the camera on, which asks for the user's password; done(true) once
     // it is on.
     virtual void turnOnCamera(std::function<void(bool on)> done) = 0;
+    // Turns the microphone on, which asks for the password unless the system still remembers it
+    // from turning the camera on a moment ago, or off, which asks nothing; done(true) once it is so.
+    virtual void setMicrophoneEnabled(bool on, std::function<void(bool done)> done) = 0;
 
     // A switch changed.
     danphe::base::Signal<> changed;
@@ -36,6 +39,7 @@ public:
     bool cameraEnabled() const override { return m_camera; }
     bool microphoneEnabled() const override { return m_microphone; }
     void turnOnCamera(std::function<void(bool on)> done) override;
+    void setMicrophoneEnabled(bool on, std::function<void(bool done)> done) override;
 
 private:
     void read();
@@ -47,6 +51,7 @@ private:
     danphe::base::dbus::PendingCall m_readCamera;
     danphe::base::dbus::PendingCall m_readMicrophone;
     danphe::base::dbus::PendingCall m_turnOn;
+    danphe::base::dbus::PendingCall m_setMicrophone;
     bool m_camera = true;
     bool m_microphone = true;
 };

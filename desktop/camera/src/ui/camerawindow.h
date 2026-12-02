@@ -101,7 +101,11 @@ private:
     void sessionFailed(camera::CameraError error, const std::string& detail);
     void photoArrived(camera::PhotoResult photo);
     void privacyChanged();
+    // The system's microphone switch is off, while videos would have sound.
+    bool microphoneOff() const;
+    // Turns the camera on, and the microphone with it at the same password.
     void turnOnCamera();
+    void toggleMicrophone();
 
     void act();
     void takePhoto();

@@ -20,6 +20,7 @@ gtest_discover_tests(camera-logic-tests PROPERTIES LABELS logic)
 add_executable(camera-scenario-tests
     scenarios/main.cpp
     scenarios/camera_test.cpp
+    scenarios/microphone_test.cpp
     scenarios/states_test.cpp
 )
 target_link_libraries(camera-scenario-tests PRIVATE camera-ui PkgConfig::FFmpeg GTest::gtest)
