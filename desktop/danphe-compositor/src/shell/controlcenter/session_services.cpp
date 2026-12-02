@@ -23,7 +23,9 @@
 #include "danphe/networkmanager/network_model.h"
 #include "danphe/powerprofiles/power_profiles.h"
 #include "danphe/upower/battery_status.h"
+#include "shell/common/app_launcher.h"
 #include "shell/common/pending_calls.h"
+#include "shell/controlcenter/share_client.h"
 #include "shell/notification/notification_settings.h"
 #include "shell/shell.h"
 #include "shell/menubar/menu_bar.h"
@@ -65,6 +67,7 @@ public:
         , m_appearance(shell->bus(), "org.danphe.Services", "/org/danphe/Services/Appearance",
                        "org.danphe.Services.Appearance")
         , m_privacy(dbus::Connection::system(), kPrivacyService, kPrivacyPath, kPrivacyInterface)
+        , m_share(shell->bus())
     {
         const auto notify = [this] { scheduleChanged(); };
         m_changedTimer.setSingleShot(true);
@@ -105,6 +108,7 @@ public:
         m_subscriptions.push_back(m_menuBar.battery().changed.connect(notify));
         m_subscriptions.push_back(m_menuBar.powerProfiles().profilesChanged.connect(notify));
         m_subscriptions.push_back(m_menuBar.powerProfiles().activeProfileChanged.connect(notify));
+        m_subscriptions.push_back(m_share.changed.connect(notify));
 
         m_matches.push_back(m_privacy.onSignal("cameraEnabledChanged", [this](const dbus::Message &message) {
             bool enabled = true;
@@ -413,6 +417,19 @@ public:
         m_shell->openSettings(arguments);
     }
 
+    ShareStatus share() const override { return m_share.status(); }
+    void setShareMode(const std::string &mode) override { m_share.setMode(mode); }
+    void showShareForTenMinutes() override { m_share.showForTenMinutes(); }
+    void startShareDiscovery() override { m_share.startDiscovery(); }
+    void stopShareDiscovery() override { m_share.stopDiscovery(); }
+
+    void openShare(const std::vector<std::string> &arguments) override
+    {
+        std::vector<std::string> command {"danphe-share"};
+        command.insert(command.end(), arguments.begin(), arguments.end());
+        m_shell->launcher().launchCommand(command, std::string(), "danphe-share");
+    }
+
 private:
     void scheduleChanged()
     {
@@ -484,6 +501,7 @@ private:
     std::unique_ptr<audio::AudioModel> m_audio;
     dbus::Proxy m_appearance;
     dbus::Proxy m_privacy;
+    ShareClient m_share;
     PendingCalls m_calls;
     base::Job m_privacyState;
     bool m_cameraEnabled = true;

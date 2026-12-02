@@ -69,6 +69,7 @@ public:
     bool isChecked() const { return m_checked; }
     void setTitle(std::string title);
     void setStatus(std::string status);
+    std::string status() const;
     void setHasDetail(bool detail);
     bool hasDetail() const { return m_hasDetail; }
     // In the card's coordinates.

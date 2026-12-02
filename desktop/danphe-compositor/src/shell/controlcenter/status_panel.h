@@ -118,6 +118,8 @@ public:
 
 protected:
     void setTitles(std::string title, std::string settingsText);
+    // The footer link runs `action` instead of opening the settings page.
+    void setLinkAction(std::function<void()> action);
     void setTitleDetail(std::string detail);
     // A child of the panel itself, outside the body's clip.
     void setAccessory(ui::View *accessory);
@@ -156,6 +158,7 @@ private:
     ui::View *m_accessory = nullptr;
     SettingsLink *m_link;
     std::string m_settingsPage;
+    std::function<void()> m_linkAction;
     double m_maximumHeight = 0;
     double m_shownBottom = 0;
     double m_tweenFrom = 0;
@@ -280,6 +283,46 @@ private:
     // power-saver, balanced, performance.
     std::vector<PanelRow *> m_rows;
     std::vector<std::string> m_profiles;
+};
+
+class SharePanel : public StatusPanelView
+{
+public:
+    explicit SharePanel(ControlCenterServices &services);
+    ~SharePanel() override;
+
+    void refresh() override;
+    // Looks for devices, and shows this computer for ten minutes in that mode.
+    void opened() override;
+    void retranslate() override;
+    // Devices are looked for while shown.
+    void setShownForDiscovery(bool shown);
+    bool isDiscovering() const { return m_discovering; }
+
+    // No one, Everyone for 10 minutes and Everyone.
+    const std::vector<PanelRow *> &modeRows() const { return m_modeRows; }
+    const std::vector<PanelRow *> &deviceRows() const { return m_deviceRows; }
+    ui::Label *emptyLabel() const { return m_empty; }
+
+protected:
+    double bodyHeight() const override;
+    void layoutBody(double top) override;
+    double bodyInkInset() const override;
+
+private:
+    double nearbyTop() const;
+    double listHeight() const;
+
+    ui::Label *m_modesHeading;
+    ui::View *m_separator;
+    ui::Label *m_nearbyHeading;
+    ui::Label *m_empty;
+    ui::ScrollView *m_scroll;
+    PanelRowList *m_list;
+    std::vector<PanelRow *> m_modeRows;
+    std::vector<PanelRow *> m_deviceRows;
+    std::vector<ShareDevice> m_devices;
+    bool m_discovering = false;
 };
 
 } // namespace danphe::shell
