@@ -28,6 +28,8 @@ pub struct TcpServer {
     tcp_listener: TcpListener,
     sender: Sender<ChannelMessage>,
     connect_receiver: Receiver<SendInfo>,
+    // Chaulagain OS patch: see run()
+    visibility: tokio::sync::watch::Receiver<crate::Visibility>,
 }
 
 impl TcpServer {
@@ -36,12 +38,14 @@ impl TcpServer {
         tcp_listener: TcpListener,
         sender: Sender<ChannelMessage>,
         connect_receiver: Receiver<SendInfo>,
+        visibility: tokio::sync::watch::Receiver<crate::Visibility>,
     ) -> Result<Self, anyhow::Error> {
         Ok(Self {
             endpoint_id,
             tcp_listener,
             sender,
             connect_receiver,
+            visibility,
         })
     }
 
@@ -65,6 +69,18 @@ impl TcpServer {
                 r = self.tcp_listener.accept() => {
                     match r {
                         Ok((socket, remote_addr)) => {
+                            // Chaulagain OS patch: while this computer is
+                            // hidden, nobody is meant to connect, so a new
+                            // connection is dropped before anything is read.
+                            // The listener stays up (the port is the
+                            // firewall's), but nothing on the network reaches
+                            // the handshake or the frame parsing then.
+                            // Transfers under way keep their connections.
+                            if *self.visibility.borrow() == crate::Visibility::Invisible {
+                                debug!("{INNER_NAME}: hidden; refused a connection from {remote_addr}");
+                                drop(socket);
+                                continue;
+                            }
                             trace!("{INNER_NAME}: new client: {remote_addr}");
                             let esender = self.sender.clone();
                             let csender = self.sender.clone();
