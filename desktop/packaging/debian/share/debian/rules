@@ -1,0 +1,19 @@
+#!/usr/bin/make -f
+
+# The background service is built with cargo, which fetches its crates (pinned
+# by service/Cargo.lock) into a folder of its own.
+export CARGO_HOME = $(CURDIR)/debian/cargo-home
+
+%:
+	dh $@
+
+# The tests need a session bus and run in development builds, not in the
+# package build.
+override_dh_auto_configure:
+	dh_auto_configure -- -DBUILD_TESTING=OFF
+
+override_dh_auto_test:
+
+override_dh_auto_clean:
+	dh_auto_clean
+	rm -rf debian/cargo-home
