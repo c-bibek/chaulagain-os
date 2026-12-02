@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
@@ -91,9 +92,13 @@ std::string themeIconPath(const std::string& name, int size = 16, double scale =
 // images into the icon cache on this thread, then `done` here. Icons cached
 // already are skipped; up to 512 icons stay cached.
 void preloadThemeIcons(std::vector<std::string> names, int size, double scale, std::function<void()> done = {});
-// Forgets the icon themes and the lookups made in them, so that icons
-// installed since, such as a new application's, are found.
+// Forgets the icon themes, the lookups made in them and the icons drawn from
+// their files, so that icons installed since, a new application's or an
+// updated one's, are found and drawn again; the windows paint again. Done on
+// its own once an install writes a theme's icon-theme.cache again.
 void reloadThemeIcons();
+// Goes up at every reload: icons preloaded before are to be preloaded again.
+uint64_t themeIconsGeneration();
 // A theme icon as a ThemeIcon of the size draws it at the scale, as
 // `icon.grabToImage()`: round(size * scale) square, premultiplied RGBA,
 // from the cache when it is there; null when the theme has none.

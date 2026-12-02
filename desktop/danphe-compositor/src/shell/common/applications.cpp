@@ -17,7 +17,9 @@ RegistryApplications::RegistryApplications()
 {
     update();
     m_changed = m_registry.changed.connect([this] {
-        // A new application's icons arrive with its desktop entry.
+        // A new application's icons arrive with its desktop entry, and an
+        // update's replace the old ones under the same names; dpkg moves
+        // each entry into place again, so the registry changes either way.
         ui::reloadThemeIcons();
         update();
         changed();

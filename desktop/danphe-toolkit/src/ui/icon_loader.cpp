@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <climits>
 #include <cmath>
 #include <cstdio>
@@ -111,6 +112,10 @@ static constexpr double kUncasedBaseline = 0.38;
 static constexpr uint8_t kInkAlpha = 16;
 // The drawing size an SVG icon's visible part is measured at.
 static constexpr int kInkSize = 256;
+// An install's trigger writes the cache of each theme it touched in turn;
+// the icons are read again once the last has been quiet this long.
+static constexpr std::chrono::milliseconds kCacheSettle{250};
+static constexpr const char* kCacheName = "icon-theme.cache";
 
 // Where icon themes live, first match first.
 static std::vector<std::string> iconBases()
@@ -587,7 +592,7 @@ sk_sp<SkImage> IconLoader::glyph(const std::string& name, int size, Color color,
 IconLoader::GtkCache::GtkCache(const std::string& base)
 {
     namespace fs = std::filesystem;
-    const fs::path file = base + "/icon-theme.cache";
+    const fs::path file = base + "/" + kCacheName;
     std::error_code error;
     const auto cacheTime = fs::last_write_time(file, error);
     if (error || cacheTime < fs::last_write_time(base, error) || error)
@@ -688,8 +693,13 @@ IconLoader::IconTheme& IconLoader::theme(const std::string& name)
         const bool appeared = std::any_of(theme.missing.begin(), theme.missing.end(), [](const std::string& root) {
             return std::filesystem::is_directory(root);
         });
-        if (!appeared)
+        if (!appeared) {
+            // A theme read before the application's loop ran is followed
+            // from the first lookup after.
+            if (!m_watchLoop)
+                watchCaches(theme);
             return theme;
+        }
         theme = IconTheme();
         m_paths.clear();
     }
@@ -704,6 +714,7 @@ IconLoader::IconTheme& IconLoader::theme(const std::string& name)
             theme.missing.push_back(root);
         }
     }
+    watchCaches(theme);
     std::ifstream index;
     for (const std::string& root : theme.bases) {
         index.open(root + "/index.theme");
@@ -891,6 +902,74 @@ void IconLoader::reload()
 {
     m_themes.clear();
     m_paths.clear();
+    // An update replaces an icon's file under the same name, so the drawings
+    // of theme icons, pixmaps and SVG files go with the lookups. The glyphs
+    // are built in or registered, and stay.
+    for (auto it = m_images.begin(); it != m_images.end();) {
+        if (it->first.starts_with("glyph:")) {
+            ++it;
+            continue;
+        }
+        m_index.erase(it->first);
+        it = m_images.erase(it);
+    }
+    // Every dated drawing is a theme icon or a pixmap: none is left.
+    m_datedKeys.clear();
+    // What the pool is still drawing comes from the files before.
+    ++m_generation;
+    if (Application* application = Application::instance())
+        application->themeChanged();
+}
+
+void IconLoader::watchCaches(const IconTheme& theme)
+{
+    Application* application = Application::instance();
+    if (!application)
+        return;
+    base::EventLoop& loop = application->loop();
+    if (m_watchLoop != &loop) {
+        m_cacheWatches.clear();
+        m_cacheTimer = 0;
+        m_watchLoop = &loop;
+        loop.addDestroyHook([this, gone = &loop] {
+            if (m_watchLoop != gone)
+                return;
+            m_cacheWatches.clear();
+            m_cacheTimer = 0;
+            m_watchLoop = nullptr;
+        });
+    }
+    // dpkg's icon-cache trigger writes a base's cache again after every
+    // install that put icons there, as an update that only changes icons
+    // does; a theme without a cache yet is followed for when it gets one.
+    for (const std::string& base : theme.bases) {
+        if (m_cacheWatches.contains(base))
+            continue;
+        base::FileWatch watch = base::FileWatch::file(
+                base + "/" + kCacheName,
+                [this, base] {
+                    // A theme removed takes its watch along; one installed
+                    // again is followed anew.
+                    if (!std::filesystem::is_directory(base))
+                        m_cacheWatches.erase(base);
+                    cacheChanged();
+                },
+                &loop);
+        if (watch.isActive())
+            m_cacheWatches.emplace(base, std::move(watch));
+    }
+}
+
+void IconLoader::cacheChanged()
+{
+    if (!m_watchLoop)
+        return;
+    if (m_cacheTimer && m_watchLoop->restartTimer(m_cacheTimer, kCacheSettle))
+        return;
+    m_cacheTimer = m_watchLoop->startTimer(kCacheSettle, false, [this] {
+        m_cacheTimer = 0;
+        reload();
+    });
 }
 
 std::string IconLoader::themeIconPath(const std::string& name, int size, double scale)
@@ -1591,11 +1670,12 @@ void IconLoader::preloadThemeIcons(const std::vector<std::string>& names, int si
                      Pending& entry = (*pending)[i];
                      entry.image = rasterise(entry.path, device, nullptr, entry.plate);
                  },
-                 [this, pending, remaining, finished] {
+                 [this, pending, remaining, finished, generation = m_generation] {
                      if (--*remaining > 0)
                          return;
+                     // After a reload they may show files replaced since.
                      for (Pending& entry : *pending) {
-                         if (entry.image && !cached(entry.key))
+                         if (generation == m_generation && entry.image && !cached(entry.key))
                              store(entry.key, std::move(entry.image));
                      }
                      if (*finished)

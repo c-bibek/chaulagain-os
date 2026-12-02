@@ -13,10 +13,12 @@
 #include <poll.h>
 #include <unistd.h>
 #include <string>
+#include <thread>
 #include <vector>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 #include "base/event_loop.h"
+#include "base/paths.h"
 #include "ui/application.h"
 #include "ui/blurred_copy.h"
 #include "ui/bubble_shape.h"
@@ -1131,6 +1133,92 @@ TEST(EmbeddedHostTest, IconFilesPreloadOnThePool)
     EXPECT_EQ(bitmap.width(), 128);
     EXPECT_GT(bitmap.alpha(64, 64), 0);
     EXPECT_TRUE(themeIconBitmap("/no/such/folder/AppIcon.icns", 64, 2).isNull());
+}
+
+// A drawing of a rectangle on the left or the right half of a 20 px icon.
+static void writeHalfIcon(const std::string& file, bool left)
+{
+    std::ofstream(file) << "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20\" height=\"20\" viewBox=\"0 0 20 20\">"
+                        << "<rect x=\"" << (left ? 0 : 10) << "\" width=\"10\" height=\"20\"/></svg>";
+}
+
+// Whether the icon drawn now has its rectangle on the left.
+static bool drawnLeft(const std::string& name)
+{
+    const Bitmap bitmap = themeIconBitmap(name, 20, 1);
+    EXPECT_FALSE(bitmap.isNull()) << name;
+    if (bitmap.isNull())
+        return false;
+    EXPECT_NE(bitmap.alpha(5, 10) > 0, bitmap.alpha(15, 10) > 0) << name;
+    return bitmap.alpha(5, 10) > 0;
+}
+
+// An update replaces an icon's file under the same name: a reload draws the
+// new file, also when the pool was drawing the old one as it came.
+TEST(EmbeddedHostTest, ReloadedThemeIconsDrawTheirNewFiles)
+{
+    char pattern[] = "/tmp/danphe-reloaded-icon-XXXXXX";
+    const std::filesystem::path root = mkdtemp(pattern);
+    const std::string file = (root / "mark.svg").string();
+    writeHalfIcon(file, true);
+    EXPECT_TRUE(drawnLeft(file));
+
+    // Drawn once, it comes from the cache until the reload.
+    writeHalfIcon(file, false);
+    EXPECT_TRUE(drawnLeft(file));
+    const uint64_t generation = themeIconsGeneration();
+    reloadThemeIcons();
+    EXPECT_GT(themeIconsGeneration(), generation);
+    EXPECT_FALSE(drawnLeft(file));
+
+    // The pool reads the file, which is replaced before its drawing is
+    // stored: the drawing is dropped, and the new file drawn.
+    writeHalfIcon(file, true);
+    reloadThemeIcons();
+    bool done = false;
+    preloadThemeIcons({file}, 20, 1, [&done] { done = true; });
+    std::this_thread::sleep_for(200ms);
+    writeHalfIcon(file, false);
+    reloadThemeIcons();
+    for (int i = 0; i < 400 && !done; ++i)
+        runLoop(5ms);
+    EXPECT_TRUE(done);
+    EXPECT_FALSE(drawnLeft(file));
+    std::filesystem::remove_all(root);
+}
+
+// An update that only changes icons, as one of the icon theme, leaves the
+// desktop entries as they were; dpkg's trigger then writes the theme's
+// icon-theme.cache again, and the icons are read again.
+TEST(EmbeddedHostTest, ThemeIconsReloadWhenTheIconCacheIsWritten)
+{
+    // A theme in the account's home, which tests/isolate.py makes an empty
+    // one of the test's own.
+    const char* home = std::getenv("HOME");
+    if (!home || home == danphe::base::paths::home())
+        GTEST_SKIP() << "writes into the account's home: run it through ctest";
+    namespace fs = std::filesystem;
+    const fs::path base = fs::path(danphe::base::paths::home()) / ".icons" / "hicolor";
+    fs::create_directories(base / "scalable" / "actions");
+    std::ofstream(base / "index.theme") << "[Icon Theme]\nName=Hicolor\nDirectories=scalable/actions\n\n"
+                                           "[scalable/actions]\nSize=16\nMinSize=8\nMaxSize=512\nType=Scalable\n"
+                                           "Context=Actions\n";
+    const std::string name = "org.example.reloaded";
+    const std::string file = (base / "scalable" / "actions" / (name + ".svg")).string();
+    writeHalfIcon(file, true);
+    reloadThemeIcons();
+    ASSERT_EQ(themeIconPath(name, 20), file);
+    EXPECT_TRUE(drawnLeft(name));
+
+    writeHalfIcon(file, false);
+    EXPECT_TRUE(drawnLeft(name));
+    const uint64_t generation = themeIconsGeneration();
+    std::ofstream(base / "icon-theme.cache") << "rewritten";
+    for (int i = 0; i < 400 && themeIconsGeneration() == generation; ++i)
+        runLoop(5ms);
+    EXPECT_GT(themeIconsGeneration(), generation);
+    EXPECT_FALSE(drawnLeft(name));
+    fs::remove_all(fs::path(danphe::base::paths::home()) / ".icons");
 }
 
 TEST(EmbeddedHostTest, LabelWrapsAnywhereWithFixedLineHeight)

@@ -17,6 +17,8 @@ namespace {
 
 struct FileIcons
 {
+    // The icon cache's generation the loaded rasters belong to.
+    uint64_t generation = 0;
     std::set<std::string> loaded;
     std::map<std::string, std::vector<std::function<void()>>> loading;
 };
@@ -37,14 +39,23 @@ std::string keyFor(const std::string &name, int size, double scale)
 bool load(const std::string &name, int size, double scale, std::function<void()> ready)
 {
     FileIcons &icons = fileIcons();
+    // The icons were reloaded, as after an update replaced their files: the
+    // rasters are gone from the cache and are read again on the pool.
+    if (icons.generation != ui::themeIconsGeneration()) {
+        icons.generation = ui::themeIconsGeneration();
+        icons.loaded.clear();
+    }
     const std::string key = keyFor(name, size, scale);
     if (icons.loaded.contains(key))
         return true;
     if (!icons.loading.contains(key)) {
         icons.loading[key];
-        ui::preloadThemeIcons({name}, size, scale, [key] {
+        ui::preloadThemeIcons({name}, size, scale, [key, generation = icons.generation] {
             FileIcons &icons = fileIcons();
-            icons.loaded.insert(key);
+            // A raster read before a reload is not kept; whoever waits
+            // asks again.
+            if (generation == ui::themeIconsGeneration())
+                icons.loaded.insert(key);
             const auto found = icons.loading.find(key);
             if (found == icons.loading.end())
                 return;

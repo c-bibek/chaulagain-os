@@ -225,6 +225,32 @@ TEST(ApplicationRegistryTest, WatchesADirectoryOnceItCanBeWatched)
     EXPECT_NE(registry->byId("org.example.Edit"), nullptr);
 }
 
+// An update moves every file of a package into place again, as dpkg does from
+// a .dpkg-new beside it, also an entry that stays as it was: the registry
+// changes, so the shell reads the icons the update may have replaced.
+TEST(ApplicationRegistryTest, ChangesWhenAnUpdateMovesTheSameEntryIntoPlace)
+{
+    file::TemporaryDirectory directory(std::filesystem::temp_directory_path().string(), "danphe-test-");
+    ASSERT_TRUE(directory.isValid());
+    const std::string path = directory.path() + "/org.example.Edit.desktop";
+    const std::string contents = launcherEntry("Edit", "org.example.Edit");
+    ASSERT_TRUE(file::writeAtomically(path, contents));
+
+    EventLoop loop;
+    std::unique_ptr<ApplicationRegistry> registry = ApplicationRegistry::create(loop, {directory.path()});
+    ASSERT_TRUE(waitForScan(loop, *registry, 5s));
+    ASSERT_NE(registry->byId("org.example.Edit"), nullptr);
+
+    // Unpacked beside the entry first, which is a change of its own.
+    ASSERT_TRUE(file::writeAtomically(path + ".dpkg-new", contents));
+    ASSERT_TRUE(waitForScan(loop, *registry, 5s));
+    // And a scan queued behind it, were there one.
+    waitForScan(loop, *registry, 500ms);
+    std::filesystem::rename(path + ".dpkg-new", path);
+    EXPECT_TRUE(waitForScan(loop, *registry, 5s));
+    EXPECT_NE(registry->byId("org.example.Edit"), nullptr);
+}
+
 TEST(DesktopEntryTest, KeepsEmptyQuotedArguments)
 {
     EXPECT_EQ(DesktopEntry::parseExec(R"(app --title "" '' --next %f)"),

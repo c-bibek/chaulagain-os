@@ -16,7 +16,12 @@
 #include "include/core/SkImage.h"
 #include "include/core/SkRefCnt.h"
 
+#include "base/file_watcher.h"
 #include "ui/geometry.h"
+
+namespace danphe::base {
+class EventLoop;
+} // namespace danphe::base
 
 namespace danphe::ui {
 
@@ -61,8 +66,14 @@ public:
     static sk_sp<SkImage> renderSvgData(sk_sp<SkData> data, int width, int height);
     // An application's own single-colour glyph, drawn as the built-in ones.
     void registerGlyph(const std::string& name, std::string svg);
-    // Reads the themes again at the next lookup; rasterised images stay.
+    // Reads the themes again at the next lookup, and draws again what was
+    // drawn from their files and from SVG files, which an update may have
+    // replaced; the glyphs stay. The windows paint again. Done on its own
+    // once a theme's icon-theme.cache is written again.
     void reload();
+    // Goes up at every reload: what was preloaded before is to be preloaded
+    // again.
+    uint64_t generation() const { return m_generation; }
     // Drops the icons drawn with a date, after the day, the language or the
     // font changed; the next lookup draws them again.
     void forgetDated();
@@ -140,6 +151,9 @@ private:
     sk_sp<SkImage> datedIcon(const Resolved& resolved, const std::string& key, int size, int pixels);
     void watchDate();
     void armDateTimer();
+    // Follows the icon-theme.cache of each of the theme's bases.
+    void watchCaches(const IconTheme& theme);
+    void cacheChanged();
     std::unordered_map<std::string, std::string> m_glyphs;
     sk_sp<SkImage> cached(const std::string& key);
     void store(const std::string& key, sk_sp<SkImage> image);
@@ -154,6 +168,12 @@ private:
     // midnight, after a suspend that passed it, and whenever the system time
     // is set.
     int m_dateFd = -1;
+    uint64_t m_generation = 0;
+    // By theme base, on the application's loop.
+    std::unordered_map<std::string, base::FileWatch> m_cacheWatches;
+    base::EventLoop* m_watchLoop = nullptr;
+    // Waits for the last cache an install writes.
+    int m_cacheTimer = 0;
 };
 
 } // namespace danphe::ui

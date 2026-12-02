@@ -103,6 +103,11 @@ void reloadThemeIcons()
     IconLoader::instance().reload();
 }
 
+uint64_t themeIconsGeneration()
+{
+    return IconLoader::instance().generation();
+}
+
 Bitmap themeIconBitmap(const std::string& name, int size, double scale)
 {
     const sk_sp<SkImage> image = IconLoader::instance().themeIcon(name, size, scale);
