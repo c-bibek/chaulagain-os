@@ -1,0 +1,17 @@
+#!/bin/sh
+set -e
+
+# The firewall reads /usr/lib/danphe/firewall.d/*.nft: reload it, so the port
+# opens or closes right away. One atomic reload, as the ruleset starts with
+# "flush ruleset".
+case "$1" in
+    configure)
+        if [ -d /run/systemd/system ] && systemctl is-active --quiet nftables.service; then
+            systemctl reload nftables.service || true
+        fi
+        ;;
+esac
+
+#DEBHELPER#
+
+exit 0

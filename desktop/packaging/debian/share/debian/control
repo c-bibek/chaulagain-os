@@ -1,0 +1,34 @@
+Source: danphe-share
+Section: net
+Priority: optional
+Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
+Build-Depends: cargo,
+               cmake,
+               debhelper-compat (= 13),
+               danphe-toolkit,
+               libdbus-1-dev,
+               pkgconf,
+               protobuf-compiler,
+               rustc
+Standards-Version: 4.7.2
+Homepage: https://github.com/c-bibek/chaulagain-os
+
+Package: danphe-share
+Architecture: any
+Depends: bluez,
+         danphe-toolkit,
+         xdg-utils,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Recommends: network-manager
+Description: send files to phones and computers nearby, and receive from them
+ Danphe Share makes this computer show up in the share screens of phones
+ nearby, with nothing to install on the phone, and sends files to phones that
+ have their Receive screen open. Every transfer asks first, with a PIN to
+ compare; files go to Downloads, links open in the browser and text goes onto
+ the clipboard.
+ .
+ Its window shows the devices nearby to drop files on, what was received and
+ sent, and who can see this computer: no one, everyone for ten minutes, or
+ everyone. A background service keeps the computer findable without the
+ window open.
