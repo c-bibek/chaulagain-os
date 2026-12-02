@@ -162,6 +162,50 @@ TEST_F(DockTest, LoadsThePinsAndForgetsUninstalledOnes)
     EXPECT_TRUE(settings.boolValue("Dock/MinimizedArea"));
 }
 
+TEST_F(DockTest, MovesAChromiumPinToDanpheBrowser)
+{
+    // Danphe Browser hides Chromium's entry: the pin follows it, in its place.
+    applications.addSimple("danphe-browser", "Danphe Browser", "danphe-browser");
+    applications.scan();
+    start("[Dock]\nPinned=files, chromium, terminal\n");
+    EXPECT_EQ(ids(), (std::vector<std::string>{DockModel::kLaunchpadId, "files", "danphe-browser", "terminal"}));
+    EXPECT_EQ(savedPins(), (std::vector<std::string>{"files", "danphe-browser", "terminal"}));
+}
+
+TEST_F(DockTest, KeepsAChromiumPinWhileChromiumIsThere)
+{
+    applications.addSimple("chromium", "Chromium");
+    applications.addSimple("danphe-browser", "Danphe Browser");
+    applications.scan();
+    start("[Dock]\nPinned=chromium, files, danphe-browser\n");
+    EXPECT_EQ(ids(), (std::vector<std::string>{DockModel::kLaunchpadId, "chromium", "files", "danphe-browser"}));
+}
+
+TEST_F(DockTest, DropsAChromiumPinBesideDanpheBrowser)
+{
+    applications.addSimple("danphe-browser", "Danphe Browser");
+    applications.scan();
+    start("[Dock]\nPinned=danphe-browser, chromium, files\n");
+    EXPECT_EQ(ids(), (std::vector<std::string>{DockModel::kLaunchpadId, "danphe-browser", "files"}));
+    EXPECT_EQ(savedPins(), (std::vector<std::string>{"danphe-browser", "files"}));
+}
+
+TEST_F(DockTest, MovesTheChromiumPinWhenDanpheBrowserArrives)
+{
+    applications.addSimple("chromium", "Chromium");
+    applications.scan();
+    start("[Dock]\nPinned=files, chromium, terminal\n");
+    // As an update does: Danphe Browser comes, and Chromium's entry goes.
+    applications.addSimple("danphe-browser", "Danphe Browser", "danphe-browser");
+    applications.remove("chromium");
+    applications.scan();
+    const std::vector<std::string> moved{DockModel::kLaunchpadId, "files", "danphe-browser", "terminal"};
+    ASSERT_TRUE(test::runUntil([&] { return ids() == moved; }, std::chrono::seconds(6)));
+    EXPECT_EQ(model().at(2).iconName, "danphe-browser");
+    EXPECT_TRUE(model().at(2).isPinned);
+    EXPECT_EQ(savedPins(), (std::vector<std::string>{"files", "danphe-browser", "terminal"}));
+}
+
 TEST_F(DockTest, KeepsAPinnedBundleWhileItIsGone)
 {
     const std::string bundle = "/run/media/Image/Editor.app";
