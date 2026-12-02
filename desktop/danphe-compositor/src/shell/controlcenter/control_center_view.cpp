@@ -17,6 +17,7 @@
 #include "ui/theme.h"
 #include "ui/window.h"
 
+using danphe::i18n::format;
 using danphe::i18n::tr;
 
 namespace danphe::shell {
@@ -44,6 +45,17 @@ ControlCenterView::ControlCenterView(ControlCenterServices &services)
     m_bluetooth->onDetail = [this] {
         if (onBluetoothDetail)
             onBluetoothDetail();
+    };
+
+    m_share = addChild<CardItem>();
+    m_share->setArtwork("share");
+    m_share->setTitle(tr("Danphe Share"));
+    // Hides this computer while shown, else shows it for ten minutes.
+    m_share->onClicked = [this] { m_services.setShareMode(m_share->isChecked() ? "no-one" : "ten-minutes"); };
+    m_share->setHasDetail(true);
+    m_share->onDetail = [this] {
+        if (onShareDetail)
+            onShareDetail();
     };
 
     m_darkMode = addChild<CardItem>();
@@ -103,6 +115,7 @@ void ControlCenterView::retranslate()
 {
     m_wireless->setTitle(tr("Wi-Fi"));
     m_bluetooth->setTitle(tr("Bluetooth"));
+    m_share->setTitle(tr("Danphe Share"));
     m_darkMode->setTitle(tr("Dark Mode"));
     m_doNotDisturb->setTitle(tr("Do Not Disturb"));
     m_camera->setTitle(tr("Camera"));
@@ -129,6 +142,11 @@ void ControlCenterView::refresh()
     m_bluetooth->setVisible(m_services.bluetoothAvailable());
     m_bluetooth->setChecked(m_services.bluetoothEnabled());
     m_bluetooth->setStatus(m_bluetooth->isChecked() ? tr("On") : tr("Off"));
+
+    const ShareStatus share = m_services.share();
+    m_share->setVisible(share.available);
+    m_share->setChecked(share.visible);
+    m_share->setStatus(shareStatusText(share));
 
     m_darkMode->setChecked(ui::Theme::current().darkMode);
     m_darkMode->setStatus(m_darkMode->isChecked() ? tr("On") : tr("Off"));
@@ -160,10 +178,10 @@ double ControlCenterView::layoutHeight() const
     std::vector<double> heights;
     if (m_users->isVisible())
         heights.push_back(m_users->heightForWidth(width));
-    int cards = 0;
-    for (const CardItem *card : {m_wireless, m_bluetooth, m_darkMode, m_doNotDisturb, m_camera, m_microphone})
-        cards += card->isVisible();
-    const int rows = (cards + 1) / 2;
+    int shown = 0;
+    for (const CardItem *card : cards())
+        shown += card->isVisible();
+    const int rows = (shown + 1) / 2;
     if (rows > 0)
         heights.push_back(rows * CardItem::kHeight + (rows - 1) * kGap);
     heights.push_back(MediaTile::kHeight);
@@ -175,6 +193,11 @@ double ControlCenterView::layoutHeight() const
     for (double value : heights)
         height += value;
     return height + (heights.size() - 1) * kGap;
+}
+
+std::array<CardItem *, 7> ControlCenterView::cards() const
+{
+    return {m_wireless, m_bluetooth, m_share, m_darkMode, m_doNotDisturb, m_camera, m_microphone};
 }
 
 double ControlCenterView::windowHeight(double scale) const
@@ -205,7 +228,8 @@ void ControlCenterView::layout()
 
     const double cellWidth = (width - kGap) / 2;
     int index = 0;
-    for (CardItem *card : {m_wireless, m_bluetooth, m_darkMode, m_doNotDisturb, m_camera, m_microphone}) {
+    // An odd card out sits alone at the start of the last row.
+    for (CardItem *card : cards()) {
         if (!card->isVisible())
             continue;
         const int row = index / 2;
@@ -362,6 +386,29 @@ void ControlCenterPager::layout()
         m_detail->setOpacity(m_progress);
         m_detail->setTransform({{snapped(kSlide * (1 - m_progress)), 0}, 1});
     }
+}
+
+std::string shareStatusText(const ShareStatus &share)
+{
+    switch (share.activity) {
+    case ShareStatus::Activity::Asking:
+        // TRANSLATORS: Danphe Share's card while a device nearby asks to send something here.
+        return share.peer.empty() ? tr("Wants to send") : format(tr("{peer} wants to send"), {{"peer", share.peer}});
+    case ShareStatus::Activity::Waiting:
+        return tr("Waiting to accept");
+    case ShareStatus::Activity::Receiving:
+        return format(tr("Receiving · {percent}%"), {{"percent", std::to_string(share.percent)}});
+    case ShareStatus::Activity::Sending:
+        return format(tr("Sending · {percent}%"), {{"percent", std::to_string(share.percent)}});
+    case ShareStatus::Activity::None:
+        break;
+    }
+    if (!share.visible)
+        return tr("Hidden");
+    if (share.secondsLeft == 0)
+        return tr("Everyone");
+    // TRANSLATORS: Danphe Share's card while this computer shows for a while, such as "Everyone · 8 min".
+    return format(tr("Everyone · {minutes} min"), {{"minutes", std::to_string((share.secondsLeft + 59) / 60)}});
 }
 
 std::string volumeIconName(bool hasSink, double volume)

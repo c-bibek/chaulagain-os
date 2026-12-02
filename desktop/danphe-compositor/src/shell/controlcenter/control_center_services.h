@@ -89,6 +89,46 @@ struct DeviceUser {
     bool operator==(const DeviceUser &) const = default;
 };
 
+// A device Danphe Share can send to.
+struct ShareDevice {
+    std::string id;
+    std::string name;
+    // "phone", "tablet", "laptop" or "unknown".
+    std::string kind;
+
+    bool operator==(const ShareDevice &) const = default;
+};
+
+struct ShareStatus {
+    enum class Activity {
+        None,
+        // A device nearby asks to send something here.
+        Asking,
+        // Something sent waits for the other device to accept it.
+        Waiting,
+        Receiving,
+        Sending,
+    };
+
+    // False while Danphe Share is neither running nor installed.
+    bool available = false;
+    // Whether phones nearby can see this computer now.
+    bool visible = false;
+    // "everyone", "ten-minutes" or "no-one".
+    std::string mode;
+    // Of the ten minutes; 0 when not timed.
+    uint64_t secondsLeft = 0;
+    std::vector<ShareDevice> devices;
+    // The transfer that needs the user first, else the newest under way.
+    Activity activity = Activity::None;
+    // The other device of the activity.
+    std::string peer;
+    // Of a transfer receiving or sending, from 0 to 100.
+    int percent = 0;
+
+    bool operator==(const ShareStatus &) const = default;
+};
+
 // Setters return at once; the change comes back through `changed`.
 class ControlCenterServices
 {
@@ -153,12 +193,25 @@ public:
 
     virtual void openSettings(const std::vector<std::string> &arguments) = 0;
 
+    // Danphe Share; unavailable unless overridden.
+    virtual ShareStatus share() const { return {}; }
+    virtual void setShareMode(const std::string &) {}
+    // Shows this computer for ten minutes from now, in the "ten-minutes" mode.
+    virtual void showShareForTenMinutes() {}
+    virtual void startShareDiscovery() {}
+    virtual void stopShareDiscovery() {}
+    // Starts the Danphe Share app, such as with {"--page", "nearby"}.
+    virtual void openShare(const std::vector<std::string> &) {}
+
     base::Signal<> changed;
     base::Signal<const std::string &, const std::string &> vpnFailed;
     std::function<std::vector<DeviceUser>()> deviceUsersSource;
 };
 
 std::string volumeIconName(bool hasSink, double volume);
+// Danphe Share's card: a transfer under way, else whether phones see this
+// computer, and for how many more minutes.
+std::string shareStatusText(const ShareStatus &share);
 
 } // namespace danphe::shell
 

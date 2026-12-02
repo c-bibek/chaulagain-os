@@ -87,6 +87,7 @@ private:
     void updateWindow(Panel panel);
     void resizeControlCenter();
     void showDetail(Panel panel);
+    void showDetail(std::unique_ptr<StatusPanelView> page);
     void escape(Panel panel);
     double detailMaximumHeight() const;
     void fitToWorkArea(Panel panel);

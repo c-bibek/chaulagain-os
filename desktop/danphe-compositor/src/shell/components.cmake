@@ -148,6 +148,8 @@ add_library(danphe-shell-controlcenter STATIC
     src/shell/controlcenter/power_dialog.h
     src/shell/controlcenter/session_services.cpp
     src/shell/controlcenter/session_services.h
+    src/shell/controlcenter/share_client.cpp
+    src/shell/controlcenter/share_client.h
     src/shell/controlcenter/status_panel.cpp
     src/shell/controlcenter/status_panel.h
     src/shell/controlcenter/tiles.cpp

@@ -26,6 +26,7 @@
 #include "shell/controlcenter/control_center_view.h"
 #include "shell/controlcenter/level_slider.h"
 #include "shell/controlcenter/power_dialog.h"
+#include "shell/controlcenter/share_client.h"
 #include "shell/controlcenter/status_panel.h"
 #include "shell/controlcenter/tiles.h"
 #include "shell/osd/level_track.h"
@@ -35,6 +36,7 @@
 #include "shell/menubar/menu_bar.h"
 #include "shell/menubar/menu_bar_window.h"
 #include "shell/menubar/status_icon.h"
+#include "dbus_test_client.h"
 #include "shell_test_util.h"
 #include "temporary_directory.h"
 #include "ui/application.h"
@@ -123,6 +125,18 @@ public:
     std::string powerProfile() const override { return profile; }
     void setPowerProfile(const std::string &value) override { profile = value; changed(); }
     void openSettings(const std::vector<std::string> &arguments) override { settings.push_back(arguments); }
+    shell::ShareStatus share() const override { return shareStatus; }
+    void setShareMode(const std::string &mode) override
+    {
+        shareCalls.push_back("SetMode " + mode);
+        shareStatus.mode = mode;
+        shareStatus.visible = mode != "no-one";
+        changed();
+    }
+    void showShareForTenMinutes() override { shareCalls.push_back("ShowForTenMinutes"); }
+    void startShareDiscovery() override { shareCalls.push_back("StartDiscovery"); }
+    void stopShareDiscovery() override { shareCalls.push_back("StopDiscovery"); }
+    void openShare(const std::vector<std::string> &arguments) override { shareOpened.push_back(arguments); }
 
     bool hardware = true;
     bool wireless = true;
@@ -151,6 +165,9 @@ public:
     std::vector<std::string> media_;
     std::vector<shell::AudioOutput> outputList {{1, "Speakers", true}, {2, "HDMI", false}};
     std::vector<std::vector<std::string>> settings;
+    shell::ShareStatus shareStatus;
+    std::vector<std::string> shareCalls;
+    std::vector<std::vector<std::string>> shareOpened;
 };
 
 shell::WirelessNetwork network(const std::string &name, shell::WirelessNetwork::State state,
@@ -784,4 +801,294 @@ TEST_F(ControlCenterTest, TheBarsItemsOpenEveryPanel)
     }
     menuBar->removePanels(center);
     menuBar->setIndicators(nullptr);
+}
+
+TEST_F(ControlCenterTest, TheShareCardShowsWhileDanpheShareIsThereAndShowsOrHidesThisComputer)
+{
+    center->openPanel(Panel::ControlCenter, bar.get(), item(178));
+    frame();
+    shell::ControlCenterView *view = center->controlCenterView();
+    shell::CardItem *share = view->shareCard();
+    ASSERT_NE(nullptr, share);
+    EXPECT_FALSE(share->isVisible());
+    EXPECT_TRUE(share->hasDetail());
+    const int before = center->popupWindow(Panel::ControlCenter)->drawnBounds().height();
+    const ui::RectF wireless = view->wirelessCard()->geometry();
+    const double row = shell::CardItem::kHeight + 10;
+
+    services->shareStatus.available = true;
+    services->shareStatus.mode = "ten-minutes";
+    services->shareStatus.visible = true;
+    services->shareStatus.secondsLeft = 7 * 60 + 5;
+    services->changed();
+    test::runFor(std::chrono::milliseconds(5));
+    frame();
+    EXPECT_TRUE(share->isVisible());
+    EXPECT_TRUE(share->isChecked());
+    EXPECT_EQ("Everyone · 8 min", share->status());
+    // After Bluetooth, which moves the rest along; the seventh card sits
+    // alone in a fourth row.
+    EXPECT_EQ(before + int(row), center->popupWindow(Panel::ControlCenter)->drawnBounds().height());
+    EXPECT_DOUBLE_EQ(wireless.x, share->geometry().x);
+    EXPECT_DOUBLE_EQ(wireless.y + row, share->geometry().y);
+    EXPECT_DOUBLE_EQ(wireless.width, share->geometry().width);
+    EXPECT_DOUBLE_EQ(share->geometry().y, view->darkModeCard()->geometry().y);
+    EXPECT_DOUBLE_EQ(view->bluetoothCard()->geometry().x, view->darkModeCard()->geometry().x);
+    EXPECT_DOUBLE_EQ(wireless.y + 2 * row, view->cameraCard()->geometry().y);
+    EXPECT_DOUBLE_EQ(view->bluetoothCard()->geometry().x, view->cameraCard()->geometry().x);
+    EXPECT_NEAR(view->cameraCard()->geometry().y + 2 * row, view->media()->geometry().y, 0.01);
+
+    clickPlate(share);
+    test::runFor(std::chrono::milliseconds(5));
+    EXPECT_EQ((std::vector<std::string> {"SetMode no-one"}), services->shareCalls);
+    EXPECT_FALSE(share->isChecked());
+    EXPECT_EQ("Hidden", share->status());
+    EXPECT_FALSE(center->controlCenterPager()->isShowingDetail());
+    clickPlate(share);
+    test::runFor(std::chrono::milliseconds(5));
+    EXPECT_EQ((std::vector<std::string> {"SetMode no-one", "SetMode ten-minutes"}), services->shareCalls);
+    EXPECT_TRUE(share->isChecked());
+
+    const auto shown = [&](auto change) {
+        change(services->shareStatus);
+        services->changed();
+        test::runFor(std::chrono::milliseconds(5));
+        return share->status();
+    };
+    EXPECT_EQ("Everyone", shown([](shell::ShareStatus &status) {
+                  status.mode = "everyone";
+                  status.secondsLeft = 0;
+              }));
+    EXPECT_EQ("Receiving · 64%", shown([](shell::ShareStatus &status) {
+                  status.activity = shell::ShareStatus::Activity::Receiving;
+                  status.percent = 64;
+              }));
+    EXPECT_EQ("Sending · 64%",
+              shown([](shell::ShareStatus &status) { status.activity = shell::ShareStatus::Activity::Sending; }));
+    EXPECT_EQ("Waiting to accept",
+              shown([](shell::ShareStatus &status) { status.activity = shell::ShareStatus::Activity::Waiting; }));
+    EXPECT_EQ("Asha's phone wants to send", shown([](shell::ShareStatus &status) {
+                  status.activity = shell::ShareStatus::Activity::Asking;
+                  status.peer = "Asha's phone";
+              }));
+
+    shell::ShareStatus timed;
+    timed.visible = true;
+    timed.secondsLeft = 480;
+    EXPECT_EQ("Everyone · 8 min", shell::shareStatusText(timed));
+    timed.secondsLeft = 481;
+    EXPECT_EQ("Everyone · 9 min", shell::shareStatusText(timed));
+    timed.secondsLeft = 1;
+    EXPECT_EQ("Everyone · 1 min", shell::shareStatusText(timed));
+    timed.visible = false;
+    EXPECT_EQ("Hidden", shell::shareStatusText(timed));
+
+    services->shareStatus.available = false;
+    services->changed();
+    test::runFor(std::chrono::milliseconds(5));
+    frame();
+    EXPECT_FALSE(share->isVisible());
+    EXPECT_EQ(before, center->popupWindow(Panel::ControlCenter)->drawnBounds().height());
+    EXPECT_DOUBLE_EQ(wireless.y + row, view->darkModeCard()->geometry().y);
+    EXPECT_DOUBLE_EQ(wireless.x, view->darkModeCard()->geometry().x);
+}
+
+TEST_F(ControlCenterTest, TheSharePanelPicksWhoSeesThisComputerAndListsTheDevicesNearby)
+{
+    services->shareStatus.available = true;
+    services->shareStatus.mode = "ten-minutes";
+    services->shareStatus.visible = true;
+    services->shareStatus.secondsLeft = 300;
+    center->openPanel(Panel::ControlCenter, bar.get(), item(178));
+    frame();
+    shell::ControlCenterView *view = center->controlCenterView();
+    shell::ControlCenterPager *pager = center->controlCenterPager();
+    shell::ShellWindow *window = center->popupWindow(Panel::ControlCenter);
+    clickView(Panel::ControlCenter, view->shareCard());
+    frames(std::chrono::milliseconds(400));
+    auto *panel = dynamic_cast<shell::SharePanel *>(pager->detailPage());
+    ASSERT_NE(nullptr, panel);
+    EXPECT_TRUE(pager->isShowingDetail());
+    EXPECT_TRUE(panel->isDiscovering());
+    EXPECT_EQ((std::vector<std::string> {"ShowForTenMinutes", "StartDiscovery"}), services->shareCalls);
+    const auto *link = static_cast<const ui::Label *>(panel->settingsLink()->children().front().get());
+    EXPECT_EQ("Open Danphe Share", link->text());
+
+    ASSERT_EQ(3u, panel->modeRows().size());
+    EXPECT_FALSE(panel->modeRows()[0]->isActive());
+    EXPECT_TRUE(panel->modeRows()[1]->isActive());
+    EXPECT_FALSE(panel->modeRows()[2]->isActive());
+    EXPECT_EQ(320 - 2 * 6, panel->modeRows()[0]->geometry().width);
+    EXPECT_TRUE(panel->deviceRows().empty());
+    EXPECT_TRUE(panel->emptyLabel()->isVisible());
+    EXPECT_EQ("Looking for devices nearby…", panel->emptyLabel()->text());
+    EXPECT_EQ(base::Rect(1440 - 320 - 6, 38, 320, int(std::lround(panel->shownBottom()))), window->drawnBounds());
+    EXPECT_LE(panel->emptyLabel()->mapToWindow({0, panel->emptyLabel()->geometry().height}).y,
+              panel->footerLineY());
+
+    clickView(Panel::ControlCenter, panel->modeRows()[2]);
+    test::runFor(std::chrono::milliseconds(5));
+    EXPECT_EQ("SetMode everyone", services->shareCalls.back());
+    EXPECT_TRUE(panel->modeRows()[2]->isActive());
+    EXPECT_FALSE(panel->modeRows()[1]->isActive());
+    clickView(Panel::ControlCenter, panel->modeRows()[0]);
+    test::runFor(std::chrono::milliseconds(5));
+    EXPECT_EQ("SetMode no-one", services->shareCalls.back());
+    EXPECT_TRUE(panel->modeRows()[0]->isActive());
+
+    services->shareStatus.devices = {{"a", "Asha's phone", "phone"},
+                                     {"b", "Kitchen tablet", "tablet"},
+                                     {"c", "Office laptop", "laptop"}};
+    services->changed();
+    test::runFor(std::chrono::milliseconds(5));
+    frames(std::chrono::milliseconds(400));
+    ASSERT_EQ(3u, panel->deviceRows().size());
+    EXPECT_FALSE(panel->emptyLabel()->isVisible());
+    EXPECT_EQ(320 - 2 * 6, panel->deviceRows()[0]->geometry().width);
+    expectFooterGaps(panel, panel->deviceRows().back());
+    EXPECT_EQ(int(std::lround(panel->shownBottom())), window->drawnBounds().height());
+
+    clickView(Panel::ControlCenter, panel->deviceRows()[1]);
+    test::runFor(std::chrono::milliseconds(20));
+    EXPECT_FALSE(center->isOpen(Panel::ControlCenter));
+    EXPECT_EQ((std::vector<std::vector<std::string>> {{"--page", "nearby"}}), services->shareOpened);
+    EXPECT_EQ(1, std::count(services->shareCalls.begin(), services->shareCalls.end(), "StopDiscovery"));
+    EXPECT_EQ("StopDiscovery", services->shareCalls.back());
+
+    // Hidden from everyone: opening the panel does not show this computer.
+    services->shareCalls.clear();
+    center->openPanel(Panel::ControlCenter, bar.get(), item(178));
+    frame();
+    view = center->controlCenterView();
+    pager = center->controlCenterPager();
+    clickView(Panel::ControlCenter, view->shareCard());
+    frames(std::chrono::milliseconds(400));
+    ASSERT_NE(nullptr, dynamic_cast<shell::SharePanel *>(pager->detailPage()));
+    EXPECT_EQ((std::vector<std::string> {"StartDiscovery"}), services->shareCalls);
+    key(KEY_ESC);
+    test::runFor(std::chrono::milliseconds(20));
+    EXPECT_TRUE(center->isOpen(Panel::ControlCenter));
+    EXPECT_EQ((std::vector<std::string> {"StartDiscovery", "StopDiscovery"}), services->shareCalls);
+    frames(std::chrono::milliseconds(420));
+    EXPECT_EQ(nullptr, pager->detailPage());
+    EXPECT_EQ((std::vector<std::string> {"StartDiscovery", "StopDiscovery"}), services->shareCalls);
+
+    clickView(Panel::ControlCenter, view->shareCard());
+    frames(std::chrono::milliseconds(400));
+    panel = dynamic_cast<shell::SharePanel *>(pager->detailPage());
+    ASSERT_NE(nullptr, panel);
+    clickView(Panel::ControlCenter, panel->settingsLink());
+    test::runFor(std::chrono::milliseconds(20));
+    EXPECT_FALSE(center->isOpen(Panel::ControlCenter));
+    EXPECT_EQ((std::vector<std::string> {}), services->shareOpened.back());
+    EXPECT_TRUE(services->settings.empty());
+}
+
+TEST(ShareClientTest, PicksTheTransferThatNeedsTheUserFirst)
+{
+    using Activity = shell::ShareStatus::Activity;
+    EXPECT_FALSE(shell::ShareClient::parseState("not json"));
+    EXPECT_FALSE(shell::ShareClient::parseState("[]"));
+
+    const auto asking = shell::ShareClient::parseState(
+            R"({"mode":"no-one","visible":false,"visibleUntil":0,"now":5,"transfers":[)"
+            R"({"direction":"out","peer":"Tab","state":"transferring","totalBytes":10,"doneBytes":5},)"
+            R"({"direction":"in","peer":"Asha's phone","state":"asking"},)"
+            R"({"direction":"out","peer":"Old","state":"done"}]})");
+    ASSERT_TRUE(asking);
+    EXPECT_EQ(Activity::Asking, asking->activity);
+    EXPECT_EQ("Asha's phone", asking->peer);
+    EXPECT_FALSE(asking->visible);
+    EXPECT_EQ("no-one", asking->mode);
+    EXPECT_EQ(0u, asking->secondsLeft);
+
+    const auto sending = shell::ShareClient::parseState(
+            R"({"transfers":[{"direction":"out","peer":"Tab","state":"transferring","totalBytes":10,"doneBytes":5},)"
+            R"({"direction":"out","peer":"Old","state":"waiting"}]})");
+    ASSERT_TRUE(sending);
+    EXPECT_EQ(Activity::Sending, sending->activity);
+    EXPECT_EQ(50, sending->percent);
+
+    const auto waiting = shell::ShareClient::parseState(
+            R"({"mode":"everyone","visible":true,"transfers":[{"direction":"out","peer":"Tab","state":"waiting"},)"
+            R"({"direction":"in","peer":"Old","state":"failed"}],"devices":[{"id":"x","name":"Tab"}]})");
+    ASSERT_TRUE(waiting);
+    EXPECT_EQ(Activity::Waiting, waiting->activity);
+    EXPECT_TRUE(waiting->visible);
+    ASSERT_EQ(1u, waiting->devices.size());
+    EXPECT_EQ((shell::ShareDevice {"x", "Tab", "unknown"}), waiting->devices[0]);
+
+    const auto idle = shell::ShareClient::parseState(
+            R"({"mode":"ten-minutes","visible":true,"visibleUntil":1600,"now":1000,"transfers":[)"
+            R"({"direction":"in","peer":"Old","state":"done"}]})");
+    ASSERT_TRUE(idle);
+    EXPECT_EQ(Activity::None, idle->activity);
+    EXPECT_EQ(600u, idle->secondsLeft);
+}
+
+TEST(ShareClientTest, FollowsTheServiceWhileItRunsAndCallsIt)
+{
+    base::dbus::Connection *bus = base::dbus::Connection::session(core::mainLoop());
+    if (!bus)
+        GTEST_SKIP() << "no session bus";
+    std::string state = R"({"deviceName":"Desk","mode":"ten-minutes","visible":true,"visibleUntil":1000300,)"
+                        R"("now":1000000,"transfers":[],"devices":[{"id":"a","name":"Asha's phone","kind":"phone",)"
+                        R"("via":"wifi"}],"discovering":true,"settings":{},"restartPending":false})";
+    shell::ShareClient client(bus);
+    int changes = 0;
+    base::Subscription subscription = client.changed.connect([&] { ++changes; });
+    test::runFor(std::chrono::milliseconds(50));
+    // Neither running nor installed here.
+    EXPECT_FALSE(client.status().available);
+    client.setMode("everyone");
+
+    test::DBusTestClient service;
+    std::vector<std::string> calls;
+    base::dbus::Object object(service.connection.get(), shell::ShareClient::kPath, shell::ShareClient::kInterface);
+    object.addMethod("GetState", [&] { return state; });
+    object.addMethod("SetMode", [&](const std::string &mode) { calls.push_back("SetMode " + mode); });
+    object.addMethod("ShowForTenMinutes", [&] { calls.push_back("ShowForTenMinutes"); });
+    object.addMethod("StartDiscovery", [&] { calls.push_back("StartDiscovery"); });
+    object.addMethod("StopDiscovery", [&] { calls.push_back("StopDiscovery"); });
+    object.addSignal("StateChanged", "");
+    ASSERT_TRUE(object.publish());
+    ASSERT_TRUE(service.connection->requestName(shell::ShareClient::kService));
+
+    ASSERT_TRUE(test::runUntil([&] { return client.status().available; }));
+    shell::ShareStatus status = client.status();
+    EXPECT_TRUE(status.visible);
+    EXPECT_EQ("ten-minutes", status.mode);
+    EXPECT_NEAR(300, double(status.secondsLeft), 2);
+    ASSERT_EQ(1u, status.devices.size());
+    EXPECT_EQ((shell::ShareDevice {"a", "Asha's phone", "phone"}), status.devices[0]);
+    EXPECT_EQ(shell::ShareStatus::Activity::None, status.activity);
+    EXPECT_GT(changes, 0);
+
+    state = R"({"mode":"everyone","visible":true,"visibleUntil":0,"now":1000010,"devices":[],"transfers":[)"
+            R"({"id":"1","direction":"in","peer":"Asha's phone","state":"transferring","totalBytes":200,)"
+            R"("doneBytes":128}]})";
+    ASSERT_TRUE(object.emitSignal("StateChanged"));
+    ASSERT_TRUE(test::runUntil([&] { return client.status().mode == "everyone"; }));
+    status = client.status();
+    EXPECT_EQ(0u, status.secondsLeft);
+    EXPECT_TRUE(status.devices.empty());
+    EXPECT_EQ(shell::ShareStatus::Activity::Receiving, status.activity);
+    EXPECT_EQ(64, status.percent);
+    EXPECT_EQ("Asha's phone", status.peer);
+
+    client.setMode("no-one");
+    client.showForTenMinutes();
+    client.startDiscovery();
+    client.stopDiscovery();
+    ASSERT_TRUE(test::runUntil([&] { return calls.size() == 4; }));
+    EXPECT_EQ((std::vector<std::string> {"SetMode no-one", "ShowForTenMinutes", "StartDiscovery", "StopDiscovery"}),
+              calls);
+
+    service.connection->releaseName(shell::ShareClient::kService);
+    ASSERT_TRUE(test::runUntil([&] { return !client.status().available; }));
+    EXPECT_EQ("", client.status().mode);
+    // Gone and not installed: nothing is sent that would start it.
+    client.setMode("everyone");
+    test::runFor(std::chrono::milliseconds(50));
+    EXPECT_EQ(4u, calls.size());
 }

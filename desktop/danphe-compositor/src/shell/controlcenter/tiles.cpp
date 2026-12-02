@@ -140,6 +140,11 @@ void CardItem::setStatus(std::string status)
     }
 }
 
+std::string CardItem::status() const
+{
+    return m_status->text();
+}
+
 void CardItem::setHasDetail(bool detail)
 {
     if (detail == m_hasDetail)

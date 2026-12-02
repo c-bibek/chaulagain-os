@@ -5,6 +5,7 @@
 #ifndef DANPHE_SHELL_CONTROLCENTER_CONTROL_CENTER_VIEW_H_
 #define DANPHE_SHELL_CONTROLCENTER_CONTROL_CENTER_VIEW_H_
 
+#include <array>
 #include <functional>
 #include <memory>
 
@@ -38,6 +39,7 @@ public:
 
     CardItem *wirelessCard() const { return m_wireless; }
     CardItem *bluetoothCard() const { return m_bluetooth; }
+    CardItem *shareCard() const { return m_share; }
     CardItem *darkModeCard() const { return m_darkMode; }
     CardItem *doNotDisturbCard() const { return m_doNotDisturb; }
     CardItem *cameraCard() const { return m_camera; }
@@ -47,6 +49,7 @@ public:
 
     std::function<void()> onWirelessDetail;
     std::function<void()> onBluetoothDetail;
+    std::function<void()> onShareDetail;
     std::function<void()> onSoundDetail;
     std::function<void()> onHeightChanged;
 
@@ -55,11 +58,14 @@ protected:
 
 private:
     double layoutHeight() const;
+    // In the grid's order, hidden ones too.
+    std::array<CardItem *, 7> cards() const;
 
     ControlCenterServices &m_services;
     DeviceUsersTile *m_users;
     CardItem *m_wireless;
     CardItem *m_bluetooth;
+    CardItem *m_share;
     CardItem *m_darkMode;
     CardItem *m_doNotDisturb;
     CardItem *m_camera;

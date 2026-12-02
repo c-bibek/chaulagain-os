@@ -21,6 +21,7 @@
 #include "ui/theme.h"
 #include "ui/window.h"
 
+using danphe::i18n::format;
 using danphe::i18n::tr;
 using danphe::i18n::trNoop;
 
@@ -350,6 +351,10 @@ StatusPanelView::StatusPanelView(std::string title, std::string settingsText, st
     m_link->onClicked = [this] {
         if (onCloseRequested)
             onCloseRequested();
+        if (m_linkAction) {
+            m_linkAction();
+            return;
+        }
         m_services.openSettings(m_settingsPage.empty() ? std::vector<std::string>()
                                                        : std::vector<std::string> {"-m", m_settingsPage});
     };
@@ -367,6 +372,11 @@ void StatusPanelView::setTitles(std::string title, std::string settingsText)
     m_title->setText(std::move(title));
     m_link->setText(std::move(settingsText));
     requestLayout();
+}
+
+void StatusPanelView::setLinkAction(std::function<void()> action)
+{
+    m_linkAction = std::move(action);
 }
 
 void StatusPanelView::setTitleDetail(std::string detail)
@@ -1101,6 +1111,197 @@ void BatteryPanel::layoutBody(double top)
         row->setGeometry({kBackgroundMargin, y, kWidth - 2 * kBackgroundMargin, height});
         y += height + kListSpacing;
     }
+}
+
+static const char *const kShareModes[] = {"no-one", "ten-minutes", "everyone"};
+static const char *const kShareModeNames[] = {trNoop("No one"), trNoop("Everyone for 10 minutes"),
+                                              trNoop("Everyone")};
+// From the last mode's badge to the line, as from a list to the footer's.
+static constexpr double kShareLineAbove = 14;
+static constexpr double kShareLineBelow = 10;
+
+// From a row's edge to its badge's: more for a row with a detail line.
+static double badgeInset(const PanelRow *row)
+{
+    return (row->heightForWidth(kWidth) - kBadgeSize) / 2;
+}
+
+static std::string shareDeviceArtwork(const std::string &kind)
+{
+    if (kind == "tablet")
+        return panel::artwork("share-tablet");
+    if (kind == "laptop")
+        return panel::artwork("share-computer");
+    return panel::artwork("share-phone");
+}
+
+static std::string shareDeviceKind(const std::string &kind)
+{
+    if (kind == "phone")
+        return tr("Phone");
+    if (kind == "tablet")
+        return tr("Tablet");
+    if (kind == "laptop")
+        return tr("Computer");
+    return tr("Device");
+}
+
+SharePanel::SharePanel(ControlCenterServices &services)
+    : StatusPanelView(tr("Danphe Share"), tr("Open Danphe Share"), std::string(), services)
+{
+    setLinkAction([this] { this->services().openShare({}); });
+
+    m_modesHeading = body()->addChild<ui::Label>(tr("Who can see this computer"));
+    m_modesHeading->setWeight(kDemiBold);
+    for (size_t i = 0; i < std::size(kShareModes); ++i) {
+        PanelRow *row = body()->addChild<PanelRow>();
+        row->setArtwork(panel::artwork(std::string("share-") + kShareModes[i]));
+        row->setText(tr(kShareModeNames[i]));
+        row->onClicked = [this, i] { this->services().setShareMode(kShareModes[i]); };
+        m_modeRows.push_back(row);
+    }
+    m_separator = body()->addChild<Separator>();
+    // TRANSLATORS: the heading above the devices Danphe Share can send to.
+    m_nearbyHeading = body()->addChild<ui::Label>(tr("Nearby"));
+    m_nearbyHeading->setWeight(kDemiBold);
+    m_empty = body()->addChild<ui::Label>(tr("Looking for devices nearby…"));
+    m_empty->setWrap(true);
+    m_scroll = body()->addChild<ui::ScrollView>();
+    m_scroll->setScrollDirections(false, true);
+    m_list = m_scroll->setContent<PanelRowList>();
+    refresh();
+}
+
+SharePanel::~SharePanel()
+{
+    setShownForDiscovery(false);
+}
+
+void SharePanel::opened()
+{
+    // That mode shows this computer for ten minutes from each opening.
+    if (services().share().mode == "ten-minutes")
+        services().showShareForTenMinutes();
+    setShownForDiscovery(true);
+}
+
+void SharePanel::setShownForDiscovery(bool shown)
+{
+    if (shown == m_discovering)
+        return;
+    m_discovering = shown;
+    if (shown)
+        services().startShareDiscovery();
+    else
+        services().stopShareDiscovery();
+}
+
+void SharePanel::retranslate()
+{
+    setTitles(tr("Danphe Share"), tr("Open Danphe Share"));
+    m_modesHeading->setText(tr("Who can see this computer"));
+    for (size_t i = 0; i < m_modeRows.size(); ++i)
+        m_modeRows[i]->setText(tr(kShareModeNames[i]));
+    // TRANSLATORS: the heading above the devices Danphe Share can send to.
+    m_nearbyHeading->setText(tr("Nearby"));
+    m_empty->setText(tr("Looking for devices nearby…"));
+    // So the devices' kinds are written again.
+    m_devices.clear();
+    refresh();
+}
+
+void SharePanel::refresh()
+{
+    const ShareStatus share = services().share();
+    for (size_t i = 0; i < m_modeRows.size(); ++i)
+        m_modeRows[i]->setActive(share.mode == kShareModes[i]);
+    const bool timed = share.mode == "ten-minutes" && share.visible && share.secondsLeft > 0;
+    m_modeRows[1]->setTrailingText(
+            timed ? format(tr("{minutes} min"), {{"minutes", std::to_string((share.secondsLeft + 59) / 60)}})
+                  : std::string());
+
+    if (share.devices != m_devices) {
+        while (m_deviceRows.size() > share.devices.size()) {
+            m_list->takeChild(m_deviceRows.back());
+            m_deviceRows.pop_back();
+        }
+        while (m_deviceRows.size() < share.devices.size()) {
+            PanelRow *row = m_list->addChild<PanelRow>();
+            // The app sends there.
+            row->onClicked = [this] {
+                if (onCloseRequested)
+                    onCloseRequested();
+                this->services().openShare({"--page", "nearby"});
+            };
+            m_deviceRows.push_back(row);
+        }
+        for (size_t i = 0; i < share.devices.size(); ++i) {
+            const ShareDevice &device = share.devices[i];
+            m_deviceRows[i]->setArtwork(shareDeviceArtwork(device.kind));
+            m_deviceRows[i]->setText(device.name);
+            m_deviceRows[i]->setDetail(shareDeviceKind(device.kind));
+        }
+        m_devices = share.devices;
+        m_list->requestLayout();
+    }
+    m_empty->setVisible(m_devices.empty());
+    m_scroll->setVisible(!m_devices.empty());
+    contentChanged();
+}
+
+double SharePanel::nearbyTop() const
+{
+    double rows = 0;
+    for (const PanelRow *row : m_modeRows)
+        rows += row->heightForWidth(kWidth);
+    rows += (m_modeRows.size() - 1) * kListSpacing;
+    return m_modesHeading->sizeHint().height + kSectionSpacing + rows - badgeInset(m_modeRows.back())
+            + kShareLineAbove + 1 + kShareLineBelow;
+}
+
+double SharePanel::listHeight() const
+{
+    return m_list->heightForWidth(kWidth);
+}
+
+double SharePanel::bodyInkInset() const
+{
+    return m_deviceRows.empty() ? descent(m_empty) : badgeInset(m_deviceRows.back());
+}
+
+double SharePanel::bodyHeight() const
+{
+    const double lead = nearbyTop() + m_nearbyHeading->sizeHint().height + kSectionSpacing;
+    if (m_devices.empty())
+        return lead + m_empty->heightForWidth(kWidth - 2 * kHorizontalPadding);
+    return lead + std::min(listHeight(), std::max(0.0, bodyMaximumHeight() - lead));
+}
+
+void SharePanel::layoutBody(double top)
+{
+    const double x = kHorizontalPadding;
+    const double width = panelWidth() - 2 * kHorizontalPadding;
+    m_modesHeading->setColor(panel::secondaryTextColor());
+    m_nearbyHeading->setColor(panel::secondaryTextColor());
+    m_empty->setColor(panel::secondaryTextColor());
+
+    double y = top;
+    m_modesHeading->setGeometry({x, y, width, m_modesHeading->sizeHint().height});
+    y += m_modesHeading->sizeHint().height + kSectionSpacing;
+    for (PanelRow *row : m_modeRows) {
+        const double height = row->heightForWidth(kWidth);
+        row->setGeometry({kBackgroundMargin, y, panelWidth() - 2 * kBackgroundMargin, height});
+        y += height + kListSpacing;
+    }
+    const double separator = snapToDevice(y - kListSpacing - badgeInset(m_modeRows.back()) + kShareLineAbove,
+                                          windowScale(this));
+    m_separator->setGeometry({x, separator, width, 1});
+    y = separator + 1 + kShareLineBelow;
+    m_nearbyHeading->setGeometry({x, y, width, m_nearbyHeading->sizeHint().height});
+    y += m_nearbyHeading->sizeHint().height + kSectionSpacing;
+    m_empty->setGeometry({x, y, width, m_empty->heightForWidth(width)});
+    const double height = std::min(listHeight(), std::max(0.0, bodyMaximumHeight() - (y - top)));
+    m_scroll->setGeometry({0, y, panelWidth(), height});
 }
 
 } // namespace danphe::shell

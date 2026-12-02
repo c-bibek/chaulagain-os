@@ -216,6 +216,7 @@ void ControlCenter::openPanel(Panel panel, ShellWindow *bar, const base::Rect &a
         open.controlCenter = view.get();
         view->onWirelessDetail = [this] { showDetail(Panel::Network); };
         view->onBluetoothDetail = [this] { showDetail(Panel::Bluetooth); };
+        view->onShareDetail = [this] { showDetail(std::make_unique<SharePanel>(*m_services)); };
         view->onSoundDetail = [this] { showDetail(Panel::Volume); };
         auto pager = std::make_unique<ControlCenterPager>(std::move(view));
         open.pager = pager.get();
@@ -348,16 +349,21 @@ double ControlCenter::detailMaximumHeight() const
 
 void ControlCenter::showDetail(Panel panel)
 {
+    if (!m_open[0].pager)
+        return;
+    if (panel == Panel::Network)
+        showDetail(std::make_unique<NetworkPanel>(*m_services));
+    else if (panel == Panel::Volume)
+        showDetail(std::make_unique<VolumePanel>(*m_services));
+    else
+        showDetail(std::make_unique<BluetoothPanel>(*m_services));
+}
+
+void ControlCenter::showDetail(std::unique_ptr<StatusPanelView> page)
+{
     Open &open = m_open[0];
     if (!open.pager)
         return;
-    std::unique_ptr<StatusPanelView> page;
-    if (panel == Panel::Network)
-        page = std::make_unique<NetworkPanel>(*m_services);
-    else if (panel == Panel::Volume)
-        page = std::make_unique<VolumePanel>(*m_services);
-    else
-        page = std::make_unique<BluetoothPanel>(*m_services);
     page->onCloseRequested = [this] { close(Panel::ControlCenter); };
     page->setMaximumHeight(detailMaximumHeight());
     StatusPanelView *shown = page.get();
@@ -374,6 +380,8 @@ void ControlCenter::escape(Panel panel)
     }
     if (auto *network = dynamic_cast<NetworkPanel *>(pager->detailPage()))
         network->setShownForScans(false);
+    if (auto *share = dynamic_cast<SharePanel *>(pager->detailPage()))
+        share->setShownForDiscovery(false);
     pager->showMain();
 }
 
@@ -391,6 +399,7 @@ void ControlCenter::close(Panel panel)
     if (open.controlCenter) {
         open.controlCenter->onWirelessDetail = nullptr;
         open.controlCenter->onBluetoothDetail = nullptr;
+        open.controlCenter->onShareDetail = nullptr;
         open.controlCenter->onSoundDetail = nullptr;
     }
     if (open.pager) {
@@ -399,6 +408,9 @@ void ControlCenter::close(Panel panel)
             detail->onCloseRequested = nullptr;
             if (auto *network = dynamic_cast<NetworkPanel *>(detail))
                 network->setShownForScans(false);
+            // Its window goes later, maybe after the services.
+            if (auto *share = dynamic_cast<SharePanel *>(detail))
+                share->setShownForDiscovery(false);
         }
     }
     std::shared_ptr<ui::Window> doomed(std::move(open.window));
