@@ -9,5 +9,3 @@ Type=Application
 Categories=Network;FileTransfer;
 Keywords=Send;Receive;Nearby;Phone;Files;Share;
 StartupNotify=true
-# Listed in the Danphe App Store
-X-Danphe-Store=true
