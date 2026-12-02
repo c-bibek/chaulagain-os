@@ -74,6 +74,7 @@ public:
         , shutter(addChild<ShutterButton>())
         , timer(addChild<GlyphButton>("timer"))
         , switcher(addChild<GlyphButton>("switch-camera"))
+        , microphone(addChild<GlyphButton>("microphone-off"))
         , m_owner(owner)
     {
         header->setButtonsCentered(true);
@@ -81,6 +82,7 @@ public:
         shutter->setName("shutter");
         timer->setName("timerButton");
         switcher->setName("switchCameraButton");
+        microphone->setName("microphoneButton");
     }
 
     bool acceptsFocus() const override { return true; }
@@ -92,6 +94,7 @@ public:
     ShutterButton* shutter;
     GlyphButton* timer;
     GlyphButton* switcher;
+    GlyphButton* microphone;
 
 protected:
     bool keyPress(const KeyEvent& event) override { return m_owner.keyPress(event); }
@@ -110,8 +113,13 @@ protected:
         const SizeF timerSize = timer->sizeHint();
         right -= timerSize.width;
         timer->setGeometry({right, bar + rounding::centeredStart(kBarHeight, 36), timerSize.width, 36});
-        if (switcher->isVisible())
-            switcher->setGeometry({right - 8 - 36, bar + rounding::centeredStart(kBarHeight, 36), 36, 36});
+        // From the timer leftwards: the microphone in video mode, then the camera switch.
+        for (GlyphButton* button : {microphone, switcher}) {
+            if (!button->isVisible())
+                continue;
+            right -= 8 + 36;
+            button->setGeometry({right, bar + rounding::centeredStart(kBarHeight, 36), 36, 36});
+        }
     }
 
 private:
@@ -157,6 +165,7 @@ CameraWindow::CameraWindow(CameraServices services)
     m_root->thumbnail->onClicked = [this] { openLastCapture(); };
     m_root->timer->onClicked = [this] { openTimerMenu(); };
     m_root->switcher->onClicked = [this] { openCameraMenu(); };
+    m_root->microphone->onClicked = [this] { toggleMicrophone(); };
     m_root->modeHeader->modes->onCurrentChanged = [this](int index) {
         setMode(index == 1 ? Mode::Video : Mode::Photo);
         m_root->setFocus();
@@ -427,17 +436,38 @@ void CameraWindow::privacyChanged()
         setState(State::NoCamera);
         m_refreshDelay.start(600ms);
     }
+    // The microphone's switch, and what the page offers to turn on.
+    updatePage();
+    updateControls();
+}
+
+bool CameraWindow::microphoneOff() const
+{
+    return m_services.sound && m_services.privacy && !m_services.privacy->microphoneEnabled();
 }
 
 void CameraWindow::turnOnCamera()
 {
     if (!m_services.privacy)
         return;
+    // Both at one password: a camera without sound is half of one. The system remembers the
+    // password for a few minutes once given, so the microphone asks for nothing more.
+    const bool alsoMicrophone = microphoneOff();
     const base::WeakPtr<CameraWindow> weak = m_weakFactory.getWeakPtr();
-    m_services.privacy->turnOnCamera([weak](bool on) {
-        if (weak && on)
-            weak->m_refreshDelay.start(800ms);
+    m_services.privacy->turnOnCamera([weak, alsoMicrophone](bool on) {
+        if (!weak || !on)
+            return;
+        weak->m_refreshDelay.start(800ms);
+        if (alsoMicrophone && weak->microphoneOff())
+            weak->m_services.privacy->setMicrophoneEnabled(true, {});
     });
+}
+
+void CameraWindow::toggleMicrophone()
+{
+    if (!m_services.privacy || isRecording())
+        return;
+    m_services.privacy->setMicrophoneEnabled(!m_services.privacy->microphoneEnabled(), {});
 }
 
 void CameraWindow::pressShutter()
@@ -648,9 +678,15 @@ void CameraWindow::updatePage()
         page->show("camera", tr("No Camera Found"), tr("Connect a camera to take photos and videos."));
         break;
     case State::CameraOff:
-        page->show("camera-off", tr("The Camera Is Turned Off"),
-                   tr("It was turned off in Control Center. Turning it on asks for your password."),
-                   tr("Turn On Camera…"));
+        if (microphoneOff())
+            page->show("camera-off", tr("The Camera Is Turned Off"),
+                       tr("The camera and the microphone were turned off in Control Center. Turning them on asks "
+                          "for your password once."),
+                       tr("Turn On Camera and Microphone…"));
+        else
+            page->show("camera-off", tr("The Camera Is Turned Off"),
+                       tr("It was turned off in Control Center. Turning it on asks for your password."),
+                       tr("Turn On Camera…"));
         page->onAction = [this] { turnOnCamera(); };
         break;
     case State::Busy:
@@ -693,6 +729,14 @@ void CameraWindow::updateControls()
     m_root->timer->setBadge(m_timerSeconds > 0 ? timerText(m_timerSeconds) : std::string());
     m_root->switcher->setVisible(m_cameras.size() > 1);
     m_root->switcher->setEnabled(!recording && !counting);
+    // Videos only: whether they get sound, and a click to change that.
+    GlyphButton* microphone = m_root->microphone;
+    const bool microphoneOn = !microphoneOff();
+    microphone->setVisible(m_mode == Mode::Video && m_services.sound && m_services.privacy);
+    microphone->setEnabled(!recording);
+    microphone->setGlyph(microphoneOn ? "microphone" : "microphone-off");
+    microphone->setTip(microphoneOn ? tr("Microphone On: videos have sound")
+                                    : tr("Microphone Off: click to turn it on for sound"));
     m_root->thumbnail->setEnabled(!m_lastCapture.empty());
     m_root->requestLayout();
 }

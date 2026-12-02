@@ -75,4 +75,24 @@ void SystemPrivacySwitches::turnOnCamera(std::function<void(bool on)> done)
             true);
 }
 
+void SystemPrivacySwitches::setMicrophoneEnabled(bool on, std::function<void(bool done)> done)
+{
+    if (!m_service.isValid()) {
+        if (done)
+            done(false);
+        return;
+    }
+    dbus::Proxy service = m_service;
+    service.setInteractiveAuthorizationAllowed(on);
+    m_setMicrophone = service.callAsync(
+            "setMicrophoneEnabled",
+            [this, on, done = std::move(done)](const dbus::Reply& reply) {
+                if (!reply.isError())
+                    set(&m_microphone, on);
+                if (done)
+                    done(!reply.isError());
+            },
+            on);
+}
+
 } // namespace camera

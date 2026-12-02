@@ -133,7 +133,8 @@ void Pressable::enabledChanged()
 }
 
 GlyphButton::GlyphButton(std::string glyph, double iconSize)
-    : m_icon(addChild<Icon>(look::glyph(glyph), iconSize))
+    : m_glyph(glyph)
+    , m_icon(addChild<Icon>(look::glyph(glyph), iconSize))
     , m_badge(look::addLabel(this, {}, 9.5, look::white(), 600))
     , m_iconSize(iconSize)
 {
@@ -151,7 +152,10 @@ GlyphButton::GlyphButton(std::string glyph, double iconSize)
 
 void GlyphButton::setGlyph(std::string glyph)
 {
+    if (glyph == m_glyph)
+        return;
     m_icon->setIconName(look::glyph(glyph));
+    m_glyph = std::move(glyph);
 }
 
 void GlyphButton::setOn(bool on)

@@ -105,6 +105,7 @@ public:
     explicit GlyphButton(std::string glyph, double iconSize = 20);
 
     void setGlyph(std::string glyph);
+    const std::string& glyph() const { return m_glyph; }
     void setOn(bool on);
     void setTip(std::string tip);
     // Such as "3s"; the button grows to hold it.
@@ -124,6 +125,7 @@ protected:
 private:
     void hideTip();
 
+    std::string m_glyph;
     danphe::ui::Icon* m_icon;
     danphe::ui::Label* m_badge;
     double m_iconSize;
