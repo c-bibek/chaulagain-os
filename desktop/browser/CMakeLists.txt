@@ -12,8 +12,7 @@ install(PROGRAMS danphe-browser DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES danphe-browser.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES danphe-browser.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 
-# Chromium reads its policies from /etc/chromium whatever the prefix: the
-# recommended ones are defaults a user can change, the managed ones are kept.
+# Chromium reads its policies from /etc/chromium whatever the prefix. They are
+# recommended ones: defaults a user can change.
 set(DANPHE_BROWSER_POLICIES /etc/chromium/policies CACHE PATH "Where Chromium reads its policies")
 install(FILES policies/recommended.json DESTINATION ${DANPHE_BROWSER_POLICIES}/recommended RENAME danphe-browser.json)
-install(FILES policies/managed.json DESTINATION ${DANPHE_BROWSER_POLICIES}/managed RENAME danphe-browser.json)
