@@ -6,7 +6,7 @@ takes a photo or starts and stops a video, now or after a 3 or 10 second timer.
 Photos go to **Pictures/Camera** and videos, with sound, to **Videos/Camera**;
 the last one waits beside the shutter, a click away.
 
-<img src="screenshots/camera.png" alt="Camera" width="640">
+<img src="screenshots/camera.png" alt="Camera" width="1000">
 
 - Photos are JPEG files; videos are MP4 files with H.264 video and AAC sound.
 - Space or Return works the shutter, Escape calls off the timer, and Ctrl+1 and
