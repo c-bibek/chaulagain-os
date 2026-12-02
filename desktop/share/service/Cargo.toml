@@ -1,0 +1,55 @@
+[package]
+name = "danphe-share-service"
+version = "1.0.0"
+edition = "2024"
+# Debian 13's compiler: the lock file keeps to crates that build with it
+rust-version = "1.85"
+license = "GPL-3.0-only"
+description = "Danphe Share: send and receive files with phones nearby"
+publish = false
+
+[dependencies]
+# The phones' nearby-sharing protocol comes from rqs_lib (GPL-3.0), copied
+# into vendor/rqs_lib: the library plus a Bluetooth LE receiver (advertising
+# on 0xFEF3, a GATT server, the "weave" data socket, LE L2CAP, and an upgrade
+# to Wi-Fi for speed). Some phones leave the home Wi-Fi while their share
+# screen is open, so they can only find this computer over Bluetooth. The
+# receiver starts by itself with the "experimental" feature while visible.
+# The copy was reviewed on 2026-11-29: no new crates, no unsafe code, no
+# internet access; it runs nmcli/iw for its own temporary hotspot only.
+#
+# Our changes to it are marked "Chaulagain OS patch" in src/hdl/inbound.rs:
+# after a refused Wi-Fi upgrade, keep offering the LAN instead of trying to
+# host a hotspot, and re-offer more often. A phone refuses the first offers
+# only because it's still off Wi-Fi after its share screen, and the hotspot
+# attempt stalled the transfer into the phone's 30 s keep-alive timeout. Also
+# in src/hdl/l2cap.rs and gatt.rs: a count of open Bluetooth sessions
+# (active_ble_sessions, so we never close a link a transfer is starting on),
+# and a Disconnected state when a Bluetooth transfer breaks off, so the app
+# doesn't show it in progress for ever. Its Cargo.toml uses the mDNS copy below.
+rqs_lib = { path = "vendor/rqs_lib", default-features = false, features = ["experimental"] }
+tokio = { version = "1.45", features = ["macros", "rt-multi-thread", "sync", "time", "signal", "process"] }
+zbus = { version = "5.7", default-features = false, features = ["tokio"] }
+futures-util = "0.3"
+anyhow = "1.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+dirs = "6.0"
+# The app reads the state over D-Bus as one JSON string (GetState)
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# rqs_lib announces this computer on Wi-Fi with an old fork of mdns-sd
+# (0.10.4, last changed February 2024), copied into vendor/mdns-sd. Its packet
+# parser panics on a truncated packet from any device on the network, which
+# silently stops the announcements and makes this computer vanish from the
+# phone. Our copy has two changes, each marked "Chaulagain OS patch": a bad
+# packet is dropped instead (DnsIncoming::new), and answers also go straight
+# to the device that asked. Keep panic = "unwind" (the default): the first
+# relies on it.
+
+[profile.release]
+lto = true
+opt-level = 3
+codegen-units = 1
+strip = true
