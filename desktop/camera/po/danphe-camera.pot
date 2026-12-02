@@ -1,0 +1,228 @@
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: danphe-camera\n"
+"Report-Msgid-Bugs-To: https://github.com/danphe\n"
+"POT-Creation-Date: 2026-12-01 19:30-0500\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: src/ui/camerawindow.cpp
+msgid "The camera went away, so the recording stopped. What was recorded is saved."
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+#, python-brace-format
+msgid "The photo could not be saved: {error}"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+#, python-brace-format
+msgid "Photos cannot be saved in {folder}: {error}"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Photo"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+#, python-brace-format
+msgid "Videos cannot be saved in {folder}: {error}"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Video"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+#, python-brace-format
+msgid "The video could not be started: {error}"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "The microphone is turned off, so this video has no sound."
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+#, python-brace-format
+msgid "The video could not be saved: {error}"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Starting the Camera…"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "No Camera Found"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Connect a camera to take photos and videos."
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "The Camera Is Turned Off"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "It was turned off in Control Center. Turning it on asks for your password."
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Turn On Camera…"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "The Camera Is in Use"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Another app is using the camera. The picture comes back here when it lets go."
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Try Again"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "This Camera Is Not Allowed"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Your account may not use this camera."
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "This Camera Is Not Supported"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "It sends its pictures in a form Camera cannot read."
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "The Camera Stopped Working"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Try unplugging it and plugging it in again."
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "That file was moved or deleted."
+msgstr ""
+
+#. TRANSLATORS: the self-timer's delay on its button, short.
+#: src/ui/camerawindow.cpp
+#, python-brace-format
+msgid "{seconds}s"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Off"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+#, python-brace-format
+msgid "{n} Second"
+msgid_plural "{n} Seconds"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/camerawindow.cpp danphe-camera.desktop
+msgid "Camera"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "About Camera"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Hide Camera"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Quit Camera"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "File"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Take Photo"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Space"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Open Last Capture"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Show in Files"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Close Window"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Start Recording"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Stop Recording"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Cancel Timer"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "View"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Mirror the Picture"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Timer"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Window"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Minimize"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Zoom"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Take photos and videos"
+msgstr ""
+
+#: src/ui/camerawindow.cpp
+msgid "Switch Camera"
+msgstr ""
+
+#: danphe-camera.desktop
+msgid "Take photos and videos with your camera"
+msgstr ""
+
+#: danphe-camera.desktop
+msgid "Photo;Video;Webcam;Selfie;Picture;Record;"
+msgstr ""

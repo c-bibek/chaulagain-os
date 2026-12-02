@@ -1,0 +1,32 @@
+Source: danphe-camera
+Section: graphics
+Priority: optional
+Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
+Build-Depends: cmake,
+               debhelper-compat (= 13),
+               danphe-toolkit,
+               libavcodec-dev,
+               libavformat-dev,
+               libavutil-dev,
+               libpipewire-0.3-dev,
+               libswscale-dev,
+               pkgconf
+Standards-Version: 4.7.2
+Homepage: https://github.com/c-bibek/chaulagain-os
+
+Package: danphe-camera
+Architecture: any
+Depends: danphe-toolkit,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Recommends: pipewire
+Description: take photos and videos with your camera
+ Camera shows the picture from your computer's camera, takes photos, and
+ records videos with sound, now or after a 3 or 10 second timer. Photos are
+ saved in Pictures/Camera and videos in Videos/Camera, and the last one taken
+ opens with a click.
+ .
+ It follows the system's camera and microphone switches: when the camera is
+ turned off in Control Center, Camera says so and offers to turn it on, which
+ asks for your password. It follows cameras plugged in and out, and switches
+ between them when there is more than one.
