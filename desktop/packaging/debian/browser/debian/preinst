@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+
+# Chromium's menu entry would put a second browser beside Danphe Browser in the
+# launcher: while this package is installed it is moved aside to a name no
+# launcher reads, and Chromium's updates go there too.
+if [ "$1" = install ] || [ "$1" = upgrade ]; then
+    dpkg-divert --package danphe-browser --add --rename \
+        --divert /usr/share/applications/chromium.desktop.danphe-browser \
+        /usr/share/applications/chromium.desktop
+fi
+
+#DEBHELPER#

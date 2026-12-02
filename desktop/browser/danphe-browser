@@ -1,0 +1,18 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Chaulagain OS
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# Danphe Browser: the system's Chromium, which Debian keeps patched, under
+# Danphe's name, icon and settings. Its windows carry the id danphe-browser,
+# so the dock shows them as Danphe Browser. It uses the same profile as
+# Chromium, so bookmarks, passwords and sign-ins carry over.
+set -e
+
+# Danphe has no X server: draw on its Wayland compositor.
+if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+    set -- --ozone-platform=wayland "$@"
+fi
+
+# Glyphs on whole pixels keep fontconfig's hinting at fractional scales, as the
+# desktop's app runtime does for every Chromium program it recognises.
+exec /usr/bin/chromium --class=danphe-browser --disable-font-subpixel-positioning "$@"

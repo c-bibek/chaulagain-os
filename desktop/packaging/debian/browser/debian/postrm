@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+
+#DEBHELPER#
+
+# Chromium's own menu entry comes back once Danphe Browser is gone.
+if [ "$1" = remove ] || [ "$1" = abort-install ] || [ "$1" = disappear ]; then
+    dpkg-divert --package danphe-browser --remove --rename \
+        --divert /usr/share/applications/chromium.desktop.danphe-browser \
+        /usr/share/applications/chromium.desktop
+fi
