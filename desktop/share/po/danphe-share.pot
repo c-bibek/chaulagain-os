@@ -1,0 +1,346 @@
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: danphe-share\n"
+"Report-Msgid-Bugs-To: https://github.com/danphe\n"
+"POT-Creation-Date: 2026-12-02 16:25-0500\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: src/ui/pages.cpp
+msgid "Phone"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Tablet"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Computer"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Device"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Today"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Yesterday"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Visible to no one"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Everyone for 10 minutes"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Everyone"
+msgstr ""
+
+#: src/ui/pages.cpp
+#, python-brace-format
+msgid "Sending · {percent}%"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Waiting to accept"
+msgstr ""
+
+#: src/ui/pages.cpp
+#, python-brace-format
+msgid "Waiting · PIN {pin}"
+msgstr ""
+
+#: src/ui/pages.cpp src/ui/sidebar.cpp
+msgid "Sent"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Declined"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Didn't finish"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Cancelled"
+msgstr ""
+
+#: src/ui/pages.cpp src/ui/sidebar.cpp
+msgid "Nearby"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Send Files…"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Drop files on a device to send them, or click one to choose files"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Cancel"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Phone not here? On the phone, open its share screen and choose Receive."
+msgstr ""
+
+#: src/ui/pages.cpp src/ui/sharewindow.cpp
+msgid "This computer"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Danphe Share's background service isn't running."
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid ""
+"Looking for devices nearby…\n"
+"On a phone, open its share screen and choose Receive."
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Choose Files to Send"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Choose"
+msgstr ""
+
+#: src/ui/pages.cpp
+#, python-brace-format
+msgid "Pick a device to send “{name}”"
+msgstr ""
+
+#: src/ui/pages.cpp
+#, python-brace-format
+msgid "Pick a device to send “{name}” and {n} more"
+msgid_plural "Pick a device to send “{name}” and {n} more"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/pages.cpp
+msgid "Phones can't see this computer. You can still send to them."
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Phones can't see this computer right now."
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Show for 10 Minutes"
+msgstr ""
+
+#: src/ui/pages.cpp
+#, python-brace-format
+msgid "A link from {peer}"
+msgstr ""
+
+#: src/ui/pages.cpp
+#, python-brace-format
+msgid "A link to {peer}"
+msgstr ""
+
+#: src/ui/pages.cpp
+#, python-brace-format
+msgid "A Wi-Fi network from {peer}"
+msgstr ""
+
+#: src/ui/pages.cpp
+#, python-brace-format
+msgid "{what} from {peer}"
+msgstr ""
+
+#: src/ui/pages.cpp
+#, python-brace-format
+msgid "{what} to {peer}"
+msgstr ""
+
+#: src/ui/pages.cpp
+#, python-brace-format
+msgid "Text from {peer}"
+msgstr ""
+
+#: src/ui/pages.cpp
+#, python-brace-format
+msgid "{done} of {total}"
+msgstr ""
+
+#: src/ui/pages.cpp
+#, python-brace-format
+msgid "{peer} wants to send {what}"
+msgstr ""
+
+#: src/ui/pages.cpp
+#, python-brace-format
+msgid "PIN {pin} should match the phone"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Decline"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Accept"
+msgstr ""
+
+#: src/ui/pages.cpp
+#, python-brace-format
+msgid "Waiting for {peer} to accept"
+msgstr ""
+
+#: src/ui/pages.cpp
+#, python-brace-format
+msgid "Waiting for {peer} to accept · PIN {pin}"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Show in Folder"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Open"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Copy"
+msgstr ""
+
+#: src/ui/pages.cpp src/ui/sidebar.cpp
+msgid "Received"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Clear History"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid ""
+"Nothing received yet.\n"
+"Files, links and text from phones nearby show up here."
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid ""
+"Nothing sent yet.\n"
+"Open Nearby and drop files on a device."
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Now"
+msgstr ""
+
+#: src/ui/pages.cpp src/ui/sidebar.cpp
+msgid "Settings"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Name others see"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Shown on phones nearby"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Who can see this computer"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Phones nearby can see it"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Everyone for 10 minutes: whenever you open Danphe Share or its Control Center panel, then it turns itself off. You can always send."
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Receiving"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Save files in"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Downloads"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Save Received Files In"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Open links straight away"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "In Danphe Browser. When off, a notification offers to open them."
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Put text on the clipboard"
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "When off, a notification offers to copy it."
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "Every transfer asks first, with a PIN to compare. A phone's name can be copied, and there's no account to prove who is who, so Danphe Share never accepts on its own."
+msgstr ""
+
+#: src/ui/pages.cpp
+msgid "The new name or folder takes effect once nothing is being sent or received."
+msgstr ""
+
+#: src/ui/sharewindow.cpp src/ui/sidebar.cpp data/danphe-share.desktop
+msgid "Danphe Share"
+msgstr ""
+
+#: src/ui/sharewindow.cpp
+msgid "Not running"
+msgstr ""
+
+#: src/ui/sharewindow.cpp
+msgid "Visible to everyone"
+msgstr ""
+
+#: src/ui/sharewindow.cpp
+#, python-brace-format
+msgid "Visible to everyone · {time}"
+msgstr ""
+
+#: src/ui/sharewindow.cpp
+msgid "Hidden from phones"
+msgstr ""
+
+#: src/ui/sidebar.cpp
+msgid "Share"
+msgstr ""
+
+#: src/ui/sidebar.cpp
+msgid "History"
+msgstr ""
+
+#: data/danphe-share.desktop
+msgid "Send files to phones and computers nearby, and receive from them"
+msgstr ""
+
+#: data/danphe-share.desktop
+msgid "Send;Receive;Nearby;Phone;Files;Share;"
+msgstr ""
