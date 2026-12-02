@@ -4,7 +4,6 @@
   "DefaultSearchProviderKeyword": "duckduckgo.com",
   "DefaultSearchProviderSearchURL": "https://duckduckgo.com/?q={searchTerms}",
   "DefaultSearchProviderSuggestURL": "https://duckduckgo.com/ac/?q={searchTerms}&type=list",
-  "DefaultSearchProviderIconURL": "https://duckduckgo.com/favicon.ico",
   "DefaultSearchProviderEncodings": ["UTF-8"],
   "HomepageIsNewTabPage": true,
   "BlockThirdPartyCookies": true,

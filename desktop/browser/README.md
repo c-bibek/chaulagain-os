@@ -11,11 +11,11 @@ every security release, under Danphe's name, icon and settings.
   - it searches with DuckDuckGo;
   - it opens the New Tab page;
   - third-party cookies are blocked;
-  - usage reports, the web service that suggests pages for typing errors, the
-    online spell check and the ad features are off.
+  - usage reports, the web service that suggests pages for typing errors, and
+    the online spell check are off.
 
-  Settings → Search engine and the privacy pages still change the defaults.
-  Only the ad features stay off.
+  These are defaults: Settings → Search engine and the privacy pages still
+  change them.
 - **The default browser:** Danphe opens web links with it, and it is the
   system's `x-www-browser`.
 - **Chromium's own menu entry is hidden** while Danphe Browser is installed, so
@@ -34,7 +34,6 @@ Chromium's own pages, such as About, still name Chromium.
 | `/usr/share/applications/danphe-browser.desktop` | The menu entry, for web pages and links |
 | `/usr/share/icons/hicolor/scalable/apps/danphe-browser.svg` | The icon |
 | `/etc/chromium/policies/recommended/danphe-browser.json` | Defaults a user can change |
-| `/etc/chromium/policies/managed/danphe-browser.json` | The ad features, kept off |
 
 See what Chromium took from them at `chrome://policy`.
 
