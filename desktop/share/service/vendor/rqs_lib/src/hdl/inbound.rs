@@ -1833,6 +1833,11 @@ impl InboundRequest<crate::hdl::MigratableStream> {
     /// before the swap is what guarantees no payload bytes are lost — a
     /// fixed-count drain deadlocks a mid-payload switch (the count is consumed
     /// by chunks, the peer's LAST_WRITE is never read, and it waits forever).
+    /// Chaulagain OS patch: whether the session has moved to Wi-Fi.
+    pub fn on_wifi(&self) -> bool {
+        matches!(self.socket, crate::hdl::MigratableStream::Tcp(_))
+    }
+
     async fn drain_prior_channel(&mut self) -> Result<(), anyhow::Error> {
         use location_nearby_connections::bandwidth_upgrade_negotiation_frame::EventType;
 

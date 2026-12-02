@@ -509,8 +509,8 @@ impl App {
             if let Some(system) = self.system.clone() {
                 // A phone reuses its link when someone taps this computer:
                 // never close one while a Bluetooth session is open on it
-                let busy = self.transferring() || rqs_lib::hdl::active_ble_sessions() > 0;
-                self.links.check(&system, busy).await;
+                let sessions_open = rqs_lib::hdl::active_ble_sessions() > 0;
+                self.links.check(&system, self.transferring(), sessions_open).await;
             }
         }
         if self.visible_until.is_some_and(|until| SystemTime::now() >= until) {

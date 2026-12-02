@@ -208,7 +208,14 @@ impl L2capServer {
                             {
                                 let _session = SessionGuard::new(); // Chaulagain OS patch
                                 if let Err(e) =
-                                    serve_connection(stream, &advert, sender, tcp_port).await
+                                    serve_connection(
+                                        stream,
+                                        &advert,
+                                        sender,
+                                        tcp_port,
+                                        Some((adapter.clone(), peer.addr)),
+                                    )
+                                    .await
                                 {
                                     debug!("{INNER_NAME}: connection from {} ended: {e}", peer.addr);
                                 }
@@ -254,6 +261,7 @@ async fn serve_connection(
     advert: &[u8],
     sender: Sender<ChannelMessage>,
     tcp_port: u16,
+    link: PeerLink,
 ) -> Result<(), anyhow::Error> {
     // Sniff the dialect from the first four bytes (see the type-level docs).
     let mut head = [0u8; 4];
@@ -264,14 +272,14 @@ async fn serve_connection(
     if head[0] == 0x00 && head[1] == 0x00 {
         // u32-BE frame lengths: the GmsCore BLE-socket stream.
         debug!("{INNER_NAME}: client speaks u32-framed packets");
-        serve_ble_socket(stream, leftover, advert, sender, tcp_port).await
+        serve_ble_socket(stream, leftover, advert, sender, tcp_port, link).await
     } else if head[0] == 0x00 {
         // u16-BE packet lengths around the command protocol.
         debug!("{INNER_NAME}: client speaks length-prefixed command packets");
-        serve_commands(stream, leftover, true, advert, sender, tcp_port).await
+        serve_commands(stream, leftover, true, advert, sender, tcp_port, link).await
     } else {
         debug!("{INNER_NAME}: client speaks bare command packets");
-        serve_commands(stream, leftover, false, advert, sender, tcp_port).await
+        serve_commands(stream, leftover, false, advert, sender, tcp_port, link).await
     }
 }
 
@@ -288,6 +296,7 @@ async fn serve_ble_socket(
     advert: &[u8],
     sender: Sender<ChannelMessage>,
     tcp_port: u16,
+    link: PeerLink,
 ) -> Result<(), anyhow::Error> {
     loop {
         let Some(msg) = read_frame(&mut stream, &mut leftover).await? else {
@@ -300,7 +309,7 @@ async fn serve_ble_socket(
 
         // Weave-style messages: [00 00 00|service_hash][data].
         if msg.len() >= 3 && (msg[..3] == [0, 0, 0] || msg[..3] == SVC_HASH) {
-            return serve_weave_messages(stream, leftover, Some(msg), sender, tcp_port).await;
+            return serve_weave_messages(stream, leftover, Some(msg), sender, tcp_port, link).await;
         }
 
         // Otherwise: a u32-framed BleL2capPacket command.
@@ -335,7 +344,7 @@ async fn serve_ble_socket(
                 // weave-style messages (INTRODUCTION control frame first, then
                 // service-hash-tagged entries) -- not the bare endpoint
                 // channel.
-                return serve_weave_messages(stream, leftover, None, sender, tcp_port).await;
+                return serve_weave_messages(stream, leftover, None, sender, tcp_port, link).await;
             }
             other => anyhow::bail!("unsupported framed command {other:?}"),
         }
@@ -359,6 +368,7 @@ async fn serve_weave_messages(
     first_msg: Option<Vec<u8>>,
     sender: Sender<ChannelMessage>,
     tcp_port: u16,
+    link: PeerLink,
 ) -> Result<(), anyhow::Error> {
     let (inbound_side, local) = tokio::io::duplex(64 * 1024);
     let (mut local_rd, mut local_wr) = tokio::io::split(local);
@@ -366,6 +376,7 @@ async fn serve_weave_messages(
         crate::hdl::MigratableStream::Ble(inbound_side),
         sender,
         tcp_port,
+        link,
     ));
 
     // Introduce ourselves right away; the phone waits ~4s for this.
@@ -474,6 +485,7 @@ async fn serve_commands(
     advert: &[u8],
     sender: Sender<ChannelMessage>,
     tcp_port: u16,
+    link: PeerLink,
 ) -> Result<(), anyhow::Error> {
     loop {
         let packet: Vec<u8> = if length_prefixed {
@@ -545,6 +557,7 @@ async fn serve_commands(
                     crate::hdl::MigratableStream::L2cap(stream),
                     sender,
                     tcp_port,
+                    link,
                 )
                 .await;
                 return Ok(());
@@ -570,12 +583,33 @@ async fn send_packet(
     Ok(())
 }
 
+/// The phone's Bluetooth link, for closing it once a session moves to Wi-Fi.
+type PeerLink = Option<(Arc<Adapter>, bluer::Address)>;
+
+/// Chaulagain OS patch: once the session is on Wi-Fi, close the phone's
+/// Bluetooth link, which it no longer needs. Phones kept it open for minutes
+/// after a transfer, and a Bluetooth 4 chip doesn't advertise while a phone
+/// holds a link, so no other phone could find this computer meanwhile.
+async fn drop_ble_link(adapter: Arc<Adapter>, addr: bluer::Address) {
+    // Let the last frames on the old channel go out first
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let result = match adapter.device(addr) {
+        Ok(device) => device.disconnect().await,
+        Err(e) => Err(e),
+    };
+    match result {
+        Ok(()) => info!("{INNER_NAME}: on Wi-Fi now; closed {addr}'s Bluetooth link"),
+        Err(e) => debug!("{INNER_NAME}: couldn't close {addr}'s Bluetooth link: {e}"),
+    }
+}
+
 /// Runs the transport-generic inbound handshake; the Wi-Fi bandwidth upgrade
 /// works the same as from the GATT weave path.
 async fn run_inbound(
     socket: crate::hdl::MigratableStream,
     sender: Sender<ChannelMessage>,
     tcp_port: u16,
+    mut link: PeerLink,
 ) {
     let reporter = sender.clone();
     let mut ir = InboundRequest::new(socket, "ble-l2cap".to_string(), sender);
@@ -592,6 +626,10 @@ async fn run_inbound(
         if ir.take_bwu_pending() || ir.bwu_retry_due() {
             if let Err(e) = ir.do_bwu().await {
                 warn!("{INNER_NAME}: BWU failed, staying on L2CAP: {e}");
+            } else if ir.on_wifi() {
+                if let Some((adapter, addr)) = link.take() {
+                    tokio::spawn(drop_ble_link(adapter, addr));
+                }
             }
         }
     }
