@@ -32,6 +32,10 @@ public:
     // quits, except one that carries this.
     static constexpr const char *kServicesType = "application/x-danphe-clipboard";
 
+    // The types a text is offered in, as wl-copy offers it, so X clients find
+    // one through the selection bridge too.
+    static const std::vector<std::string> &textTypes();
+
     explicit ClipboardMonitor(clipboard::SelectionController &selection);
     ~ClipboardMonitor();
 

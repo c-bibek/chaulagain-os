@@ -8,13 +8,17 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "base/dbus.h"
 #include "base/file.h"
 #include "base/json.h"
 #include "base/paths.h"
 #include "clipboard/selection.h"
 #include "clipboard/stored_source.h"
+#include "core/main_loop.h"
+#include "dbus_test_client.h"
 #include "loop_test_util.h"
 #include "shell/clipboard/clipboard_history.h"
+#include "shell/clipboard/clipboard_service.h"
 #include "shell/common/file_thread.h"
 #include "shell_test_util.h"
 #include "temporary_directory.h"
@@ -209,4 +213,66 @@ TEST(ClipboardHistoryTest, PastesAnEntryAfterReadingItsBody)
     const auto source = selection.source();
     ASSERT_TRUE(source);
     EXPECT_EQ(receive(*source, "text/plain"), "first");
+}
+
+TEST(ClipboardServiceTest, PutsTheSessionUsersTextOnTheClipboard)
+{
+    base::dbus::Connection *bus = base::dbus::Connection::session(core::mainLoop());
+    if (!bus)
+        GTEST_SKIP() << "no session bus";
+    test::TemporaryDirectory directory;
+    clipboard::SelectionController selection;
+    shell::ClipboardHistory history(nullptr, selection, directory.filePath("history"));
+    ASSERT_TRUE(test::runUntil([&] { return history.store().isLoaded(); }));
+    shell::ClipboardService service(bus, selection);
+    ASSERT_TRUE(service.registerService());
+
+    test::DBusTestClient client;
+    const std::string text = "From a phone: caf\xc3\xa9";
+    base::dbus::Reply reply = client.call(shell::ClipboardService::kService, shell::ClipboardService::kPath,
+                                          shell::ClipboardService::kInterface, "SetText", text);
+    ASSERT_FALSE(reply.isError()) << reply.error().message;
+    const auto source = selection.source();
+    ASSERT_TRUE(source);
+    EXPECT_EQ(receive(*source, "text/plain;charset=utf-8"), text);
+    EXPECT_EQ(receive(*source, "text/plain"), text);
+    EXPECT_EQ(receive(*source, "UTF8_STRING"), text);
+    EXPECT_TRUE(source->supports(shell::ClipboardMonitor::kServicesType));
+    EXPECT_FALSE(source->supports(shell::ClipboardMonitor::kEntryType));
+    // The history keeps it as any other copy.
+    ASSERT_TRUE(test::runUntil([&] { return history.model().count() == 1; }));
+    EXPECT_EQ(history.model().title(0), text);
+
+    reply = client.call(shell::ClipboardService::kService, shell::ClipboardService::kPath,
+                        shell::ClipboardService::kInterface, "SetText",
+                        std::string(shell::ClipboardService::kMaxTextSize + 1, 'x'));
+    EXPECT_EQ(reply.error().name, "org.freedesktop.DBus.Error.LimitsExceeded");
+    EXPECT_EQ(selection.source(), source);
+
+    // Nothing reads it back: SetText is all there is.
+    const std::string xml = client.introspect(shell::ClipboardService::kService, shell::ClipboardService::kPath);
+    const size_t start = xml.find("<interface name=\"org.danphe.Clipboard1\">");
+    ASSERT_NE(start, std::string::npos) << xml;
+    const std::string interface = xml.substr(start, xml.find("</interface>", start) - start);
+    EXPECT_NE(interface.find("<method name=\"SetText\">"), std::string::npos) << interface;
+    EXPECT_EQ(interface.find("<method", interface.find("SetText")), std::string::npos) << interface;
+    EXPECT_EQ(interface.find("<property"), std::string::npos) << interface;
+    EXPECT_EQ(interface.find("<signal"), std::string::npos) << interface;
+}
+
+TEST(ClipboardServiceTest, RefusesCallersOfAnotherUser)
+{
+    base::dbus::Connection *bus = base::dbus::Connection::session(core::mainLoop());
+    if (!bus)
+        GTEST_SKIP() << "no session bus";
+    clipboard::SelectionController selection;
+    shell::ClipboardService service(bus, selection, getuid() + 1);
+    ASSERT_TRUE(service.registerService());
+
+    test::DBusTestClient client;
+    const base::dbus::Reply reply = client.call(shell::ClipboardService::kService, shell::ClipboardService::kPath,
+                                                shell::ClipboardService::kInterface, "SetText",
+                                                std::string("not yours"));
+    EXPECT_EQ(reply.error().name, "org.freedesktop.DBus.Error.AccessDenied");
+    EXPECT_FALSE(selection.source());
 }
