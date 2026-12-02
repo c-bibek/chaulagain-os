@@ -13,6 +13,10 @@ const LEGACY_ADVERT_MAX: u32 = 31;
 /// How long a phone may hold an idle link open (no Bluetooth session on it,
 /// nothing being transferred) before we close it
 const LINGERING_LINK: Duration = Duration::from_secs(15);
+/// The same, for a link with a Bluetooth session still open on it but no
+/// transfer: a phone left one open for twenty minutes after sharing, and this
+/// computer stayed off the air, so no phone could see it.
+const LINGERING_SESSION: Duration = Duration::from_secs(45);
 
 /// BlueZ's object tree: object path -> interface -> property -> value
 type BluezObjects = HashMap<OwnedObjectPath, HashMap<OwnedInterfaceName, HashMap<String, OwnedValue>>>;
@@ -85,15 +89,22 @@ pub struct LinkKeeper {
 }
 
 impl LinkKeeper {
-    /// `busy`: something is being transferred, or a Bluetooth session is open
-    pub async fn check(&mut self, system: &zbus::Connection, busy: bool) {
-        if let Err(err) = self.try_check(system, busy).await {
+    /// `transferring`: something is being asked about or moving.
+    /// `sessions_open`: a Bluetooth session is open on some link; a phone
+    /// reuses it when someone taps this computer, so it gets longer.
+    pub async fn check(&mut self, system: &zbus::Connection, transferring: bool, sessions_open: bool) {
+        if let Err(err) = self.try_check(system, transferring, sessions_open).await {
             debug!("couldn't check Bluetooth links: {err}");
         }
     }
 
-    async fn try_check(&mut self, system: &zbus::Connection, busy: bool) -> zbus::Result<()> {
-        if busy {
+    async fn try_check(
+        &mut self,
+        system: &zbus::Connection,
+        transferring: bool,
+        sessions_open: bool,
+    ) -> zbus::Result<()> {
+        if transferring {
             self.lingering.clear();
             return Ok(());
         }
@@ -124,7 +135,7 @@ impl LinkKeeper {
                 }
                 // Debian 13's BlueZ has no Bearer interfaces: an unpaired
                 // device on a random (LE) address is a phone that came to
-                // read our details. The busy check above keeps links a
+                // read our details. The transferring check above keeps links a
                 // transfer is using.
                 None => {
                     flag(device, "Connected")
@@ -137,7 +148,8 @@ impl LinkKeeper {
             }
             still_connected.insert(path.clone());
             let since = *self.lingering.entry(path.clone()).or_insert(now);
-            if now.duration_since(since) >= LINGERING_LINK {
+            let limit = if sessions_open { LINGERING_SESSION } else { LINGERING_LINK };
+            if now.duration_since(since) >= limit {
                 info!("a phone kept an idle Bluetooth link open, which stops this computer advertising; closing it");
                 BluezDeviceProxy::builder(system).path(path.clone())?.build().await?.disconnect().await?;
                 still_connected.remove(path);
