@@ -18,9 +18,7 @@
 
 namespace danphe::shell {
 
-// The text types offered for a text, as wl-copy offers them, so X clients
-// find one through the selection bridge too.
-static const std::vector<std::string> &textAliases()
+const std::vector<std::string> &ClipboardMonitor::textTypes()
 {
     static const std::vector<std::string> aliases = {"text/plain;charset=utf-8", "text/plain", "UTF8_STRING",
                                                      "STRING", "TEXT"};
@@ -29,7 +27,7 @@ static const std::vector<std::string> &textAliases()
 
 static bool isTextAlias(const std::string &type)
 {
-    const auto &aliases = textAliases();
+    const auto &aliases = ClipboardMonitor::textTypes();
     return std::find(aliases.begin(), aliases.end(), type) != aliases.end();
 }
 
@@ -66,7 +64,7 @@ bool ClipboardMonitor::setSelection(const ClipboardPayload &payload, const std::
     std::vector<std::string> types;
     for (const auto &[type, data] : payload) {
         if (isTextAlias(type)) {
-            for (const std::string &alias : textAliases())
+            for (const std::string &alias : textTypes())
                 types.push_back(alias);
         } else {
             types.push_back(type);

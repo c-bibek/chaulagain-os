@@ -182,6 +182,7 @@ ClipboardHistory::ClipboardHistory(base::dbus::Connection *bus, clipboard::Selec
     , m_store(std::move(directory), limit)
     , m_monitor(selection)
     , m_model(m_store)
+    , m_service(bus, selection)
 {
     m_subscriptions.push_back(m_monitor.copied.connect([this](const ClipboardPayload &payload) { m_store.add(payload); }));
     m_subscriptions.push_back(

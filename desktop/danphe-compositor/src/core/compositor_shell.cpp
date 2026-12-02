@@ -789,6 +789,7 @@ void CompositorShell::initShell()
         osd->registerService();
         dockService->registerService();
         clipboard->history().registerService();
+        clipboard->history().service().registerService();
         screenshot->registerService();
         secrets->start();
         notifications->registerServices();

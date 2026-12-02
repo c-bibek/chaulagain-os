@@ -14,6 +14,7 @@
 #include "base/dbus.h"
 #include "base/thread_pool.h"
 #include "shell/clipboard/clipboard_monitor.h"
+#include "shell/clipboard/clipboard_service.h"
 #include "shell/clipboard/clipboard_store.h"
 #include "shell/common/list_model.h"
 
@@ -71,6 +72,8 @@ public:
 
     ClipboardStore &store() { return m_store; }
     ClipboardHistoryModel &model() { return m_model; }
+    // org.danphe.Clipboard, for the same selection; registered on its own.
+    ClipboardService &service() { return m_service; }
 
     std::function<void()> togglePicker;
     std::function<void()> closePicker;
@@ -91,6 +94,7 @@ private:
     ClipboardStore m_store;
     ClipboardMonitor m_monitor;
     ClipboardHistoryModel m_model;
+    ClipboardService m_service;
     std::unique_ptr<base::dbus::Object> m_object;
     std::vector<base::Subscription> m_subscriptions;
     // Selections being read; a later one supersedes an earlier.
