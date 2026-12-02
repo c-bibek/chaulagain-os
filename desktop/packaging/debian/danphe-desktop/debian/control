@@ -19,6 +19,7 @@ Depends: danphe-browser,
          danphe-plymouth-theme,
          danphe-qt-plugins,
          danphe-settings,
+         danphe-share,
          danphe-store,
          danphe-toolkit,
          danphe-wallpapers,
@@ -43,5 +44,6 @@ Recommends: danphe-calculator,
 Description: Danphe desktop environment
  This metapackage installs the complete Danphe desktop: the compositor and
  shell, the display manager, the system components, the App Store and the
- applications, with Danphe Browser as the web browser; the other
- applications can be removed and installed again from the App Store.
+ applications, with Danphe Browser as the web browser and Danphe Share for
+ sending files to and from phones nearby; the other applications can be
+ removed and installed again from the App Store.
