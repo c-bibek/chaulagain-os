@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=org.danphe.Share
+Exec=@SERVICE_PATH@

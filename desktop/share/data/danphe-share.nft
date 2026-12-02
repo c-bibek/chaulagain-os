@@ -1,0 +1,7 @@
+# Danphe Share: phones send files to this computer on TCP 47120-47129:
+# 47120 for the first contact, 47121-47128 for the Wi-Fi upgrade during a
+# transfer, and 47129 for the hotspot fallback.
+# Only private network addresses may connect, never the internet directly.
+# Installed by danphe-share; removing the package removes this rule.
+add rule inet filter input ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } tcp dport 47120-47129 accept
+add rule inet filter input ip6 saddr { fc00::/7, fe80::/10 } tcp dport 47120-47129 accept

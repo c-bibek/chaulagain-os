@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Danphe Share Service
+Comment=Lets phones nearby find this computer and send to it
+Exec=@SERVICE_PATH@
+TryExec=@SERVICE_PATH@
+NoDisplay=true
+OnlyShowIn=Danphe;

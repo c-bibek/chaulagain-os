@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=Danphe Share
+Comment=Send files to phones and computers nearby, and receive from them
+Exec=danphe-share
+Icon=danphe-share
+Terminal=false
+Type=Application
+Categories=Network;FileTransfer;
+Keywords=Send;Receive;Nearby;Phone;Files;Share;
+StartupNotify=true
+# Listed in the Danphe App Store
+X-Danphe-Store=true
