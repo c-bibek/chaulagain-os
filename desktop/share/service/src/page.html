@@ -50,7 +50,7 @@
     <div id="offered" class="list"><p class="empty">Nothing yet. Files added on the computer show up here.</p></div>
   </section>
 
-  <footer id="note">Works while the QR code is open on the computer.</footer>
+  <footer><span id="note">Works while the QR code is open on the computer.</span><br>Use it on your own Wi-Fi.</footer>
 </main>
 <script>
 "use strict";
@@ -87,14 +87,28 @@ async function sendFile(file) {
   const id = newId();
   let offset = 0;
   let failures = 0;
+  let waits = 0;
   while (offset < file.size || (file.size === 0 && offset === 0 && failures === 0)) {
     const piece = file.slice(offset, Math.min(offset + PIECE, file.size));
     const url = "upload?id=" + id + "&name=" + encodeURIComponent(file.name) + "&offset=" + offset + "&total=" + file.size;
     try {
       const response = await fetch(url, { method: "POST", body: piece });
       const text = await response.text();
-      if (response.ok || response.status === 409) {
-        offset = parseInt(text, 10) || offset;
+      if (response.status === 507) {
+        meta.textContent = "Not enough space on the computer";
+        meta.className = "meta err";
+        return;
+      }
+      if (response.status === 409 && text === "busy" && waits < 30) {
+        // An earlier try of this piece is still being written: wait for it
+        waits += 1;
+        meta.textContent = "Trying again…";
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        continue;
+      }
+      const at = parseInt(text, 10);
+      if ((response.ok || response.status === 409) && !Number.isNaN(at)) {
+        offset = at;
         failures = 0;
         if (file.size === 0) break;
       } else {

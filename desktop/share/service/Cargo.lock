@@ -343,6 +343,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "libc",
  "qrcode",
  "rand",
  "rqs_lib",

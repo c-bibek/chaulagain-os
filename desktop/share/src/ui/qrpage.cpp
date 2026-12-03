@@ -162,7 +162,7 @@ QrPage::QrPage(share::ShareService& service, ui::Window* window)
     , m_heading(look::addLabel(this, tr("Use any phone with a camera"), 11, ColorId::Text, 700))
     , m_steps(look::addLabel(this,
                              tr("1. Point the phone's camera at the code.\n2. Tap the link it shows.\n3. Send files, "
-                                "or save the ones waiting here."),
+                                "or save the ones waiting here.\n\nUse it on your own Wi-Fi."),
                              9.5))
     , m_url(look::addLabel(this, {}, 8.5, ColorId::DisabledText))
     , m_offered(addChild<FileListCard>(tr("For the phone"),
