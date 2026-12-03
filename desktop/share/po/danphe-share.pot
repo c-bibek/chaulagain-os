@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: danphe-share\n"
 "Report-Msgid-Bugs-To: https://github.com/danphe\n"
-"POT-Creation-Date: 2026-12-02 16:25-0500\n"
+"POT-Creation-Date: 2026-12-03 06:42-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: \n"
 "Language-Team: \n"
@@ -97,6 +97,10 @@ msgstr ""
 
 #: src/ui/pages.cpp
 msgid "Phone not here? On the phone, open its share screen and choose Receive."
+msgstr ""
+
+#: src/ui/pages.cpp src/ui/qrpage.cpp
+msgid "Show QR Code"
 msgstr ""
 
 #: src/ui/pages.cpp src/ui/sharewindow.cpp
@@ -306,6 +310,70 @@ msgstr ""
 
 #: src/ui/pages.cpp
 msgid "The new name or folder takes effect once nothing is being sent or received."
+msgstr ""
+
+#: src/ui/qrpage.cpp
+msgid "Remove"
+msgstr ""
+
+#: src/ui/qrpage.cpp src/ui/sidebar.cpp
+msgid "QR Code"
+msgstr ""
+
+#: src/ui/qrpage.cpp
+msgid "Stop"
+msgstr ""
+
+#: src/ui/qrpage.cpp
+msgid "Use any phone with a camera"
+msgstr ""
+
+#: src/ui/qrpage.cpp
+msgid ""
+"1. Point the phone's camera at the code.\n"
+"2. Tap the link it shows.\n"
+"3. Send files, or save the ones waiting here."
+msgstr ""
+
+#: src/ui/qrpage.cpp
+msgid "For the phone"
+msgstr ""
+
+#: src/ui/qrpage.cpp
+msgid "Drop files here, or add them, and the phone can save them."
+msgstr ""
+
+#: src/ui/qrpage.cpp
+msgid "From the phone"
+msgstr ""
+
+#: src/ui/qrpage.cpp
+msgid "What the phone sends goes to Downloads."
+msgstr ""
+
+#: src/ui/qrpage.cpp
+msgid "Add Files…"
+msgstr ""
+
+#: src/ui/qrpage.cpp
+msgid "Choose Files for the Phone"
+msgstr ""
+
+#: src/ui/qrpage.cpp
+msgid "Add"
+msgstr ""
+
+#: src/ui/qrpage.cpp
+msgid "The QR code is off. Show it to let a phone send or save files through its web browser."
+msgstr ""
+
+#: src/ui/qrpage.cpp
+msgid "Try Again"
+msgstr ""
+
+#: src/ui/qrpage.cpp
+#, python-brace-format
+msgid "Open for {time} more"
 msgstr ""
 
 #: src/ui/sharewindow.cpp src/ui/sidebar.cpp data/danphe-share.desktop

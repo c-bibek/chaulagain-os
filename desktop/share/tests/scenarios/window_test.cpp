@@ -132,6 +132,43 @@ TEST(ShareWindow, FilesToSendWaitForADevice)
     EXPECT_TRUE(has(opened.dump(), "Pick a device to send “a.jpg” and 1 more"));
 }
 
+TEST(ShareWindow, TheQrCodePageStartsTheWebPage)
+{
+    Opened opened;
+    opened.window->showPage("qr");
+    opened.driver->layout();
+    EXPECT_TRUE(opened.service.called("StartWebShare"));
+    const std::string dump = opened.dump();
+    EXPECT_TRUE(has(dump, "Use any phone with a camera"));
+    EXPECT_TRUE(has(dump, "http://192.168.1.20:47128/0123456789abcdef0123456789abcdef/"));
+    EXPECT_TRUE(has(dump, "notes.pdf"));
+    EXPECT_TRUE(has(dump, "IMG_2041.jpg"));
+    EXPECT_TRUE(has(dump, "Open for 9:"));
+}
+
+TEST(ShareWindow, TheQrCodePageSaysWhenItsOff)
+{
+    share::State state = FakeShareService::sample();
+    state.web = {};
+    state.webError = "This computer isn't connected to a network.";
+    Opened opened(state);
+    opened.window->showPage("qr");
+    opened.driver->layout();
+    const std::string dump = opened.dump();
+    EXPECT_TRUE(has(dump, "This computer isn't connected to a network."));
+    EXPECT_TRUE(has(dump, "Try Again"));
+}
+
+TEST(ShareWindow, ClosingTheWindowEndsTheWebPage)
+{
+    FakeShareService service;
+    service.current = FakeShareService::sample();
+    {
+        ShareWindow window(service);
+    }
+    EXPECT_TRUE(service.called("StopWebShare"));
+}
+
 TEST(ShareWindow, SaysWhenTheServiceIsntRunning)
 {
     FakeShareService service;

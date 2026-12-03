@@ -40,6 +40,11 @@ public:
     virtual void startDiscovery() = 0;
     virtual void stopDiscovery() = 0;
     virtual void sendFiles(const std::string& device, const std::vector<std::string>& paths) = 0;
+    // The QR page: started (or kept going), stopped, files offered on it.
+    virtual void startWebShare() = 0;
+    virtual void stopWebShare() = 0;
+    virtual void offerFiles(const std::vector<std::string>& paths) = 0;
+    virtual void removeOffered(const std::string& id) = 0;
 
     // The state changed, or the service came or went.
     std::function<void()> onChanged;

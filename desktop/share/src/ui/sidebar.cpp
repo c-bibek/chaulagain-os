@@ -121,6 +121,7 @@ Sidebar::Sidebar()
 {
     addSection(tr("Share"));
     addItem("nearby", look::glyph("nearby"), tr("Nearby"));
+    addItem("qr", look::glyph("qr"), tr("QR Code"));
     addSection(tr("History"));
     addItem("received", look::glyph("received"), tr("Received"));
     addItem("sent", look::glyph("sent"), tr("Sent"));

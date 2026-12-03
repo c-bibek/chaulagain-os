@@ -105,6 +105,33 @@ pub struct DeviceView {
     pub via: &'static str,
 }
 
+/// A file offered to phones on the QR page
+#[derive(Clone, Debug, Serialize)]
+pub struct OfferedView {
+    pub id: String,
+    pub name: String,
+    pub size: u64,
+}
+
+/// A file a phone sent through the QR page
+#[derive(Clone, Debug, Serialize)]
+pub struct WebReceivedView {
+    pub name: String,
+    pub size: u64,
+}
+
+/// The QR page while it runs
+#[derive(Clone, Debug, Serialize)]
+pub struct WebView {
+    pub url: String,
+    /// The QR code, one string of '1' (dark) and '0' per row
+    pub qr: Vec<String>,
+    /// When it stops by itself unless used, in seconds since 1970
+    pub until: u64,
+    pub offered: Vec<OfferedView>,
+    pub received: Vec<WebReceivedView>,
+}
+
 /// The settings people change in the app
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -129,6 +156,10 @@ pub struct State {
     pub settings: Option<SettingsView>,
     /// The name changed and takes effect once nothing is moving
     pub restart_pending: bool,
+    /// The QR page, while it runs
+    pub web: Option<WebView>,
+    /// Why the QR page couldn't start, for people
+    pub web_error: Option<String>,
 }
 
 /// What the app asks the service to do
@@ -148,6 +179,10 @@ pub enum Command {
     ClearHistory(String),
     Discover(bool),
     SendFiles { device: String, paths: Vec<String> },
+    StartWebShare,
+    StopWebShare,
+    OfferFiles(Vec<String>),
+    RemoveOffered(String),
 }
 
 pub struct Share {
@@ -261,9 +296,30 @@ impl Share {
         self.command(Command::SendFiles { device, paths })
     }
 
+    /// Starts the QR page (or keeps it going): a web page for phones that
+    /// can't see this computer directly. It stops by itself after ten
+    /// minutes without use.
+    fn start_web_share(&self) -> fdo::Result<()> {
+        self.command(Command::StartWebShare)
+    }
+
+    fn stop_web_share(&self) -> fdo::Result<()> {
+        self.command(Command::StopWebShare)
+    }
+
+    /// Offers files (absolute paths or file:// URLs) on the QR page
+    fn offer_files(&self, paths: Vec<String>) -> fdo::Result<()> {
+        self.command(Command::OfferFiles(paths))
+    }
+
+    fn remove_offered(&self, id: String) -> fdo::Result<()> {
+        self.command(Command::RemoveOffered(id))
+    }
+
     /// Everything the app shows, as one JSON object: deviceName, mode,
     /// visible, visibleUntil, now (this computer's clock, for countdowns),
-    /// transfers, devices, discovering, settings.
+    /// transfers, devices, discovering, settings, web (the QR page) and
+    /// webError.
     fn get_state(&self) -> String {
         self.read(|state| {
             serde_json::json!({
@@ -279,6 +335,8 @@ impl Share {
                 "discovering": state.discovering,
                 "settings": state.settings,
                 "restartPending": state.restart_pending,
+                "web": state.web,
+                "webError": state.web_error,
             })
             .to_string()
         })

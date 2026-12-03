@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Danphe Share</title>
+<style>
+  :root { --bg: #F5F6FA; --card: #FFFFFF; --text: #323238; --muted: #64646E; --line: #DCDFE7; --accent: #3385FF; --good: #23A047; --bad: #E0475A; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1C1C1D; --card: #2C2C2D; --text: #F2F2F4; --muted: #A0A0A8; --line: #3C3C3D; --accent: #4D94FF; --good: #3CC463; --bad: #FF6B7C; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  main { max-width: 520px; margin: 0 auto; display: grid; gap: 18px; }
+  header { display: flex; align-items: center; gap: 10px; }
+  .mark { width: 34px; height: 34px; border-radius: 9px; background: conic-gradient(from 200deg, #1FB5A8, #3385FF, #8266FF, #D9733A, #1FB5A8); display: grid; place-items: center; flex: none; }
+  .mark i { width: 22px; height: 22px; border-radius: 50%; background: var(--card); display: block; }
+  h1 { font-size: 20px; margin: 0; line-height: 1.2; }
+  h1 small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }
+  .send { display: block; text-align: center; background: var(--accent); color: #fff; border-radius: 14px; padding: 16px; font-weight: 700; font-size: 17px; cursor: pointer; }
+  .send input { display: none; }
+  .list { display: grid; gap: 8px; }
+  .row { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; }
+  .row .top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .row .meta { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .row a.save { color: var(--accent); font-weight: 700; text-decoration: none; white-space: nowrap; }
+  .bar { height: 6px; background: var(--line); border-radius: 999px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: inherit; transition: width .2s; }
+  .ok { color: var(--good); } .err { color: var(--bad); }
+  .empty { color: var(--muted); font-size: 14px; }
+  footer { color: var(--muted); font-size: 13px; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <span class="mark"><i></i></span>
+    <h1>{{computer}}<small>Danphe Share</small></h1>
+  </header>
+
+  <label class="send">Send photos or files<input id="pick" type="file" multiple></label>
+  <section id="sending" class="list" hidden></section>
+
+  <section>
+    <h2>Waiting for you on the computer</h2>
+    <div id="offered" class="list"><p class="empty">Nothing yet. Files added on the computer show up here.</p></div>
+  </section>
+
+  <footer id="note">Works while the QR code is open on the computer.</footer>
+</main>
+<script>
+"use strict";
+const PIECE = 4 * 1024 * 1024;
+
+function size(bytes) {
+  if (bytes < 1000) return bytes + " bytes";
+  if (bytes < 1e6) return Math.round(bytes / 1e3) + " KB";
+  if (bytes < 1e9) return (bytes / 1e6).toFixed(1) + " MB";
+  return (bytes / 1e9).toFixed(1) + " GB";
+}
+
+function newId() {
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function row(name) {
+  const el = document.createElement("div");
+  el.className = "row";
+  el.innerHTML = '<div class="top"><span class="name"></span><span class="meta"></span></div><div class="bar"><i></i></div>';
+  el.querySelector(".name").textContent = name;
+  return el;
+}
+
+async function sendFile(file) {
+  const el = row(file.name);
+  const meta = el.querySelector(".meta");
+  const fill = el.querySelector(".bar i");
+  const list = document.getElementById("sending");
+  list.hidden = false;
+  list.prepend(el);
+  const id = newId();
+  let offset = 0;
+  let failures = 0;
+  while (offset < file.size || (file.size === 0 && offset === 0 && failures === 0)) {
+    const piece = file.slice(offset, Math.min(offset + PIECE, file.size));
+    const url = "upload?id=" + id + "&name=" + encodeURIComponent(file.name) + "&offset=" + offset + "&total=" + file.size;
+    try {
+      const response = await fetch(url, { method: "POST", body: piece });
+      const text = await response.text();
+      if (response.ok || response.status === 409) {
+        offset = parseInt(text, 10) || offset;
+        failures = 0;
+        if (file.size === 0) break;
+      } else {
+        throw new Error(text);
+      }
+    } catch (error) {
+      failures += 1;
+      if (failures > 5) {
+        meta.textContent = "Didn't finish";
+        meta.className = "meta err";
+        return;
+      }
+      meta.textContent = "Trying again…";
+      await new Promise((resolve) => setTimeout(resolve, 1500 * failures));
+      continue;
+    }
+    fill.style.width = (file.size ? (offset / file.size) * 100 : 100) + "%";
+    meta.textContent = size(offset) + " of " + size(file.size);
+  }
+  fill.style.width = "100%";
+  meta.textContent = "Sent";
+  meta.className = "meta ok";
+}
+
+document.getElementById("pick").addEventListener("change", async (event) => {
+  const files = Array.from(event.target.files || []);
+  event.target.value = "";
+  for (const file of files) await sendFile(file);
+});
+
+let shown = "";
+async function refresh() {
+  try {
+    const response = await fetch("state", { cache: "no-store" });
+    if (!response.ok) throw new Error("gone");
+    const state = await response.json();
+    const key = JSON.stringify(state.offered);
+    if (key !== shown) {
+      shown = key;
+      const box = document.getElementById("offered");
+      box.textContent = "";
+      if (!state.offered.length) {
+        box.innerHTML = '<p class="empty">Nothing yet. Files added on the computer show up here.</p>';
+      }
+      for (const item of state.offered) {
+        const el = document.createElement("div");
+        el.className = "row";
+        el.innerHTML = '<div class="top"><span class="name"></span><span class="meta"></span><a class="save">Save</a></div>';
+        el.querySelector(".name").textContent = item.name;
+        el.querySelector(".meta").textContent = size(item.size);
+        const link = el.querySelector("a");
+        link.href = "file/" + encodeURIComponent(item.id);
+        link.setAttribute("download", item.name);
+        box.appendChild(el);
+      }
+    }
+    document.getElementById("note").textContent = "Works while the QR code is open on the computer.";
+  } catch (error) {
+    document.getElementById("note").textContent = "The computer stopped sharing. Show the QR code on it again, then scan it.";
+  }
+}
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>

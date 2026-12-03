@@ -62,6 +62,10 @@ public:
     {
         call("SendFiles", device, paths);
     }
+    void startWebShare() override { call("StartWebShare"); }
+    void stopWebShare() override { call("StopWebShare"); }
+    void offerFiles(const std::vector<std::string>& paths) override { call("OfferFiles", paths); }
+    void removeOffered(const std::string& id) override { call("RemoveOffered", id); }
 
 private:
     template<typename... Args>

@@ -98,6 +98,31 @@ std::optional<State> parseState(std::string_view text)
                                      device["kind"].toString("unknown"), device["via"].toString()});
         }
     }
+    const json::Value& web = root["web"];
+    if (web.isObject()) {
+        state.web.active = true;
+        state.web.url = web["url"].toString();
+        state.web.until = unsignedOf(web["until"]);
+        if (web["qr"].isArray()) {
+            for (const json::Value& row : web["qr"].toArray()) {
+                if (row.isString())
+                    state.web.qr.push_back(row.toString());
+            }
+        }
+        if (web["offered"].isArray()) {
+            for (const json::Value& item : web["offered"].toArray()) {
+                if (item.isObject() && item["id"].isString())
+                    state.web.offered.push_back({item["id"].toString(), item["name"].toString(), unsignedOf(item["size"])});
+            }
+        }
+        if (web["received"].isArray()) {
+            for (const json::Value& item : web["received"].toArray()) {
+                if (item.isObject())
+                    state.web.received.push_back({item["name"].toString(), unsignedOf(item["size"])});
+            }
+        }
+    }
+    state.webError = root["webError"].toString();
     const json::Value& settings = root["settings"];
     if (settings.isObject()) {
         state.saveFolder = settings["saveFolder"].toString();

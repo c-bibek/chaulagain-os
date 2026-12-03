@@ -34,6 +34,7 @@ add_custom_command(OUTPUT ${SHARE_EMBEDDED}
 
 add_library(share-ui STATIC
     src/ui/pages.cpp
+    src/ui/qrpage.cpp
     src/ui/sharewindow.cpp
     src/ui/sidebar.cpp
     src/ui/widgets.cpp

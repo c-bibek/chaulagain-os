@@ -52,6 +52,31 @@ struct Device
     std::string via;
 };
 
+// The QR page: a web page phones open from a QR code on this computer.
+struct WebShare
+{
+    struct Offered
+    {
+        std::string id;
+        std::string name;
+        uint64_t size = 0;
+    };
+    struct Received
+    {
+        std::string name;
+        uint64_t size = 0;
+    };
+
+    bool active = false;
+    std::string url;
+    // The QR code, one string of '1' (dark) and '0' per row.
+    std::vector<std::string> qr;
+    // When it stops by itself unless used, in seconds since 1970.
+    uint64_t until = 0;
+    std::vector<Offered> offered;
+    std::vector<Received> received;
+};
+
 struct State
 {
     std::string deviceName;
@@ -72,6 +97,9 @@ struct State
     bool copyText = true;
     // A new name or folder takes effect once nothing is moving.
     bool restartPending = false;
+    WebShare web;
+    // Why the QR page couldn't start, for people.
+    std::string webError;
 
     // The transfers going one way, newest first.
     std::vector<const Transfer*> transfersIn(std::string_view direction) const;

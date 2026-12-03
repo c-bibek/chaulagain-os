@@ -42,7 +42,7 @@ int main(int argc, char** argv)
         window.window().show();
         ui::TestDriver driver(window.window(),
                               [](const std::string& message) { std::fprintf(stderr, "%s\n", message.c_str()); });
-        for (const std::string page : {"nearby", "received", "sent", "settings"}) {
+        for (const std::string page : {"nearby", "qr", "received", "sent", "settings"}) {
             window.showPage(page);
             driver.layout();
             ui::TestDriver::waitFor([] { return false; }, std::chrono::milliseconds(50));

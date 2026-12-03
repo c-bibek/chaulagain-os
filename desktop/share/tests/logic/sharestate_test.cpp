@@ -44,6 +44,31 @@ TEST(ShareState, ReadsTheServicesAnswer)
     EXPECT_EQ(state->latestWith("Studio", "in"), nullptr);
 }
 
+TEST(ShareState, ReadsTheQrPage)
+{
+    const std::optional<State> state = parseState(R"({
+        "transfers": [], "now": 100,
+        "web": {"url": "http://10.0.0.2:47128/k/", "qr": ["101", "010", "101"], "until": 700,
+                "offered": [{"id": "a", "name": "x.pdf", "size": 12}], "received": [{"name": "y.jpg", "size": 5}]},
+        "webError": null
+    })");
+    ASSERT_TRUE(state);
+    EXPECT_TRUE(state->web.active);
+    EXPECT_EQ(state->web.url, "http://10.0.0.2:47128/k/");
+    EXPECT_EQ(state->web.qr.size(), 3u);
+    EXPECT_EQ(state->web.until, 700u);
+    ASSERT_EQ(state->web.offered.size(), 1u);
+    EXPECT_EQ(state->web.offered[0].name, "x.pdf");
+    ASSERT_EQ(state->web.received.size(), 1u);
+    EXPECT_EQ(state->web.received[0].size, 5u);
+    EXPECT_TRUE(state->webError.empty());
+
+    const std::optional<State> off = parseState(R"({"transfers": [], "web": null, "webError": "No network."})");
+    ASSERT_TRUE(off);
+    EXPECT_FALSE(off->web.active);
+    EXPECT_EQ(off->webError, "No network.");
+}
+
 TEST(ShareState, RefusesWhatIsntTheState)
 {
     EXPECT_FALSE(parseState(""));
