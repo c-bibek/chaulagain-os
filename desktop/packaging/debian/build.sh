@@ -12,12 +12,19 @@
 #   debian/build.sh danphe-core settings     # just these
 #   debian/build.sh --install                  # every package, each installed
 #                                              # before the ones that need it
-#   debian/build.sh --snapshot                 # versioned after the commit,
+#   debian/build.sh --snapshot                 # versioned after the last commit
+#                                              # to what goes into the package,
 #                                              # e.g. 1.0~git20261020120000.1a2b3c4-1
 #                                              # (a native package: 1.0+git...)
+#   debian/build.sh --snapshot --versions      # only print those versions
 #   debian/build.sh --snapshot --build 20261020130000
 #                                              # and marked as this build,
 #                                              # e.g. 1.0~git20261020120000.1a2b3c4-1+ci20261020130000
+#
+# A snapshot's version changes only when the project, its packaging or a
+# project it builds against changes, so an update brings only the packages
+# that are new. --build gives every package a new version, for a rebuild of
+# everything.
 #   debian/build.sh --skip danphe-webkit     # every package but this one
 set -Eeuo pipefail
 
@@ -27,12 +34,14 @@ OUT="$PACKAGING/out/debian"
 
 INSTALL=false
 SNAPSHOT=false
+PRINT_VERSIONS=false
 BUILD=
 SKIP=()
 while [[ "${1:-}" == --* ]]; do
   case "$1" in
     --install) INSTALL=true ;;
     --snapshot) SNAPSHOT=true ;;
+    --versions) PRINT_VERSIONS=true ;;
     --build) BUILD="${2:?--build needs an id}"; shift ;;
     --skip) SKIP+=("${2:?--skip needs a project}"); shift ;;
     *) echo "Error: unknown option $1" >&2; exit 1 ;;
@@ -70,16 +79,51 @@ for project in "${ALL[@]}"; do
   done < <(awk '/^Package:/ { print $2 }' "$PACKAGING/debian/$project/debian/control")
 done
 
-# The other projects a project's control file names in its build or runtime
-# dependencies.
-dependencies() {
-  local word
-  awk '/^[A-Za-z-]+:/ { field = ($1 == "Build-Depends:" || $1 == "Build-Depends-Indep:" || $1 == "Depends:") }
+# The other projects a project's control file names in the given fields.
+named_projects() {
+  local project="$1" fields="$2" word
+  awk -v fields=" $fields " '/^[A-Za-z-]+:/ { field = index(fields, " " $1 " ") > 0 }
        field { sub(/^[A-Za-z-]+:/, ""); gsub(/\([^)]*\)|\[[^]]*\]|<[^>]*>|[,|]/, " "); print }' \
-    "$PACKAGING/debian/$1/debian/control" \
+    "$PACKAGING/debian/$project/debian/control" \
     | tr -s ' \t' '\n' | while read -r word; do
-        [[ -n "$word" && -n "${OWNER[$word]:-}" && "${OWNER[$word]}" != "$1" ]] && echo "${OWNER[$word]}"
+        [[ -n "$word" && -n "${OWNER[$word]:-}" && "${OWNER[$word]}" != "$project" ]] && echo "${OWNER[$word]}"
       done | sort -u
+}
+
+# The other projects a project needs to build or to run, which decide the
+# build order.
+dependencies() {
+  named_projects "$1" "Build-Depends: Build-Depends-Indep: Depends:"
+}
+
+# A project and every project it builds against, directly or through
+# another. The C++ libraries keep no stable ABI, so a change to one of them is
+# a change to everything built on it. Runtime-only dependencies don't count:
+# they are installed beside the package, not built into it.
+declare -A SEEN=()
+built_from() {
+  local project="$1" dependency
+  [[ -n "${SEEN[$project]:-}" ]] && return
+  SEEN[$project]=1
+  echo "$project"
+  for dependency in $(named_projects "$project" "Build-Depends: Build-Depends-Indep:"); do
+    built_from "$dependency"
+  done
+}
+
+# The newest commit to anything that goes into a project's packages: its
+# sources and packaging, and those of the projects it builds against. Its
+# pictures and README don't go into a package. Prints the commit's UTC time
+# stamp and full hash.
+last_change() {
+  local paths=() project
+  while read -r project; do
+    if [[ -d "$SOURCES/$project" ]]; then
+      paths+=("$project" ":(exclude)$project/screenshots" ":(exclude)$project/README.md")
+    fi
+    paths+=("packaging/debian/$project")
+  done < <(SEEN=(); built_from "$1")
+  TZ=UTC0 git -C "$SOURCES" log -1 --date=format-local:%Y%m%d%H%M%S --format='%cd %H' -- "${paths[@]}"
 }
 
 # Depth-first, so a project comes after everything it depends on; ties keep
@@ -197,8 +241,13 @@ for project in "${PROJECTS[@]}"; do
 
   # A released tarball has no commit to name a snapshot after.
   if [[ "$SNAPSHOT" == true && "$native" == false && "$released" == false ]]; then
-    stamp="$(TZ=UTC0 git -C "$src" log -1 --date=format-local:%Y%m%d%H%M%S --format=%cd HEAD)"
-    upstream="$upstream~git$stamp.$(git -C "$src" rev-parse --short=7 HEAD)"
+    stamp= commit=
+    read -r stamp commit < <(last_change "$project") || true
+    if [[ -z "${commit:-}" ]]; then
+      echo "Error: no commit touches $project; a shallow clone has too little history" >&2
+      exit 1
+    fi
+    upstream="$upstream~git$stamp.${commit:0:7}"
     version="$upstream-${version##*-}"
   fi
 
@@ -209,11 +258,16 @@ for project in "${PROJECTS[@]}"; do
     version="$upstream+git$stamp.$(git -C "$PACKAGING" log -1 --abbrev=7 --format=%h -- "debian/$project")"
   fi
 
-  # A rebuild of an unchanged commit differs from the published one, and
+  # A rebuild of everything, e.g. for a new compiler, needs new versions, as
   # PackageKit installs no update whose version is the one installed. A +b
   # suffix would mark a binNMU, which dpkg-genchanges takes off the source.
   if [[ -n "$BUILD" ]]; then
     version="$version+ci$BUILD"
+  fi
+
+  if [[ "$PRINT_VERSIONS" == true ]]; then
+    echo "$source $version"
+    continue
   fi
 
   echo
@@ -291,7 +345,7 @@ for project in "${PROJECTS[@]}"; do
     # writes when forced.
     (cd "$tree" && DEBEMAIL="$(dpkg-parsechangelog -S Maintainer)" \
       dch --force-bad-version --newversion "$version" --distribution UNRELEASED \
-        "Snapshot of commit $(git -C "$src" rev-parse HEAD).")
+        "Snapshot of commit $commit.")
   fi
 
   (cd "$tree" && dpkg-buildpackage -us -uc)

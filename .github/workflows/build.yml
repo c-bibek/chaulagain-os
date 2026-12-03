@@ -4,6 +4,10 @@ name: Build packages
 # into an update server, installs the desktop from it on a clean system, and
 # only then publishes it on GitHub Pages:
 #   https://c-bibek.github.io/chaulagain-os/debian
+#
+# A package's version changes only when something that goes into it changed,
+# and a package whose version is published already goes out as the published
+# file, so computers update only what is new.
 
 on:
   push:
@@ -12,6 +16,11 @@ on:
       - desktop/**
       - .github/workflows/build.yml
   workflow_dispatch:
+    inputs:
+      rebuild:
+        description: Give every package a new version (e.g. after a Debian compiler update)
+        type: boolean
+        default: false
 
 # Every action is pinned to a full commit, with its release in a comment, so a
 # moved tag cannot change what runs here. A weekly check proposes updates.
@@ -40,10 +49,14 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
           df -h /
 
+      # The whole history, without old file contents: each package is
+      # versioned after the last commit that changed what goes into it.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
 
       # The graphics library is built from source; its checkout is kept
       # between runs, keyed on the revision the fetch script pins.
@@ -60,11 +73,18 @@ jobs:
         run: desktop/danphe-framework/scripts/fetch-pdfium.sh
 
       - name: Build
+        env:
+          REBUILD: ${{ inputs.rebuild }}
         run: |
+          # Only a requested rebuild gives every package a new version.
+          BUILD=
+          if [[ "$REBUILD" == true ]]; then
+            BUILD="$(date -u +%Y%m%d%H%M%S)"
+          fi
           docker run --rm \
             -v "$PWD:/work" \
             -w /work/desktop \
-            -e BUILD="$(date -u +%Y%m%d%H%M%S)" \
+            -e BUILD="$BUILD" \
             debian:trixie \
             bash -euo pipefail -c '
               apt-get update
@@ -73,7 +93,7 @@ jobs:
               # The terminal library builds with a pinned Zig, which Debian does not package.
               export PATH="$(packaging/debian/danphe-ghostty-vt/fetch-zig.sh /opt):$PATH"
               git config --global --add safe.directory "*"
-              packaging/debian/build.sh --install --snapshot --build "$BUILD"
+              packaging/debian/build.sh --install --snapshot ${BUILD:+--build "$BUILD"}
             '
           sudo chown -R "$(id -u):$(id -g)" desktop/packaging/out
 
@@ -120,6 +140,11 @@ jobs:
               apt-get update
               apt-get install -y --no-install-recommends apt-utils devscripts gnupg python3 xz-utils
               gpg --batch --import <<< "$SIGNING_KEY"
+              # A version already on the server goes out as the published
+              # file, checked against the signed index on the server.
+              gpg --batch --armor --export > /tmp/danphe.asc
+              python3 desktop/packaging/debian/keep-published.py --key /tmp/danphe.asc \
+                https://c-bibek.github.io/chaulagain-os/debian trixie-nightly out/packages-amd64
               desktop/packaging/debian/publish.sh --sign --binary-only trixie-nightly site/debian out/packages-amd64
             '
           sudo chown -R "$(id -u):$(id -g)" site
