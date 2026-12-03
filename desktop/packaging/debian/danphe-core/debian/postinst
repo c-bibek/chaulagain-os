@@ -5,6 +5,7 @@ set -e
 
 # summary of how this script can be called:
 #        * <postinst> `configure' <most-recently-configured-version>
+#        * <postinst> `triggered' <trigger-name>...
 #        * <old-postinst> `abort-upgrade' <new version>
 #        * <conflictor's-postinst> `abort-remove' `in-favour' <package>
 #          <new-version>
@@ -14,6 +15,13 @@ set -e
 # for details, see http://www.debian.org/doc/debian-policy/ or
 # the debian-policy package
 #
+
+# Links every installed application into the Applications folder. A folder
+# that cannot be brought up to date is no reason to fail the installation.
+sync_applications() {
+    /usr/libexec/danphe-applications-sync \
+        || echo "danphe-core: the Applications folder could not be brought up to date" >&2
+}
 
 case "$1" in
     configure)
@@ -26,12 +34,18 @@ case "$1" in
         chown root:sudo /Applications
         chmod 2775 /Applications
         setfacl -m g:sudo:rwx -m d:g:sudo:rwx /Applications
+        sync_applications
 
         # Disk images that programs attach themselves are mounted here,
         # each user's in a folder of its own.
         mkdir -p /Volumes
         chown root:root /Volumes
         chmod 1777 /Volumes
+    ;;
+
+    triggered)
+        # Packages added or removed desktop entries.
+        sync_applications
     ;;
 
     abort-upgrade|abort-remove|abort-deconfigure)
