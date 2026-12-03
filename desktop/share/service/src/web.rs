@@ -41,6 +41,12 @@ pub const IDLE_LIMIT: Duration = Duration::from_secs(10 * 60);
 const MAX_UPLOAD: u64 = 32 * 1024 * 1024 * 1024;
 /// The largest request head hyper reads
 const MAX_HEAD: usize = 16 * 1024;
+/// An upload never leaves less than this free on the save folder's disk...
+const FREE_FLOOR: u64 = 1024 * 1024 * 1024;
+/// ...nor less than this share of it
+const FREE_SHARE: f64 = 0.05;
+/// A piece that stops arriving for this long gives way to the phone's retry
+const PIECE_IDLE: Duration = Duration::from_secs(15);
 
 type Body = UnsyncBoxBody<Bytes, std::io::Error>;
 
@@ -68,6 +74,8 @@ struct Shared {
     offered: Mutex<Vec<Offered>>,
     /// Unfinished uploads' part files, removed when the page stops
     parts: Mutex<HashSet<PathBuf>>,
+    /// Uploads with a piece being written now: one piece at a time each
+    writing: Mutex<HashSet<String>>,
     stopped: AtomicBool,
     events: mpsc::UnboundedSender<WebEvent>,
 }
@@ -104,6 +112,7 @@ impl WebShare {
             folder,
             offered: Mutex::new(Vec::new()),
             parts: Mutex::new(HashSet::new()),
+            writing: Mutex::new(HashSet::new()),
             stopped: AtomicBool::new(false),
             events,
         });
@@ -176,7 +185,7 @@ async fn handle(request: Request<Incoming>, shared: Arc<Shared>) -> Result<Respo
         return Ok(not_found());
     }
     let path = request.uri().path().to_owned();
-    let Some(rest) = path.strip_prefix('/').and_then(|p| p.strip_prefix(shared.key.as_str())) else {
+    let Some(rest) = after_key(&path, &shared.key) else {
         return Ok(not_found());
     };
     let _ = shared.events.send(WebEvent::Activity);
@@ -245,9 +254,16 @@ async fn upload(request: Request<Incoming>, shared: &Shared, query: &str) -> Res
         return plain(StatusCode::PAYLOAD_TOO_LARGE, "too large");
     }
     let part = shared.folder.join(format!(".danphe-share-{id}.part"));
+    // One piece at a time per file: a second one waits for the phone to retry
+    let Some(_writing) = WritingGuard::take(&shared.writing, &id) else {
+        return plain(StatusCode::CONFLICT, "busy");
+    };
     let have = tokio::fs::metadata(&part).await.map(|m| m.len()).unwrap_or(0);
     if offset != have {
         return plain(StatusCode::CONFLICT, &have.to_string());
+    }
+    if !room_for(&shared.folder, total - have) {
+        return plain(StatusCode::INSUFFICIENT_STORAGE, "not enough free space");
     }
     let file = tokio::fs::OpenOptions::new().create(true).append(true).open(&part).await;
     let Ok(mut file) = file else {
@@ -256,11 +272,16 @@ async fn upload(request: Request<Incoming>, shared: &Shared, query: &str) -> Res
     lock(&shared.parts).insert(part.clone());
     let mut written = have;
     let mut body = request.into_body();
-    while let Some(frame) = body.frame().await {
-        let Ok(frame) = frame else {
-            // The phone went away mid-piece: what arrived stays, it resumes
-            let _ = file.flush().await;
-            return plain(StatusCode::BAD_REQUEST, &written.to_string());
+    loop {
+        let frame = match tokio::time::timeout(PIECE_IDLE, body.frame()).await {
+            Ok(None) => break,
+            Ok(Some(Ok(frame))) => frame,
+            // The phone went away or went quiet mid-piece: what arrived stays,
+            // and it resumes from there
+            Ok(Some(Err(_))) | Err(_) => {
+                let _ = file.flush().await;
+                return plain(StatusCode::BAD_REQUEST, &written.to_string());
+            }
         };
         if let Ok(data) = frame.into_data() {
             written += data.len() as u64;
@@ -290,6 +311,56 @@ async fn upload(request: Request<Incoming>, shared: &Shared, query: &str) -> Res
     let saved = target.file_name().map_or(name, |n| n.to_string_lossy().into_owned());
     let _ = shared.events.send(WebEvent::Received { name: saved, path: target, size: total });
     plain(StatusCode::OK, &written.to_string())
+}
+
+/// Marks an upload as having a piece written, until dropped
+struct WritingGuard<'a> {
+    set: &'a Mutex<HashSet<String>>,
+    id: String,
+}
+
+impl<'a> WritingGuard<'a> {
+    fn take(set: &'a Mutex<HashSet<String>>, id: &str) -> Option<Self> {
+        lock(set).insert(id.to_owned()).then(|| WritingGuard { set, id: id.to_owned() })
+    }
+}
+
+impl Drop for WritingGuard<'_> {
+    fn drop(&mut self) {
+        lock(self.set).remove(&self.id);
+    }
+}
+
+/// Whether `more` bytes fit on the folder's disk with the floor left free
+fn room_for(folder: &Path, more: u64) -> bool {
+    let Some((free, size)) = disk_space(folder) else { return true };
+    let floor = FREE_FLOOR.max((size as f64 * FREE_SHARE) as u64);
+    free >= more.saturating_add(floor)
+}
+
+/// Free and total bytes of the disk holding `folder`
+fn disk_space(folder: &Path) -> Option<(u64, u64)> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::ffi::CString::new(folder.as_os_str().as_bytes()).ok()?;
+    let mut stats: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: `path` is a valid C string and `stats` a writable statvfs
+    if unsafe { libc::statvfs(path.as_ptr(), &mut stats) } != 0 {
+        return None;
+    }
+    let block = stats.f_frsize as u64;
+    Some((stats.f_bavail as u64 * block, stats.f_blocks as u64 * block))
+}
+
+/// The rest of the path after "/<key>", comparing the key in constant time
+fn after_key<'a>(path: &'a str, key: &str) -> Option<&'a str> {
+    let rest = path.strip_prefix('/')?;
+    let end = rest.find('/').unwrap_or(rest.len());
+    let (given, after) = rest.split_at(end);
+    if given.len() != key.len() {
+        return None;
+    }
+    let difference = given.bytes().zip(key.bytes()).fold(0u8, |acc, (a, b)| acc | (a ^ b));
+    (difference == 0).then_some(after)
 }
 
 // ---- Responses ----
@@ -504,6 +575,35 @@ mod tests {
             attachment("Résumé \"final\".pdf"),
             "attachment; filename=\"R_sum_ _final_.pdf\"; filename*=UTF-8''R%C3%A9sum%C3%A9%20%22final%22.pdf"
         );
+    }
+
+    #[test]
+    fn only_the_key_opens_the_page() {
+        let key = "0123456789abcdef";
+        assert_eq!(after_key("/0123456789abcdef/state", key), Some("/state"));
+        assert_eq!(after_key("/0123456789abcdef", key), Some(""));
+        assert_eq!(after_key("/0123456789abcdee/state", key), None);
+        assert_eq!(after_key("/0123456789abcdef0/", key), None);
+        assert_eq!(after_key("/", key), None);
+        assert_eq!(after_key("", key), None);
+    }
+
+    #[test]
+    fn one_piece_at_a_time_per_file() {
+        let set = Mutex::new(HashSet::new());
+        let first = WritingGuard::take(&set, "abc12345");
+        assert!(first.is_some());
+        assert!(WritingGuard::take(&set, "abc12345").is_none());
+        assert!(WritingGuard::take(&set, "other123").is_some());
+        drop(first);
+        assert!(WritingGuard::take(&set, "abc12345").is_some());
+    }
+
+    #[test]
+    fn a_huge_upload_doesnt_fit() {
+        let dir = std::env::temp_dir();
+        assert!(room_for(&dir, 1));
+        assert!(!room_for(&dir, u64::MAX / 2));
     }
 
     #[test]

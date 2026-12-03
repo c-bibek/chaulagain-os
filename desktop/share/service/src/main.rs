@@ -22,6 +22,7 @@
 
 mod api;
 mod bluetooth;
+mod network;
 mod store;
 mod web;
 
@@ -74,6 +75,9 @@ const UNANSWERED_AFTER: Duration = Duration::from_secs(120);
 const STALLED_AFTER: Duration = Duration::from_secs(90);
 /// Received text kept for "Copy" in the history, at most
 const KEEP_TEXT: usize = 20_000;
+/// Why the QR page doesn't run on a Wi-Fi without a password, for people
+const OPEN_WIFI: &str = "Not available on Wi-Fi without a password, where others nearby could see what's \
+                         sent. Use it on your own Wi-Fi, or use Nearby.";
 /// A transfer's progress card is updated at most this often
 const CARD_EVERY: Duration = Duration::from_secs(1);
 
@@ -420,6 +424,15 @@ impl App {
                 self.restart(Duration::from_secs(3)).await;
             }
             Event::Network(state) => {
+                // A move to an open Wi-Fi ends the QR page at once
+                if self.web.is_some() && self.on_open_wifi().await {
+                    info!("this computer joined an open Wi-Fi: stopping the QR page");
+                    if let Some(web) = self.web.take() {
+                        web.stop();
+                    }
+                    self.lock().web_error = Some(OPEN_WIFI.into());
+                    self.publish().await;
+                }
                 let connected = state == NM_CONNECTED_GLOBAL;
                 if connected && !self.network_connected && !self.transferring() {
                     info!("network is back: restarting");
@@ -543,8 +556,13 @@ impl App {
     // ---- The QR page ----
 
     async fn start_web_share(&mut self) {
+        let open_wifi = self.web.is_none() && self.on_open_wifi().await;
         match &mut self.web {
             Some(web) => web.last_activity = Instant::now(),
+            None if open_wifi => {
+                info!("not starting the QR page: this computer is on an open Wi-Fi");
+                self.lock().web_error = Some(OPEN_WIFI.into());
+            }
             None => {
                 let name = self.lock().device_name.clone();
                 match web::WebShare::start(name, self.downloads.clone(), self.web_events.clone()).await {
@@ -560,6 +578,15 @@ impl App {
             }
         }
         self.publish().await;
+    }
+
+    /// Whether this computer is on a Wi-Fi without a password, where anyone
+    /// nearby could read the QR page's plain web traffic and reuse its key
+    async fn on_open_wifi(&self) -> bool {
+        match &self.system {
+            Some(system) => network::on_open_wifi(system).await,
+            None => false,
+        }
     }
 
     async fn on_web(&mut self, event: web::WebEvent) {

@@ -45,6 +45,8 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
 qrcode = { version = "0.14", default-features = false }
 rand = "0.9"
+# The free space left on the save folder's disk (statvfs)
+libc = "0.2"
 
 # rqs_lib announces this computer on Wi-Fi with an old fork of mdns-sd
 # (0.10.4, last changed February 2024), copied into vendor/mdns-sd. Its packet
