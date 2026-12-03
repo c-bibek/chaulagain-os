@@ -75,9 +75,12 @@ const UNANSWERED_AFTER: Duration = Duration::from_secs(120);
 const STALLED_AFTER: Duration = Duration::from_secs(90);
 /// Received text kept for "Copy" in the history, at most
 const KEEP_TEXT: usize = 20_000;
-/// Why the QR page doesn't run on a Wi-Fi without a password, for people
-const OPEN_WIFI: &str = "Not available on Wi-Fi without a password, where others nearby could see what's \
-                         sent. Use it on your own Wi-Fi, or use Nearby.";
+/// Why the QR page is off, for people: on a Wi-Fi without a password...
+const QR_OFF_OPEN_WIFI: &str = "This Wi-Fi has no password, so the QR code is off to keep your files private. \
+                                Use Nearby, or connect to your own Wi-Fi.";
+/// ...or when the network's security can't be told
+const QR_OFF_UNKNOWN: &str = "Couldn't check whether this network has a password, so the QR code is off to keep \
+                              your files private. Use Nearby, or connect to your own Wi-Fi.";
 /// A transfer's progress card is updated at most this often
 const CARD_EVERY: Duration = Duration::from_secs(1);
 
@@ -424,14 +427,11 @@ impl App {
                 self.restart(Duration::from_secs(3)).await;
             }
             Event::Network(state) => {
-                // A move to an open Wi-Fi ends the QR page at once
-                if self.web.is_some() && self.on_open_wifi().await {
-                    info!("this computer joined an open Wi-Fi: stopping the QR page");
-                    if let Some(web) = self.web.take() {
-                        web.stop();
+                // A move to a Wi-Fi without a password ends the QR page at once
+                if self.web.is_some() {
+                    if let Some(reason) = self.qr_page_unsafe().await {
+                        self.stop_web_share_for(reason).await;
                     }
-                    self.lock().web_error = Some(OPEN_WIFI.into());
-                    self.publish().await;
                 }
                 let connected = state == NM_CONNECTED_GLOBAL;
                 if connected && !self.network_connected && !self.transferring() {
@@ -556,14 +556,14 @@ impl App {
     // ---- The QR page ----
 
     async fn start_web_share(&mut self) {
-        let open_wifi = self.web.is_none() && self.on_open_wifi().await;
-        match &mut self.web {
-            Some(web) => web.last_activity = Instant::now(),
-            None if open_wifi => {
-                info!("not starting the QR page: this computer is on an open Wi-Fi");
-                self.lock().web_error = Some(OPEN_WIFI.into());
+        let unsafe_network = if self.web.is_none() { self.qr_page_unsafe().await } else { None };
+        match (&mut self.web, unsafe_network) {
+            (Some(web), _) => web.last_activity = Instant::now(),
+            (None, Some(reason)) => {
+                info!("not starting the QR page: {reason}");
+                self.lock().web_error = Some(reason.into());
             }
-            None => {
+            (None, None) => {
                 let name = self.lock().device_name.clone();
                 match web::WebShare::start(name, self.downloads.clone(), self.web_events.clone()).await {
                     Ok(web) => {
@@ -580,13 +580,25 @@ impl App {
         self.publish().await;
     }
 
-    /// Whether this computer is on a Wi-Fi without a password, where anyone
-    /// nearby could read the QR page's plain web traffic and reuse its key
-    async fn on_open_wifi(&self) -> bool {
-        match &self.system {
-            Some(system) => network::on_open_wifi(system).await,
-            None => false,
+    /// Why the QR page can't run on this network, if it can't. On a Wi-Fi
+    /// without a password anyone nearby could read its plain web traffic and
+    /// reuse its key; when the network can't be told, it stays off too.
+    async fn qr_page_unsafe(&self) -> Option<&'static str> {
+        match network::check(self.system.as_ref()).await {
+            network::Network::Safe => None,
+            network::Network::OpenWifi => Some(QR_OFF_OPEN_WIFI),
+            network::Network::Unknown => Some(QR_OFF_UNKNOWN),
         }
+    }
+
+    async fn stop_web_share_for(&mut self, reason: &'static str) {
+        info!("stopping the QR page: {reason}");
+        if let Some(web) = self.web.take() {
+            web.stop();
+        }
+        self.web_notification = None;
+        self.lock().web_error = Some(reason.into());
+        self.publish().await;
     }
 
     async fn on_web(&mut self, event: web::WebEvent) {
@@ -674,6 +686,13 @@ impl App {
             }
             self.web_notification = None;
             self.publish().await;
+        }
+        // Checked on every tick while it runs, too: a Wi-Fi can join beside a
+        // cable without the overall network state changing
+        if self.web.is_some() {
+            if let Some(reason) = self.qr_page_unsafe().await {
+                self.stop_web_share_for(reason).await;
+            }
         }
         if self.discovering_since.is_some_and(|since| since.elapsed() >= DISCOVERY_LIMIT) {
             self.set_discovering(false).await;

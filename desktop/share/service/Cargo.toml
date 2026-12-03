@@ -57,6 +57,10 @@ libc = "0.2"
 # to the device that asked. Keep panic = "unwind" (the default): the first
 # relies on it.
 
+[dev-dependencies]
+# The network check's tests talk to a stand-in NetworkManager over a socket pair
+zbus = { version = "5.7", default-features = false, features = ["tokio", "p2p"] }
+
 [profile.release]
 lto = true
 opt-level = 3
