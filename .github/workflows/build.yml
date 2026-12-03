@@ -197,9 +197,12 @@ jobs:
               echo "App Store catalog: $catalog"
             '
 
+  # Only main publishes (the github-pages environment allows nothing else),
+  # so a test run of another branch ends after the test install, green.
   publish:
     name: Publish
     needs: install
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
       pages: write
