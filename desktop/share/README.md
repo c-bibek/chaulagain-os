@@ -10,6 +10,10 @@ Share's window to send them to it.
 - **Nearby** shows the devices around this computer on rings. A phone appears
   while its share screen is open on Receive. Drop files on it, or click it to
   choose files; its ring fills as they go, and both screens show the same PIN.
+- **QR Code** is for phones that can't see this computer directly, whatever
+  they run: the phone's camera opens a small web page where it sends photos
+  and files here and saves the ones offered to it. The page runs only while
+  the QR Code page is in use, behind a one-time key, on TCP 47128.
 - **Received** and **Sent** keep what came and went, with Open, Show in Folder
   and Copy. A question waiting for an answer comes first, with Accept and
   Decline.

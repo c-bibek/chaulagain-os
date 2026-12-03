@@ -15,8 +15,9 @@ const CON_NAME: &str = "packet-qs-hotspot";
 // Chaulagain OS patch: inside the range the firewall opens (was 61812).
 pub const HOTSPOT_TCP_PORT: u16 = 47129;
 /// Chaulagain OS patch: the ports a phone connects to for the Wi-Fi upgrade,
-/// next to the main one (47120), so one firewall rule covers them all.
-pub const BWU_TCP_PORTS: std::ops::RangeInclusive<u16> = 47121..=47128;
+/// next to the main one (47120), so one firewall rule covers them all
+/// (47128 is the QR page's).
+pub const BWU_TCP_PORTS: std::ops::RangeInclusive<u16> = 47121..=47127;
 
 /// A live hotspot; dropping it tears the network down (and NetworkManager
 /// then reconnects the interface to its previous network).

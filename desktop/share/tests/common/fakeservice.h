@@ -44,6 +44,17 @@ public:
         record(call);
     }
 
+    void startWebShare() override { record("StartWebShare"); }
+    void stopWebShare() override { record("StopWebShare"); }
+    void offerFiles(const std::vector<std::string>& paths) override
+    {
+        std::string call = "OfferFiles";
+        for (const std::string& path : paths)
+            call += " " + path;
+        record(call);
+    }
+    void removeOffered(const std::string& id) override { record("RemoveOffered " + id); }
+
     // Tells the window the state changed.
     void changed()
     {
@@ -125,7 +136,48 @@ public:
         declined.state = "declined";
         declined.updated = now - 900;
         state.transfers = {sending, asking, photos, declined, link, text};
+        state.web.active = true;
+        state.web.url = "http://192.168.1.20:47128/0123456789abcdef0123456789abcdef/";
+        state.web.until = now + 580;
+        state.web.qr = sampleQr();
+        state.web.offered = {{"a1", "notes.pdf", 340000}, {"b2", "beach.jpg", 2100000}};
+        state.web.received = {{"IMG_2041.jpg", 1800000}};
         return state;
+    }
+
+    // A believable QR code: finder squares in three corners, a pattern elsewhere. It encodes
+    // nothing.
+    static std::vector<std::string> sampleQr()
+    {
+        const int n = 29;
+        std::vector<std::string> rows(n, std::string(n, '0'));
+        unsigned seed = 7;
+        for (int y = 0; y < n; ++y) {
+            for (int x = 0; x < n; ++x) {
+                seed = seed * 1103515245u + 12345u;
+                rows[y][x] = (seed >> 16) % 2 ? '1' : '0';
+            }
+        }
+        const auto finder = [&](int left, int top) {
+            for (int y = 0; y < 7; ++y) {
+                for (int x = 0; x < 7; ++x) {
+                    const bool ring = x == 0 || y == 0 || x == 6 || y == 6;
+                    const bool core = x >= 2 && x <= 4 && y >= 2 && y <= 4;
+                    rows[top + y][left + x] = ring || core ? '1' : '0';
+                }
+            }
+            for (int i = -1; i <= 7; ++i) {
+                for (const auto& [px, py] : {std::pair{left + i, top - 1}, std::pair{left + i, top + 7},
+                                            std::pair{left - 1, top + i}, std::pair{left + 7, top + i}}) {
+                    if (px >= 0 && py >= 0 && px < n && py < n)
+                        rows[py][px] = '0';
+                }
+            }
+        };
+        finder(0, 0);
+        finder(n - 7, 0);
+        finder(0, n - 7);
+        return rows;
     }
 
 private:

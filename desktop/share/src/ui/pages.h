@@ -79,6 +79,9 @@ public:
     // Files waiting for a device to be picked (danphe-share --send).
     void setPendingFiles(std::vector<std::string> paths);
 
+    // "Show QR Code" in the footer.
+    std::function<void()> onShowQrCode;
+
     void stateChanged() override;
     void shown() override;
     void hidden() override;
@@ -101,6 +104,7 @@ private:
     danphe::ui::Label* m_banner;
     PushButton* m_bannerAction;
     danphe::ui::Label* m_footer;
+    LinkButton* m_showQr;
     Avatar* m_own;
     danphe::ui::Label* m_ownName;
     std::vector<DeviceBubble*> m_bubbles;

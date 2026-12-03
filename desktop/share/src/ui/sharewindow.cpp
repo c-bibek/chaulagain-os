@@ -4,6 +4,7 @@
 #include "sharewindow.h"
 
 #include "pages.h"
+#include "qrpage.h"
 #include "sidebar.h"
 
 #include "base/i18n.h"
@@ -44,6 +45,7 @@ ShareWindow::ShareWindow(share::ShareService& service)
     m_sidebar = root->addChild<Sidebar>();
     m_nearby = root->addChild<NearbyPage>(service, &m_window);
     m_pages["nearby"] = m_nearby;
+    m_pages["qr"] = root->addChild<QrPage>(service, &m_window);
     m_pages["received"] = root->addChild<HistoryPage>(service, "in");
     m_pages["sent"] = root->addChild<HistoryPage>(service, "out");
     m_pages["settings"] = root->addChild<SettingsPage>(service, &m_window);
@@ -64,6 +66,7 @@ ShareWindow::ShareWindow(share::ShareService& service)
     root->raiseChild(m_header);
     m_sidebar->setTopMargin(look::kBarHeight);
     m_sidebar->onPicked = [this](const std::string& page) { showPage(page); };
+    m_nearby->onShowQrCode = [this] { showPage("qr"); };
 
     m_window.setTitle(tr("Danphe Share"));
     m_window.resize({900, 600});
@@ -83,6 +86,9 @@ ShareWindow::~ShareWindow()
     m_service.onChanged = nullptr;
     if (!m_current.empty())
         m_pages[m_current]->hidden();
+    // The QR page belongs to the window: closing it ends the page.
+    if (m_service.state().web.active)
+        m_service.stopWebShare();
 }
 
 void ShareWindow::showPage(const std::string& page)

@@ -226,6 +226,7 @@ NearbyPage::NearbyPage(share::ShareService& service, ui::Window* window)
     , m_bannerAction(addChild<PushButton>(tr("Cancel")))
     , m_footer(look::addLabel(this, tr("Phone not here? On the phone, open its share screen and choose Receive."), 9,
                               ColorId::DisabledText))
+    , m_showQr(addChild<LinkButton>(tr("Show QR Code")))
     , m_own(addChild<Avatar>(look::glyph("laptop"), 68))
     , m_ownName(look::addLabel(this, tr("This computer"), 9.5, ColorId::Text, 600))
 {
@@ -235,6 +236,10 @@ NearbyPage::NearbyPage(share::ShareService& service, ui::Window* window)
     m_ownName->setTextAlignment(ui::Label::TextAlignment::Center);
     m_footer->setElide(ui::Label::Elide::Right);
     m_own->setOwn(true);
+    m_showQr->onClicked = [this] {
+        if (onShowQrCode)
+            onShowQrCode();
+    };
     m_mode->onActivated = [this](int index) {
         if (index >= 0 && index < int(modeIds().size()))
             m_service.setMode(modeIds()[size_t(index)]);
@@ -380,7 +385,10 @@ void NearbyPage::layout()
 
     const double footer = 44;
     const ui::RectF body{0, bar, w, localRect().height - bar - footer};
-    m_footer->setGeometry({look::kGutter, localRect().height - footer, w - 2 * look::kGutter, footer});
+    const ui::SizeF qr = m_showQr->sizeHint();
+    m_showQr->setGeometry({w - look::kGutter - qr.width, localRect().height - footer + (footer - qr.height) / 2, qr.width,
+                           qr.height});
+    m_footer->setGeometry({look::kGutter, localRect().height - footer, w - 3 * look::kGutter - qr.width, footer});
     m_footer->setVerticallyCentered(true);
 
     double top = body.y + 12;

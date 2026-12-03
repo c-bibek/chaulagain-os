@@ -23,6 +23,7 @@
 mod api;
 mod bluetooth;
 mod store;
+mod web;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -40,7 +41,7 @@ use zbus::fdo::{RequestNameFlags, RequestNameReply};
 use zbus::object_server::InterfaceRef;
 use zbus::zvariant::Value;
 
-use api::{Command, DeviceView, Mode, SettingsView, Share, State, TransferView};
+use api::{Command, DeviceView, Mode, OfferedView, SettingsView, Share, State, TransferView, WebReceivedView, WebView};
 use store::Settings;
 
 const APP_NAME: &str = "Danphe Share";
@@ -244,6 +245,7 @@ async fn run(short_adverts: bool) -> Result<()> {
 
     let system = zbus::Connection::system().await.ok();
     let notifications = NotificationsProxy::new(&session).await?;
+    let (web_events, mut web_queue) = mpsc::unbounded_channel();
     let (events, mut queue) = mpsc::unbounded_channel();
     forward_events(&notifications, system.as_ref(), from_library, nearby, endpoints, events.clone()).await?;
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
@@ -269,6 +271,10 @@ async fn run(short_adverts: bool) -> Result<()> {
         incoming: HashMap::new(),
         notification_targets: HashMap::new(),
         progress_cards: HashMap::new(),
+        web: None,
+        web_events,
+        web_notification: None,
+        web_published: Instant::now(),
         links: bluetooth::LinkKeeper::default(),
         state,
         share,
@@ -302,6 +308,7 @@ async fn run(short_adverts: bool) -> Result<()> {
             _ = housekeeping.tick() => app.housekeeping().await,
             _ = announce.tick() => app.announce_while_sharing(),
             Some(command) = commands.recv() => app.on_command(command).await,
+            Some(event) = web_queue.recv() => app.on_web(event).await,
             event = queue.recv() => match event {
                 None => break,
                 Some(event) => app.on_event(event).await,
@@ -313,6 +320,9 @@ async fn run(short_adverts: bool) -> Result<()> {
     }
     app.close_notifications(|target| matches!(target, NotificationFor::Consent(_) | NotificationFor::MakeVisible))
         .await;
+    if let Some(web) = app.web.take() {
+        web.stop();
+    }
     app.rqs.stop().await;
     Ok(())
 }
@@ -364,6 +374,13 @@ struct App {
     notification_targets: HashMap<u32, NotificationFor>,
     /// Progress cards of transfers under way, by the library's id
     progress_cards: HashMap<String, ProgressCard>,
+    /// The QR page, while it runs
+    web: Option<web::WebShare>,
+    web_events: mpsc::UnboundedSender<web::WebEvent>,
+    /// The notification about files the QR page received, updated in place
+    web_notification: Option<u32>,
+    /// The QR page's state went to the app this recently
+    web_published: Instant,
     links: bluetooth::LinkKeeper,
     state: Arc<Mutex<State>>,
     share: InterfaceRef<Share>,
@@ -499,6 +516,110 @@ impl App {
             }
             Command::Discover(on) => self.set_discovering(on).await,
             Command::SendFiles { device, paths } => self.send_files(&device, paths).await,
+            Command::StartWebShare => self.start_web_share().await,
+            Command::StopWebShare => {
+                if let Some(web) = self.web.take() {
+                    web.stop();
+                }
+                self.web_notification = None;
+                self.publish().await;
+            }
+            Command::OfferFiles(paths) => {
+                if let Some(web) = &self.web {
+                    let paths: Vec<String> = paths.iter().map(|path| local_path(path)).collect();
+                    web.offer(&paths);
+                }
+                self.publish().await;
+            }
+            Command::RemoveOffered(id) => {
+                if let Some(web) = &self.web {
+                    web.remove(&id);
+                }
+                self.publish().await;
+            }
+        }
+    }
+
+    // ---- The QR page ----
+
+    async fn start_web_share(&mut self) {
+        match &mut self.web {
+            Some(web) => web.last_activity = Instant::now(),
+            None => {
+                let name = self.lock().device_name.clone();
+                match web::WebShare::start(name, self.downloads.clone(), self.web_events.clone()).await {
+                    Ok(web) => {
+                        self.web = Some(web);
+                        self.lock().web_error = None;
+                    }
+                    Err(err) => {
+                        warn!("couldn't start the QR page: {err}");
+                        self.lock().web_error = Some(err);
+                    }
+                }
+            }
+        }
+        self.publish().await;
+    }
+
+    async fn on_web(&mut self, event: web::WebEvent) {
+        let Some(web) = &mut self.web else { return };
+        web.last_activity = Instant::now();
+        match event {
+            web::WebEvent::Activity => {
+                // The app counts down from the last use: tell it now and then
+                if self.web_published.elapsed() >= Duration::from_secs(30) {
+                    self.publish().await;
+                }
+            }
+            web::WebEvent::Received { name, path, size } => {
+                web.received.push((name.clone(), path.clone(), size));
+                let count = web.received.len();
+                let paths: Vec<PathBuf> = web.received.iter().map(|(_, path, _)| path.clone()).collect();
+                self.add_view(TransferView {
+                    id: String::new(),
+                    lib_id: String::new(),
+                    direction: "in".into(),
+                    peer: "A phone, through the QR code".into(),
+                    what: format!("“{name}”"),
+                    kind: "files".into(),
+                    count: 1,
+                    state: "done".into(),
+                    pin: None,
+                    total_bytes: size,
+                    done_bytes: size,
+                    paths: vec![path.display().to_string()],
+                    url: None,
+                    text: None,
+                    updated: now(),
+                });
+                self.save_history();
+                let folder = folder_label(&self.downloads);
+                let summary = if count == 1 {
+                    format!("“{name}” saved to {folder}")
+                } else {
+                    format!("{count} files saved to {folder}")
+                };
+                let replaces = self.web_notification.take().unwrap_or(0);
+                if replaces != 0 {
+                    self.notification_targets.remove(&replaces);
+                }
+                if let Some(notification) = self
+                    .notify_card(
+                        replaces,
+                        &summary,
+                        "From a phone, through the QR code",
+                        &["show", "Show in Folder", "open", "Open"],
+                        -1,
+                        None,
+                    )
+                    .await
+                {
+                    self.notification_targets.insert(notification, NotificationFor::Received(paths));
+                    self.web_notification = Some(notification);
+                }
+                self.publish().await;
+            }
         }
     }
 
@@ -517,6 +638,14 @@ impl App {
             info!("ten minutes are up");
             self.visible_until = None;
             self.apply_visibility().await;
+            self.publish().await;
+        }
+        if self.web.as_ref().is_some_and(|web| web.last_activity.elapsed() >= web::IDLE_LIMIT) {
+            info!("the QR page went unused: stopping it");
+            if let Some(web) = self.web.take() {
+                web.stop();
+            }
+            self.web_notification = None;
             self.publish().await;
         }
         if self.discovering_since.is_some_and(|since| since.elapsed() >= DISCOVERY_LIMIT) {
@@ -1290,7 +1419,26 @@ impl App {
     }
 
     /// Copies our state to the D-Bus side and tells listeners it changed
-    async fn publish(&self) {
+    async fn publish(&mut self) {
+        self.web_published = Instant::now();
+        let web = self.web.as_ref().map(|web| {
+            let left = web::IDLE_LIMIT.saturating_sub(web.last_activity.elapsed());
+            WebView {
+                url: web.url.clone(),
+                qr: web.qr.clone(),
+                until: now() + left.as_secs(),
+                offered: web
+                    .offered()
+                    .into_iter()
+                    .map(|item| OfferedView { id: item.id, name: item.name, size: item.size })
+                    .collect(),
+                received: web
+                    .received
+                    .iter()
+                    .map(|(name, _, size)| WebReceivedView { name: name.clone(), size: *size })
+                    .collect(),
+            }
+        });
         {
             let visible_until = self
                 .visible_until
@@ -1304,6 +1452,7 @@ impl App {
             state.discovering = self.discovering_since.is_some();
             state.devices = device_views(&self.endpoints);
             state.settings = Some(settings_view(&self.settings, &self.downloads));
+            state.web = web;
         }
         let _ = Share::state_changed(self.share.signal_emitter()).await;
     }

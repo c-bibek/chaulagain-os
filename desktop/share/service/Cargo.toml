@@ -38,6 +38,13 @@ dirs = "6.0"
 # The app reads the state over D-Bus as one JSON string (GetState)
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+# The QR page: a small web server for phones that can't see this computer
+# directly, the QR code that opens it, and its one-time key
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+qrcode = { version = "0.14", default-features = false }
+rand = "0.9"
 
 # rqs_lib announces this computer on Wi-Fi with an old fork of mdns-sd
 # (0.10.4, last changed February 2024), copied into vendor/mdns-sd. Its packet
