@@ -49,16 +49,25 @@ fi
   git checkout --quiet --force --detach "$PDFIUM_REVISION"
 )
 
-# A file of a gitiles repository at a revision.
+# A file of a gitiles repository at a revision, one file at a time: gitiles
+# can fail to pack a folder (dragonbox's include/ archive answers 503 every
+# time), while its single files keep working. A busy server gets retried.
 fetch_file() {
   mkdir -p "$(dirname "$3")"
-  curl --fail --silent --show-error "$CHROMIUM_GIT/$1/+/$2/$4?format=TEXT" | base64 -d > "$3"
+  curl --fail --silent --show-error --retry 4 --retry-all-errors --retry-delay 10 \
+    --output "$3.base64" "$CHROMIUM_GIT/$1/+/$2/$4?format=TEXT"
+  base64 -d "$3.base64" > "$3"
+  rm "$3.base64"
 }
 
-# A folder of a gitiles repository at a revision.
-fetch_folder() {
-  mkdir -p "$3"
-  curl --fail --silent --show-error "$CHROMIUM_GIT/$1/+archive/$2/$4.tar.gz" | tar xzf - -C "$3"
+# The repository, revision and path each pinned file is fetched from.
+source_of() {
+  case "$1" in
+    build/*) echo "chromium/src/build $BUILD_REVISION ${1#build/}" ;;
+    dragonbox/*) echo "external/github.com/jk-jeon/dragonbox $DRAGONBOX_REVISION ${1#dragonbox/}" ;;
+    fast_float/*) echo "external/github.com/fastfloat/fast_float $FAST_FLOAT_REVISION ${1#fast_float/}" ;;
+    *) echo "Error: no source for $1" >&2; return 1 ;;
+  esac
 }
 
 # Exactly the files DEPS_SHA256 lists, each with its checksum.
@@ -77,11 +86,11 @@ deps=pdfium-deps
 stamp="$deps/.revision"
 if [[ "$(cat "$stamp" 2>/dev/null)" != "$PDFIUM_REVISION" ]]; then
   rm -rf "$deps"
-  for file in build_config.h buildflag.h; do
-    fetch_file chromium/src/build "$BUILD_REVISION" "$deps/build/$file" "$file"
+  for file in $(sed -n 's/^[0-9a-f]\{64\}  //p' <<< "$DEPS_SHA256"); do
+    from="$(source_of "$file")"
+    read -r repository revision path <<< "$from"
+    fetch_file "$repository" "$revision" "$deps/$file" "$path"
   done
-  fetch_folder external/github.com/jk-jeon/dragonbox "$DRAGONBOX_REVISION" "$deps/dragonbox/include" include
-  fetch_folder external/github.com/fastfloat/fast_float "$FAST_FLOAT_REVISION" "$deps/fast_float/include" include
   if ! verify_deps; then
     rm -rf "$deps"
     exit 1
