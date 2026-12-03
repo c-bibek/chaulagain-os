@@ -39,9 +39,16 @@ A `debian/<project>/vendor` file names untracked trees of the checkout that go
 into that tarball as well, such as the Skia sources danphe-toolkit's
 `scripts/fetch-skia.sh` fetches; a line starting with `!` leaves a path out.
 Source and binary packages land in `out/debian/`. With `--snapshot`, each
-package is versioned after its checkout's commit, such as
-`1.0~git20261020120000.1a2b3c4-1`. The `~` puts snapshots before the release
-in `versions`, so it should name the next release, not the last one.
+package is versioned after the last commit to what goes into it, such as
+`1.0~git20261020120000.1a2b3c4-1`: its sources and packaging, and those of the
+projects it builds against, since the libraries keep no stable ABI. Its README
+and screenshots don't count. A package therefore keeps its version until it
+changes, and an update brings only the packages that are new; `--versions`
+prints the versions without building. CI puts the published file in place of
+a rebuild of a published version (`debian/keep-published.py`), so a version
+always names the same file. `--build ID` gives every package a new version,
+for a rebuild of everything. The `~` puts snapshots before the release in
+`versions`, so it should name the next release, not the last one.
 
 danphe-ghostty-vt, libghostty-vt as a static library that only
 danphe-terminal's build uses, has no checkout: it is built from the release
