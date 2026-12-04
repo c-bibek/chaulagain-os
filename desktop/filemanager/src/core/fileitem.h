@@ -46,6 +46,9 @@ struct FileItem
     bool isBundle = false;
     bool isFile = false;
     bool isLink = false;
+    // A link of the Applications folder to an installed application: the
+    // application itself, shown without the link emblem.
+    bool isApplication = false;
     bool isHidden = false;
     bool isWritable = false;
 
@@ -64,7 +67,7 @@ struct FileItem
 using FileItemPtr = std::shared_ptr<const FileItem>;
 using FileItemList = std::vector<FileItemPtr>;
 
-// "1.5 MB": powers of 1000 with one decimal, as the file manager writes sizes.
+// "450 kB", "1.5 MB": powers of 1000, as the file manager writes sizes.
 std::string formatSize(uint64_t bytes);
 
 // The type description of a MIME type in the session language; the type

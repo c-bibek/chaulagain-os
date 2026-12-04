@@ -176,7 +176,8 @@ private:
     FileItemList m_items;
 };
 
-// In powers of 1024 with two decimals in the session's locale, e.g. "1.50 KiB".
+// In powers of 1000 in the session's locale, as file sizes are read everywhere
+// else: "999 bytes", "450 kB", "1.5 MB", "2.25 GB".
 std::string convertSize(uint64_t size);
 
 // Empty unless path is the home directory or an XDG user directory, as they were

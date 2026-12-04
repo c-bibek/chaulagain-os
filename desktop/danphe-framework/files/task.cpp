@@ -13,6 +13,8 @@
 #include "base/elapsed_timer.h"
 #include "base/locale.h"
 #include "danphe/files/file_item.h"
+#include "danphe/files/file_system_url.h"
+#include "danphe/files/packaged_application.h"
 #include "framework_i18n.h"
 #include "path_utils_p.h"
 #include "posix_p.h"
@@ -490,7 +492,18 @@ std::string Task::operationName() const
 
 std::string Task::sourceName() const
 {
-    return m_request.sources.empty() ? std::string() : m_request.sources.front().fileName();
+    if (m_request.sources.empty())
+        return {};
+    const Url& source = m_request.sources.front();
+    // An application goes by its own name, as its folder shows it.
+    if (source.fileName().ends_with(".desktop")) {
+        try {
+            if (std::string name = applicationName(FileSystemUrl(source).localPath()); !name.empty())
+                return name;
+        } catch (const Failure&) {
+        }
+    }
+    return source.fileName();
 }
 
 std::string Task::destinationName() const

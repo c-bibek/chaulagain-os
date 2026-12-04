@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "ops/operations.h"
+#include "core/lister.h"
 
 #include "base/event_loop.h"
 #include "base/i18n.h"
 #include "base/url.h"
+#include "danphe/files/packaged_application.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -86,6 +88,20 @@ static std::string urlFileName(const std::string& url)
     return name.empty() ? path : name;
 }
 
+// The first item's name as the task names it: an application goes by its
+// own, as the daemon tells too.
+static std::string shownName(const std::string& url)
+{
+    const std::string name = urlFileName(url);
+    if (name.ends_with(".desktop")) {
+        if (const std::string path = DirectoryLister::localPathForUrl(url); !path.empty()) {
+            if (std::string shown = files::applicationName(path); !shown.empty())
+                return shown;
+        }
+    }
+    return name;
+}
+
 static VariantMap initialSnapshot(const std::string& operation, const std::vector<std::string>& sources,
                                   const std::string& destination)
 {
@@ -102,7 +118,7 @@ static VariantMap initialSnapshot(const std::string& operation, const std::vecto
     return {
         {"operationName", Variant(operation)},
         {"sourceCount", Variant(int32_t(sources.size()))},
-        {"sourceName", Variant(sources.empty() ? std::string() : urlFileName(sources.front()))},
+        {"sourceName", Variant(sources.empty() ? std::string() : shownName(sources.front()))},
         {"destinationName", Variant(destination.empty() ? std::string() : urlFileName(destination))},
         {"progress", Variant(progress)},
     };

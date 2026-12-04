@@ -57,12 +57,18 @@ bool isUtility(const std::vector<std::string> &categories, const std::string &fi
     // the same.
     if (fileName == "danphe-screenshot.desktop")
         return true;
+    // Settings is opened every day; any other settings tool, such as the
+    // input methods', sets up a part of the system and is a system tool.
+    if (fileName == "danphe-settings.desktop")
+        return false;
     const auto has = [&categories](const char *category) {
         return std::find(categories.begin(), categories.end(), category) != categories.end();
     };
-    // The file manager, the App Store, the browser and the settings say System
-    // too, but people open them every day.
-    return has("System") && !has("FileManager") && !has("PackageManager") && !has("WebBrowser") && !has("Settings");
+    if (has("Settings"))
+        return true;
+    // The file manager, the App Store and the browser say System too, but
+    // people open them every day.
+    return has("System") && !has("FileManager") && !has("PackageManager") && !has("WebBrowser");
 }
 
 std::vector<Link> wantedLinks(const Paths &paths)

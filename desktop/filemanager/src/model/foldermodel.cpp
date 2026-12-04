@@ -1786,10 +1786,6 @@ void FolderModel::updateActions()
         entry.enabled = enabled;
     };
 
-    set("open", !trash && !hasDir, true);
-    // The context menu only lists these with a selection; the desktop menu bar always.
-    set("copy", !trash, !rows.empty());
-    set("cut", !trash, !rows.empty() && canMoveItems && !hasStandardFolder);
     // An application of the Applications folder goes to the Trash with its
     // package, the system asking for an administrator, even out of a folder
     // the user may not change. Its record there tells about its package.
@@ -1798,11 +1794,21 @@ void FolderModel::updateActions()
                    return (file->isLink || !file->originalPath.empty()) && file->isDesktopFile()
                            && files::isPackagedApplication(file->path);
                });
+    // Such an application opens by itself, and stays where the folder keeps
+    // it under the name its package gives it: nothing opens it, moves it,
+    // renames it or packs its link into an archive.
+    const bool installed = applications && !trash;
+
+    set("open", !trash && !hasDir, true);
+    // The context menu only lists these with a selection; the desktop menu bar always.
+    set("copy", !trash, !rows.empty());
+    set("cut", !trash && !installed, !rows.empty() && canMoveItems && !hasStandardFolder && !installed);
     set("restore", items.size() >= 1 && trash, true);
-    set("openWith", items.size() == 1 && !trash && !hasDir, true);
+    set("openWith", items.size() == 1 && !trash && !hasDir && !installed, !installed);
     set("showInFolder", searching && rows.size() == 1, true);
 
-    const bool canCompress = !rows.empty() && !trash && !hasRemoteFiles && !searching && rootItem().isWritable;
+    const bool canCompress
+            = !rows.empty() && !trash && !installed && !hasRemoteFiles && !searching && rootItem().isWritable;
     set("compress", canCompress, canCompress && !m_archive);
     m_actions["compress"].text = rows.size() == 1 && !items.empty()
                                          ? format(tr("Compress “{name}”"), {{"name", items.front()->name}})
@@ -1821,7 +1827,8 @@ void FolderModel::updateActions()
         singleFolder && clipboardUrls && items.front()->isWritable);
     m_clipboardTypes.clear();
 
-    set("rename", !trash && !(items.front()->isLocalFile() && isStandardFolder(items.front()->path)), canMoveItems);
+    set("rename", !trash && !installed && !(items.front()->isLocalFile() && isStandardFolder(items.front()->path)),
+        canMoveItems && !installed);
     set("trash", !trash, (canMoveItems || applications) && !hasStandardFolder);
     set("emptyTrash", trash && count() > 0, true);
     set("del", trash && canMoveItems, true);

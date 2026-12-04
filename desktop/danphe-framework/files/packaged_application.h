@@ -24,6 +24,10 @@ struct ApplicationPackage
 // Put Back installs again. Reads no package database.
 bool isPackagedApplication(const std::string& path);
 
+// The name such an application, or its record in the Trash, goes by in the
+// session language; empty for any other item. Reads no package database.
+std::string applicationName(const std::string& path);
+
 // The package of such an application, or of its record in the Trash; reads
 // the package database, so it may take a moment.
 std::optional<ApplicationPackage> applicationPackage(const std::string& path);

@@ -356,7 +356,9 @@ static std::string keepIcon(const std::string& icon, const std::string& id)
 
 std::string remove(const Application& application, OperationContext& ctx)
 {
-    ctx.checkpoint(application.link);
+    // No path for the progress: the task shows the application by its own
+    // name, not its link's file name.
+    ctx.checkpoint();
     const std::optional<std::string> contents = readSmallFile(application.entry, kMaximumRecord);
     if (!contents)
         throw Failure(ENOENT, application.link);
@@ -386,7 +388,7 @@ std::string remove(const Application& application, OperationContext& ctx)
     };
 
     try {
-        ctx.checkpoint(application.link);
+        ctx.checkpoint();
     } catch (...) {
         discardIcon();
         throw;
@@ -435,7 +437,7 @@ std::optional<std::string> recordedPackage(const std::string& record, const std:
 
 void reinstall(const std::string& package, const std::string& record, OperationContext& ctx)
 {
-    ctx.checkpoint(record);
+    ctx.checkpoint();
     const std::optional<std::string> contents = readSmallFile(record, kMaximumRecord);
     std::string id = fileNameOf(record);
     id.resize(id.size() - std::min<size_t>(id.size(), 8));
@@ -553,6 +555,24 @@ static bool isRecord(const std::string& path)
 bool isPackagedApplication(const std::string& path)
 {
     return packaged_applications::find(path).has_value() || isRecord(path);
+}
+
+std::string applicationName(const std::string& path)
+{
+    std::string id;
+    std::string entry;
+    if (const auto application = packaged_applications::find(path)) {
+        id = application->id;
+        entry = application->entry;
+    } else if (isRecord(path)) {
+        id = fileNameOf(path);
+        id.resize(id.size() - 8);
+        entry = path;
+    } else {
+        return {};
+    }
+    const auto contents = packaged_applications::readSmallFile(entry, packaged_applications::kMaximumRecord);
+    return contents ? packaged_applications::displayName(id, entry, *contents) : std::string();
 }
 
 std::optional<ApplicationPackage> applicationPackage(const std::string& path)
