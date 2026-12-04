@@ -1,5 +1,7 @@
 # Files: listing, file items, MIME sniffing, file operations with undo, trash,
-# file watching and UDisks2 volumes, on the toolkit's base library alone.
+# file watching and UDisks2 volumes, on the toolkit's base library and the
+# PackageKit client, which takes the Applications folder's applications to
+# the Trash and puts them back.
 # FilesThumbnails adds the freedesktop thumbnail cache and external
 # thumbnailers, which decode through the toolkit's UI library.
 #   find_package(DanpheFiles REQUIRED)
@@ -34,6 +36,7 @@ set(FILES_PUBLIC_HEADERS
     local_file_system.h
     mime_types.h
     operation_context.h
+    packaged_application.h
     task.h
     trash_monitor.h
     url.h
@@ -62,6 +65,9 @@ danphe_framework_add_library(danphe-files
         mime_sniffer_p.h
         mime_types.cpp
         operation_context.cpp
+        package_backend.cpp
+        packaged_applications.cpp
+        packaged_applications_p.h
         path_utils_p.h
         posix_p.h
         task.cpp
@@ -73,7 +79,7 @@ danphe_framework_add_library(danphe-files
         volume_manager.cpp
     HEADERS ${FILES_PUBLIC_HEADERS}
     PUBLIC_LIBRARIES Danphe::ToolkitBase Threads::Threads
-    PRIVATE_LIBRARIES PkgConfig::FilesIcu
+    PRIVATE_LIBRARIES PkgConfig::FilesIcu Danphe::PackageKitClient
 )
 target_compile_definitions(danphe-files PRIVATE _FILE_OFFSET_BITS=64)
 

@@ -6,6 +6,12 @@ add_executable(files-tests files_test.cpp testing.h)
 target_link_libraries(files-tests PRIVATE Danphe::Files GTest::gtest_main)
 gtest_discover_tests(files-tests DISCOVERY_TIMEOUT 30 PROPERTIES TIMEOUT 300)
 
+# The Applications folder's applications in the Trash, their packages played
+# by the tests.
+add_executable(files-applications-tests packaged_applications_test.cpp testing.h)
+target_link_libraries(files-applications-tests PRIVATE Danphe::Files GTest::gtest_main)
+gtest_discover_tests(files-applications-tests DISCOVERY_TIMEOUT 30)
+
 add_executable(files-mimesniffer-tests mime_sniffer_test.cpp testing.h)
 target_link_libraries(files-mimesniffer-tests PRIVATE Danphe::Files GTest::gtest_main)
 gtest_discover_tests(files-mimesniffer-tests)
