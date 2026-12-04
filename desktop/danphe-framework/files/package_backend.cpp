@@ -125,8 +125,9 @@ public:
         }
         const auto shipped =
                 dpkgQuery({"-W", "-f=${Depends}\\n${Pre-Depends}\\n${Recommends}\\n", kDesktopPackage});
+        // Without Danphe's own list, nothing counts as removable.
         if (!shipped)
-            return false;
+            return true;
         const std::vector<std::string> names = packageNames(*shipped);
         return std::find(names.begin(), names.end(), package) != names.end();
     }
