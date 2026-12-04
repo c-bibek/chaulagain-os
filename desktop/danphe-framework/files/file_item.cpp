@@ -370,7 +370,9 @@ bool FileItemListProperties::supportsMoving() const
 
 std::string convertSize(uint64_t size)
 {
-    return Locale::system().formattedDataSize(int64_t(size));
+    // Whole kilobytes, then one decimal for megabytes and two above.
+    const int decimals = size < 1000 * 1000 ? 0 : size < 1000 * 1000 * 1000 ? 1 : 2;
+    return Locale::system().formattedDataSize(int64_t(size), decimals, Locale::DataSizeFormat::Si);
 }
 
 std::string standardFolderIconName(const std::string& path)

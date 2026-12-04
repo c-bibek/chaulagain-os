@@ -9,6 +9,7 @@
 #include "base/file.h"
 
 #include "danphe/files/file_system_url.h"
+#include "danphe/files/packaged_application.h"
 
 
 namespace fm {
@@ -56,6 +57,7 @@ FileItem DirectoryLister::snapshot(const files::FileItem& item)
     result.isDir = item.isDir() && !result.isBundle;
     result.isFile = item.isFile();
     result.isLink = item.isLink();
+    result.isApplication = result.isLink && result.isDesktopFile() && files::isPackagedApplication(result.path);
     result.isHidden = item.isHidden();
     result.isWritable = item.isWritable();
     return result;

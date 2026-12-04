@@ -208,6 +208,32 @@ TEST_F(PackagedApplicationsTest, FindsOnlyTheLinksTheSystemKeeps)
     EXPECT_FALSE(apps::find(m_cameraEntry));
 }
 
+TEST_F(PackagedApplicationsTest, GoesByItsOwnNameNotItsFiles)
+{
+    EXPECT_EQ(applicationName(m_camera), "Camera");
+    EXPECT_EQ(applicationName(m_cameraEntry), "");
+    EXPECT_EQ(Task({Operation::Trash, {Url::fromLocalFile(m_camera)}}).sourceName(), "Camera");
+
+    // Moving it reports no file as it goes: the task names the application.
+    std::vector<std::string> reported;
+    OperationContext ctx;
+    ctx.currentItem = [&reported](const std::string& path) { reported.push_back(path); };
+    const Url trashed = LocalFileSystem::trash(Url::fromLocalFile(m_camera), ctx);
+    EXPECT_TRUE(reported.empty());
+
+    // Its record in the Trash goes by the same name, and so does Put Back.
+    EXPECT_EQ(applicationName(trashFiles() + "/danphe-camera.desktop"), "Camera");
+    EXPECT_EQ(Task({Operation::Restore, {trashed}}).sourceName(), "Camera");
+    LocalFileSystem::restore(trashed, ConflictPolicy::Ask, ctx);
+    EXPECT_TRUE(reported.empty());
+
+    // Any other launcher keeps its file name.
+    const std::string own = m_base + "/own.desktop";
+    writeFile(own, "[Desktop Entry]\nType=Application\nName=Own\nExec=own\n");
+    EXPECT_EQ(applicationName(own), "");
+    EXPECT_EQ(Task({Operation::Trash, {Url::fromLocalFile(own)}}).sourceName(), "own.desktop");
+}
+
 TEST_F(PackagedApplicationsTest, AnApplicationDanpheShipsStays)
 {
     m_backend->builtIn.insert("danphe-camera");

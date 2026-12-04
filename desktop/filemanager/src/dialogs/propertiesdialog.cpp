@@ -72,7 +72,9 @@ PropertiesDialog::PropertiesDialog(FileItemList items)
         m_fileName = first.text();
         m_iconName = first.iconName;
         m_kind = tr("Application");
-        m_location = parentPath(first.path);
+        // A record in the Trash is where the Trash keeps its files; the Trash
+        // is where it is.
+        m_location = first.url.starts_with("trash:") ? std::string(tr("Trash")) : parentPath(first.path);
         m_created = textDate(first.created);
         m_modified = textDate(first.modified);
     } else if (!multiple) {

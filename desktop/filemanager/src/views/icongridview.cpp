@@ -211,7 +211,7 @@ void IconItem::bind(int index, int row)
         changed = true;
     }
 
-    m_emblem->setVisible(item->isLink);
+    m_emblem->setVisible(item->isLink && !item->isApplication);
     m_label->setOpacity(m_hidden ? 0.8 : 1.0);
     m_label->setVisible(labelShown);
     if (bindItem(*item, row))

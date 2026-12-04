@@ -74,10 +74,13 @@ TEST_F(ApplicationsSyncTest, SystemToolsGoToUtilities)
     EXPECT_TRUE(isUtility({"System", "Monitor"}, "danphe-system-monitor.desktop"));
     EXPECT_TRUE(isUtility({"System", "Utility", "Filesystem"}, "danphe-disk-utility.desktop"));
     EXPECT_TRUE(isUtility({"Utility"}, "danphe-screenshot.desktop"));
-    EXPECT_TRUE(isUtility({"System", "Utility"}, "org.fcitx.Fcitx5.desktop"));
+    EXPECT_TRUE(isUtility({"System", "Utility"}, "input-methods.desktop"));
+    EXPECT_TRUE(isUtility({"Settings"}, "input-method-settings.desktop"));
+    EXPECT_TRUE(isUtility({"GTK", "Settings", "HardwareSettings"}, "printer-settings.desktop"));
     EXPECT_FALSE(isUtility({"System", "FileTools", "FileManager"}, "danphe-filemanager.desktop"));
     EXPECT_FALSE(isUtility({"System", "PackageManager"}, "danphe-store.desktop"));
     EXPECT_FALSE(isUtility({"Network", "WebBrowser", "System"}, "danphe-browser.desktop"));
+    EXPECT_FALSE(isUtility({"Settings"}, "danphe-settings.desktop"));
     EXPECT_FALSE(isUtility({"Settings", "System"}, "danphe-settings.desktop"));
     EXPECT_FALSE(isUtility({"Utility", "Calculator"}, "danphe-calculator.desktop"));
     EXPECT_FALSE(isUtility({"AudioVideo", "Video", "Recorder"}, "danphe-camera.desktop"));

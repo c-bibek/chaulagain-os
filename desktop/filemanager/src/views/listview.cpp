@@ -369,7 +369,7 @@ public:
             icon = item->isDir ? "folder" : "unknown";
         if (icon != m_icon->name())
             m_icon->setName(icon);
-        m_emblem->setVisible(item->isLink);
+        m_emblem->setVisible(item->isLink && !item->isApplication);
         m_name->setText(item->name);
         m_name->setColor(primary);
         m_name->setOpacity(textOpacity);
