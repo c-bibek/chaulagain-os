@@ -477,8 +477,14 @@ static void parseFile(std::string_view contents, std::map<std::string, std::stri
             size_t backslashes = 0;
             while (backslashes < end && line[end - 1 - backslashes] == '\\')
                 ++backslashes;
-            if (backslashes % 2 == 0 || position >= contents.size())
+            if (backslashes % 2 == 0)
                 break;
+            // A backslash at the very end escapes nothing. Kept, it would be
+            // written back in front of the next key, which it would swallow.
+            if (position >= contents.size()) {
+                line.erase(end - 1, 1);
+                break;
+            }
             size_t next = contents.find('\n', position);
             if (next == std::string_view::npos)
                 next = contents.size();
