@@ -3,6 +3,7 @@
 
 #include "core/launcher.h"
 
+#include "base/file.h"
 #include "base/process.h"
 
 #include <gtest/gtest.h>
@@ -62,4 +63,33 @@ TEST(LauncherTest, HandedDescriptorStaysOutOfChildren)
 
     ::close(pair[0]);
     ::close(pair[1]);
+}
+
+// The Applications folder holds links to the installed entries: they open
+// as the entries do, unlike someone's own launcher or a link to one.
+TEST(LauncherTest, ALinkToAnInstalledEntryIsTrusted)
+{
+    std::string installed;
+    std::error_code error;
+    for (const auto& entry : std::filesystem::directory_iterator("/usr/share/applications", error)) {
+        if (entry.path().extension() == ".desktop" && entry.is_regular_file(error)) {
+            installed = entry.path().string();
+            break;
+        }
+    }
+    if (installed.empty())
+        GTEST_SKIP() << "No desktop entry is installed here";
+
+    base::file::TemporaryDirectory folder(std::filesystem::temp_directory_path().string(), "danphe-test-");
+    ASSERT_TRUE(folder.isValid());
+    const std::string link = folder.path() + "/application.desktop";
+    std::filesystem::create_symlink(installed, link);
+    EXPECT_TRUE(fm::launcher::isTrusted(installed));
+    EXPECT_TRUE(fm::launcher::isTrusted(link));
+
+    const std::string own = folder.path() + "/own.desktop";
+    ASSERT_TRUE(base::file::writeAtomically(own, "[Desktop Entry]\nType=Application\nName=Own\nExec=true\n"));
+    std::filesystem::create_symlink(own, folder.path() + "/to-own.desktop");
+    EXPECT_FALSE(fm::launcher::isTrusted(own));
+    EXPECT_FALSE(fm::launcher::isTrusted(folder.path() + "/to-own.desktop"));
 }
