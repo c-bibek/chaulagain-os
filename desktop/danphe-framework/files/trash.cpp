@@ -13,6 +13,7 @@
 #include "base/uuid.h"
 #include "danphe/files/local_file_system.h"
 #include "framework_i18n.h"
+#include "packaged_applications_p.h"
 #include "posix_p.h"
 #include "trash_directory_p.h"
 
@@ -215,7 +216,13 @@ void LocalFileSystem::remove(const Url& url, OperationContext& ctx)
         ensureHomeTrash();
 
     TrashLock lock(trash, ctx);
+    // A trashed application's icon goes with its record.
+    const std::string icon = trash.topdir.empty() && inside.find('/') == std::string::npos
+            ? packaged_applications::cachedIcon(path)
+            : std::string();
     remove(path, ctx);
+    if (!icon.empty())
+        ::unlink(icon.c_str());
 
     if (inside.find('/') == std::string::npos) {
         const auto info = infoPath(trash, inside);
@@ -242,6 +249,89 @@ static std::string uuidHex()
     return id;
 }
 
+// Takes a free name in the trash, stem and then stem-<id>, each followed by the
+// extension: its info file is made, empty and open for writing.
+static std::unique_ptr<Fd> reserveName(const TrashDirectory& trash, std::string stem, const std::string& extension,
+                                       std::string* name, std::string* info)
+{
+    while (stem.size() > 180)
+        chopCharacter(stem);
+
+    for (int i = 0;; ++i) {
+        *name = stem + (i ? '-' + uuidHex() : std::string()) + extension;
+        if (existsOrLinks(trash.path + "/files/" + *name))
+            continue;
+
+        *info = infoPath(trash, *name);
+        auto file = std::make_unique<Fd>(
+            ::open(native(*info).c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600));
+        if (file->value >= 0)
+            return file;
+
+        if (errno != EEXIST)
+            throw Failure(errno, *info);
+    }
+}
+
+// Fills an info file reserveName made: where the item was, and when it went.
+static void writeInfo(const Fd& file, const std::string& info, const std::string& original)
+{
+    char date[32];
+    const time_t now = ::time(nullptr);
+    struct tm local;
+    ::localtime_r(&now, &local);
+    ::strftime(date, sizeof(date), "%Y-%m-%dT%H:%M:%S", &local);
+
+    const std::string content =
+        "[Trash Info]\nPath=" + base::url::percentEncoded(original, "/") + "\nDeletionDate=" + date + '\n';
+
+    errno = 0;
+    if (::write(file.value, content.data(), content.size()) != ssize_t(content.size()))
+        throw Failure(errno ? errno : EIO, info);
+
+    check(::fsync(file.value), info);
+}
+
+// An application of the Applications folder goes with its package: the package
+// is removed, and the home trash keeps a record of the application to put it
+// back by.
+static Url trashApplication(const packaged_applications::Application& application, OperationContext& ctx)
+{
+    const std::string record = packaged_applications::remove(application, ctx);
+
+    // The package is gone, so the record is written whatever becomes of the
+    // operation.
+    OperationContext recording;
+    ensureHomeTrash();
+    const auto trash = homeTrash();
+    TrashLock lock(trash, recording);
+
+    std::string name;
+    std::string info;
+    const std::unique_ptr<Fd> infoFile = reserveName(trash, application.id, ".desktop", &name, &info);
+    const std::string file = trash.path + "/files/" + name;
+    bool created = false;
+    try {
+        writeInfo(*infoFile, info, application.link);
+        Fd output(::open(native(file).c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600));
+        check(output.value, file);
+        created = true;
+        errno = 0;
+        if (::write(output.value, record.data(), record.size()) != ssize_t(record.size()))
+            throw Failure(errno ? errno : EIO, file);
+        check(::fsync(output.value), file);
+    } catch (...) {
+        if (created)
+            ::unlink(native(file).c_str());
+        ::unlink(native(info).c_str());
+        throw;
+    }
+
+    Url result("trash:/");
+    result.setPath('/' + trash.id + '/' + name);
+    return result;
+}
+
 Url LocalFileSystem::trash(const Url& url, OperationContext& ctx)
 {
     if (!url.isLocalFile())
@@ -250,6 +340,9 @@ Url LocalFileSystem::trash(const Url& url, OperationContext& ctx)
     const auto source = FileSystemUrl(url).localPath();
     if (isInside(source, FileSystemUrl::trashRoot()))
         throw Failure(EINVAL, source);
+
+    if (const auto application = packaged_applications::find(source))
+        return trashApplication(*application, ctx);
 
     // Neither trash of a volume takes the other, or itself.
     const auto trash = trashFor(source);
@@ -261,28 +354,9 @@ Url LocalFileSystem::trash(const Url& url, OperationContext& ctx)
 
     TrashLock lock(trash, ctx);
 
-    std::string name = url.fileName();
+    std::string name;
     std::string info;
-    std::unique_ptr<Fd> infoFile;
-
-    for (int i = 0;; ++i) {
-        std::string base = url.fileName();
-        while (base.size() > 180)
-            chopCharacter(base);
-
-        name = base + (i ? '-' + uuidHex() : std::string());
-        if (existsOrLinks(trash.path + "/files/" + name))
-            continue;
-
-        info = infoPath(trash, name);
-        infoFile = std::make_unique<Fd>(
-            ::open(native(info).c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600));
-        if (infoFile->value >= 0)
-            break;
-
-        if (errno != EEXIST)
-            throw Failure(errno, info);
-    }
+    const std::unique_ptr<Fd> infoFile = reserveName(trash, url.fileName(), {}, &name, &info);
 
     // A volume's trash records paths from its mount point, which can differ next time.
     std::string original;
@@ -294,21 +368,8 @@ Url LocalFileSystem::trash(const Url& url, OperationContext& ctx)
                               : canonical.starts_with(top + '/') ? canonical.substr(top.size() + 1) : canonical;
     }
 
-    char date[32];
-    const time_t now = ::time(nullptr);
-    struct tm local;
-    ::localtime_r(&now, &local);
-    ::strftime(date, sizeof(date), "%Y-%m-%dT%H:%M:%S", &local);
-
-    const std::string content =
-        "[Trash Info]\nPath=" + base::url::percentEncoded(original, "/") + "\nDeletionDate=" + date + '\n';
-
     try {
-        errno = 0;
-        if (::write(infoFile->value, content.data(), content.size()) != ssize_t(content.size()))
-            throw Failure(errno ? errno : EIO, info);
-
-        check(::fsync(infoFile->value), info);
+        writeInfo(*infoFile, info, original);
         move(source, trash.path + "/files/" + name, ConflictPolicy::Fail, ctx);
     } catch (...) {
         if (!existsOrLinks(trash.path + "/files/" + name))
@@ -334,12 +395,47 @@ static bool staysOnVolume(const TrashDirectory& trash, std::string folder)
     return !real.empty() && !top.empty() && (top == "/" || isInside(real, top));
 }
 
+// An application's record puts its package back. That may wait for a download
+// and an administrator's password, so the trash is not locked meanwhile. The
+// system links the application into its folder again as it installs it.
+static std::optional<Url> restoreApplication(const TrashDirectory& trash, const std::string& name,
+                                             OperationContext& ctx)
+{
+    const std::string record = trash.path + "/files/" + name;
+    TrashInfo details;
+    if (!trash.topdir.empty() || !readTrashInfo(trash, name, &details))
+        return std::nullopt;
+    const std::optional<std::string> package = packaged_applications::recordedPackage(record, details.path);
+    if (!package)
+        return std::nullopt;
+
+    packaged_applications::reinstall(*package, record, ctx);
+
+    // Installed, so the record goes whatever becomes of the operation.
+    OperationContext cleanup;
+    TrashLock lock(trash, cleanup);
+    const std::string icon = packaged_applications::cachedIcon(record);
+    if (::unlink(native(record).c_str()) < 0 && errno != ENOENT)
+        throw Failure(errno, record);
+    if (!icon.empty())
+        ::unlink(icon.c_str());
+
+    const auto info = infoPath(trash, name);
+    if (::unlink(native(info).c_str()) < 0 && errno != ENOENT)
+        throw Failure(errno, info);
+    forgetDirectorySize(trash, name);
+    return existsOrLinks(details.path) ? Url::fromLocalFile(details.path) : Url();
+}
+
 Url LocalFileSystem::restore(const Url& url, ConflictPolicy policy, OperationContext& ctx)
 {
     std::string name;
     const auto trash = trashedItem(url, &name);
     if (trash.topdir.empty())
         ensureHomeTrash();
+
+    if (const std::optional<Url> application = restoreApplication(trash, name, ctx))
+        return *application;
 
     TrashLock lock(trash, ctx);
 
@@ -393,7 +489,11 @@ static void empty(const TrashDirectory& trash, OperationContext& ctx)
     };
 
     erase(trash.path + "/files", [&](int fd, const std::string& name, const std::string& path) {
+        // A trashed application's icon goes with its record.
+        const std::string icon = trash.topdir.empty() ? packaged_applications::cachedIcon(path) : std::string();
         eraseAt(fd, name, path, ctx);
+        if (!icon.empty())
+            ::unlink(icon.c_str());
 
         const auto info = infoPath(trash, name);
         if (::unlink(native(info).c_str()) < 0 && errno != ENOENT)
