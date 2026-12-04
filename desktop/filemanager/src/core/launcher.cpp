@@ -170,7 +170,13 @@ static bool isBundle(const std::string& path)
 
 bool launchFile(const std::string& path)
 {
-    if (isDesktopFile(path) || isBundle(path))
+    // The runtime knows an installed entry by its own path, not by that of a
+    // link to it, such as the Applications folder holds.
+    if (isDesktopFile(path)) {
+        char resolved[PATH_MAX];
+        return launchApplication(::realpath(path.c_str(), resolved) ? std::string(resolved) : path);
+    }
+    if (isBundle(path))
         return launchApplication(path);
     return startCommand({path});
 }
@@ -183,15 +189,10 @@ bool canGetBundleRunner()
     return offer.property<bool>("installable").value_or(false);
 }
 
-bool isTrusted(const std::string& path)
+// Whether the folder, its links resolved, is one of the applications
+// directories or inside one.
+static bool isApplicationsDirectory(const std::string& directory)
 {
-    if (!isDesktopFile(path))
-        return false;
-
-    char resolved[PATH_MAX];
-    if (!::realpath(parentPath(path).c_str(), resolved))
-        return false;
-    const std::string directory = resolved;
     for (const std::string& location : base::ApplicationRegistry::desktopPaths()) {
         char canonical[PATH_MAX];
         if (!::realpath(location.c_str(), canonical))
@@ -201,6 +202,26 @@ bool isTrusted(const std::string& path)
             return true;
     }
     return false;
+}
+
+bool isTrusted(const std::string& path)
+{
+    if (!isDesktopFile(path))
+        return false;
+
+    char resolved[PATH_MAX];
+    if (!::realpath(parentPath(path).c_str(), resolved))
+        return false;
+    if (isApplicationsDirectory(resolved))
+        return true;
+
+    // A link to an installed entry, as the Applications folder holds one for
+    // each application, is as good as the entry.
+    struct stat st;
+    if (::lstat(path.c_str(), &st) != 0 || !S_ISLNK(st.st_mode) || !::realpath(path.c_str(), resolved))
+        return false;
+    const std::string target = resolved;
+    return target.ends_with(".desktop") && isApplicationsDirectory(parentPath(target));
 }
 
 bool trustAndLaunch(const std::string& path)
