@@ -22,6 +22,7 @@
 #include "ui/drag.h"
 
 #include "danphe/files/local_file_system.h"
+#include "danphe/files/packaged_application.h"
 #include "danphe/files/url.h"
 
 #include <algorithm>
@@ -1736,7 +1737,7 @@ void FolderModel::createActions()
         {"wallpaper", tr("Set as Wallpaper")},
         {"properties", tr("Properties")},
         {"changeBackground", tr("Change background")},
-        {"restore", tr("Restore")},
+        {"restore", tr("Put Back")},
         {"showHidden", tr("Show Hidden Files")},
         {"openInNewWindow", tr("Open In New Window")},
         {"openInNewTab", tr("Open In New Tab")},
@@ -1789,6 +1790,14 @@ void FolderModel::updateActions()
     // The context menu only lists these with a selection; the desktop menu bar always.
     set("copy", !trash, !rows.empty());
     set("cut", !trash, !rows.empty() && canMoveItems && !hasStandardFolder);
+    // An application of the Applications folder goes to the Trash with its
+    // package, the system asking for an administrator, even out of a folder
+    // the user may not change. Its record there tells about its package.
+    const bool applications = !rows.empty()
+            && std::all_of(items.begin(), items.end(), [](const FileItemPtr& file) {
+                   return (file->isLink || !file->originalPath.empty()) && file->isDesktopFile()
+                           && files::isPackagedApplication(file->path);
+               });
     set("restore", items.size() >= 1 && trash, true);
     set("openWith", items.size() == 1 && !trash && !hasDir, true);
     set("showInFolder", searching && rows.size() == 1, true);
@@ -1813,12 +1822,12 @@ void FolderModel::updateActions()
     m_clipboardTypes.clear();
 
     set("rename", !trash && !(items.front()->isLocalFile() && isStandardFolder(items.front()->path)), canMoveItems);
-    set("trash", !trash, canMoveItems && !hasStandardFolder);
+    set("trash", !trash, (canMoveItems || applications) && !hasStandardFolder);
     set("emptyTrash", trash && count() > 0, true);
     set("del", trash && canMoveItems, true);
     set("terminal", items.size() == 1 && items.front()->isDir && !trash, true);
     set("wallpaper", items.size() == 1 && !trash && supportSetAsWallpaper(items.front()->mimeType), true);
-    set("properties", !trash, true);
+    set("properties", !trash || (applications && rows.size() == 1), true);
     set("showHidden", !trash, true);
     // Plain text instead of a check mark: the label says what the item does.
     m_actions["showHidden"].text = m_showHiddenFiles ? tr("Hide Hidden Files") : tr("Show Hidden Files");

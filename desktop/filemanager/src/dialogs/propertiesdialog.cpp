@@ -12,6 +12,8 @@
 #include "ui/theme.h"
 #include "ui/window_controls.h"
 
+#include "danphe/files/packaged_application.h"
+
 #include <algorithm>
 #include <dirent.h>
 #include <sys/stat.h>
@@ -63,7 +65,17 @@ PropertiesDialog::PropertiesDialog(FileItemList items)
 {
     const bool multiple = m_items.size() > 1;
     const FileItem& first = *m_items.front();
-    if (!multiple) {
+    // An application of the Applications folder, or its record in the
+    // Trash, shows as the application its package installs.
+    m_application = !multiple && first.isDesktopFile() && files::isPackagedApplication(first.path);
+    if (m_application) {
+        m_fileName = first.text();
+        m_iconName = first.iconName;
+        m_kind = tr("Application");
+        m_location = parentPath(first.path);
+        m_created = textDate(first.created);
+        m_modified = textDate(first.modified);
+    } else if (!multiple) {
         m_fileName = first.name;
         m_iconName = first.isDir ? "folder" : first.iconName;
         m_mimeType = first.mimeType;
@@ -79,6 +91,39 @@ PropertiesDialog::PropertiesDialog(FileItemList items)
         m_iconName = "unknown";
     }
 
+    if (m_application) {
+        // Its version and size are the package's, which the package
+        // database knows.
+        m_sizeJob = base::ThreadPool::global().run(
+                [path = first.path, fallback = first.size] {
+                    std::optional<files::ApplicationPackage> package = files::applicationPackage(path);
+                    if (package && !package->size)
+                        package->size = fallback;
+                    return package;
+                },
+                [this, fallback = first.size](std::optional<files::ApplicationPackage> package) {
+                    m_version = package ? package->version : std::string();
+                    m_bytes = package ? package->size : fallback;
+                    m_size = formatSize(*m_bytes);
+                    rebuildContent();
+                });
+    } else {
+        startSizeJob();
+    }
+
+    // A title bar for the window controls, their first centre 16 in.
+    setHeader(ui::window_controls::kDialogHeaderHeight, 0);
+    setPadding(kLargeSpacing * 1.5, kSmallSpacing, kLargeSpacing * 2 - kSmallSpacing);
+    setContentFactory([this] { return createContent(); }, 0, 0);
+    onCloseRequested = [this] {
+        hide();
+        if (onDone)
+            onDone();
+    };
+}
+
+void PropertiesDialog::startSizeJob()
+{
     std::vector<std::string> paths;
     for (const FileItemPtr& item : m_items)
         paths.push_back(item->path);
@@ -97,16 +142,6 @@ PropertiesDialog::PropertiesDialog(FileItemList items)
                     fit();
                 }
             });
-
-    // A title bar for the window controls, their first centre 16 in.
-    setHeader(ui::window_controls::kDialogHeaderHeight, 0);
-    setPadding(kLargeSpacing * 1.5, kSmallSpacing, kLargeSpacing * 2 - kSmallSpacing);
-    setContentFactory([this] { return createContent(); }, 0, 0);
-    onCloseRequested = [this] {
-        hide();
-        if (onDone)
-            onDone();
-    };
 }
 
 PropertiesDialog::~PropertiesDialog()
@@ -119,6 +154,8 @@ void PropertiesDialog::retranslate()
     setTitle(tr("Properties"));
     if (m_items.size() > 1)
         m_fileName = trn("{n} file", "{n} files", m_items.size());
+    if (m_application)
+        m_kind = tr("Application");
     if (m_bytes)
         m_size = formatSize(*m_bytes);
     rebuildContent();
@@ -137,6 +174,8 @@ std::unique_ptr<ui::View> PropertiesDialog::createContent()
         bool size = false;
     };
     std::vector<Row> rows = {
+        {trNoop("Kind:"), m_kind},
+        {trNoop("Version:"), m_version},
         {trNoop("Type:"), m_mimeType},
         {trNoop("Location:"), m_location, true},
         {trNoop("Size:"), m_size.empty() ? std::string(tr("Calculating…")) : m_size, false, true},

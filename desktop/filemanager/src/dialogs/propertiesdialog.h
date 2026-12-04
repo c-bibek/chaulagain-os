@@ -22,7 +22,9 @@ namespace fm {
 
 // The item's icon and
 // name, then type, location, size (counted on a worker for folders and
-// several items), and its times.
+// several items), and its times. An application of the Applications folder,
+// or its record in the Trash, shows its kind and its package's version and
+// size instead of a type and a count.
 class PropertiesDialog : public FramelessDialog
 {
 public:
@@ -35,11 +37,15 @@ public:
 
 private:
     std::unique_ptr<ui::View> createContent();
+    void startSizeJob();
 
     FileItemList m_items;
     std::string m_fileName;
     std::string m_iconName;
     std::string m_mimeType;
+    bool m_application = false;
+    std::string m_kind;
+    std::string m_version;
     std::string m_location;
     std::string m_size;
     // What m_size reads, once known.
