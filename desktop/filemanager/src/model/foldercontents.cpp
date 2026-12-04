@@ -219,11 +219,13 @@ void FolderContents::prepare()
                                 result->listed.push_back(*found->second);
                                 continue;
                             }
-                            // Standard folders sort by the name they are shown under.
+                            // Standard folders and launchers sort by the name they are shown under.
                             std::string name = snapshot.name;
                             if (snapshot.isDir && snapshot.isLocalFile()) {
                                 if (const auto standard = standardNames->find(snapshot.path); standard != standardNames->end())
                                     name = standard->second;
+                            } else if (snapshot.isDesktopFile() && !snapshot.displayName.empty()) {
+                                name = snapshot.displayName;
                             }
                             snapshot.sortKey = collator.sortKey(name);
                             result->listed.push_back(std::make_shared<const FileItem>(std::move(snapshot)));
