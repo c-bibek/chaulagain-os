@@ -125,11 +125,18 @@ target_link_libraries(${PROJECT_NAME} PRIVATE settings-ui)
 install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY src/images/ DESTINATION ${SETTINGS_DATA_DIR}/images)
 
-danphe_add_translations(danphe-settings SOURCES src DESKTOP_FILES danphe-settings.desktop)
+danphe_add_translations(danphe-settings SOURCES src
+    DESKTOP_FILES danphe-settings.desktop org.fcitx.fcitx5-config-qt.desktop)
+# The input methods' settings window goes by Input Sources: its entry takes
+# the id the window reports, so the launcher, the dock and the menu bar all
+# show our name and icon. The package moves the input method framework's own
+# entries aside (debian/preinst).
 install(FILES
     ${CMAKE_CURRENT_BINARY_DIR}/danphe-settings.desktop
+    ${CMAKE_CURRENT_BINARY_DIR}/org.fcitx.fcitx5-config-qt.desktop
     DESTINATION ${CMAKE_INSTALL_DATADIR}/applications
 )
+install(FILES danphe-input-sources.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 
 install(FILES
     src/datetime/60-danphe-datetime.rules
