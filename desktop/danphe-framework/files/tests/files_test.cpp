@@ -296,6 +296,40 @@ TEST_F(FilesTest, EnumerationAndMetadata)
     EXPECT_EQ(errorCode([&] { LocalFileSystem::enumerate(local(dir.filePath("missing"))); }), ENOENT);
 }
 
+TEST_F(FilesTest, TheSystemsOwnFoldersAtTheTopOfTheDiskAreHidden)
+{
+    EXPECT_TRUE(isHiddenName("/", "usr"));
+    EXPECT_TRUE(isHiddenName("/", "lib64"));
+    EXPECT_TRUE(isHiddenName("/", "vmlinuz"));
+    EXPECT_TRUE(isHiddenName("/", ".cache"));
+    EXPECT_FALSE(isHiddenName("/", "Applications"));
+    EXPECT_FALSE(isHiddenName("/", "home"));
+    EXPECT_FALSE(isHiddenName("/", "projects"));
+    // Anywhere else only a dot hides a name.
+    EXPECT_FALSE(isHiddenName("/home/someone", "bin"));
+    EXPECT_FALSE(isHiddenName("/usr", "lib"));
+    EXPECT_TRUE(isHiddenName("/home/someone", ".profile"));
+
+    EXPECT_TRUE(FileItem(local("/usr")).isHidden());
+    EXPECT_FALSE(FileItem(local("/home")).isHidden());
+    EXPECT_FALSE(FileItem(local("/")).isHidden());
+    TemporaryDirectory dir;
+    ASSERT_EQ(::mkdir(dir.filePath("usr").c_str(), 0755), 0);
+    EXPECT_FALSE(FileItem(local(dir.filePath("usr"))).isHidden());
+    EXPECT_EQ(LocalFileSystem::enumerate(local(dir.path()), false).size(), 1u);
+
+    const auto names = [](const FileItemList& items) {
+        std::vector<std::string> result;
+        for (const FileItem& item : items)
+            result.push_back(item.name());
+        return result;
+    };
+    const std::vector<std::string> shown = names(LocalFileSystem::enumerate(local("/"), false));
+    EXPECT_EQ(std::find(shown.begin(), shown.end(), "usr"), shown.end());
+    const std::vector<std::string> all = names(LocalFileSystem::enumerate(local("/"), true));
+    EXPECT_NE(std::find(all.begin(), all.end(), "usr"), all.end());
+}
+
 TEST_F(FilesTest, CopyRecursiveSymlinksAndPermissions)
 {
     TemporaryDirectory dir;
