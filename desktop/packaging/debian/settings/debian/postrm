@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+
+#DEBHELPER#
+
+# The input method framework's own entries come back once Settings is gone.
+if [ "$1" = remove ] || [ "$1" = abort-install ] || [ "$1" = disappear ]; then
+    for entry in fcitx5-configtool org.fcitx.fcitx5-config-qt; do
+        dpkg-divert --package danphe-settings --remove --rename \
+            --divert "/usr/share/applications/$entry.desktop.danphe-settings" \
+            "/usr/share/applications/$entry.desktop"
+    done
+fi

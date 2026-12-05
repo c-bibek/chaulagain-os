@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+
+# The input method framework lists its settings window under its own name and
+# icon. While this package is installed its two entries are moved aside to
+# names no launcher reads, and their updates go there too; Settings installs
+# the window's entry as Input Sources in their place.
+if [ "$1" = install ] || [ "$1" = upgrade ]; then
+    for entry in fcitx5-configtool org.fcitx.fcitx5-config-qt; do
+        dpkg-divert --package danphe-settings --add --rename \
+            --divert "/usr/share/applications/$entry.desktop.danphe-settings" \
+            "/usr/share/applications/$entry.desktop"
+    done
+fi
+
+#DEBHELPER#
