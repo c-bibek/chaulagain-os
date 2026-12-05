@@ -117,6 +117,9 @@ public:
 
     bool isBuiltIn(const std::string& package) override
     {
+        // Removing it would take Danphe with it.
+        if (package == kDesktopPackage)
+            return true;
         if (const auto own = dpkgQuery({"-W", "-f=${Essential}\\n${Priority}\\n", package})) {
             const std::vector<std::string_view> fields = base::strings::splitViews(*own, '\n');
             if (fields.size() >= 2

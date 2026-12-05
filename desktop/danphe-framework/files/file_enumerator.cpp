@@ -128,7 +128,7 @@ FileItemList FileEnumerator::list(const Url& url, bool hidden, OperationContext*
                 if (context)
                     context->checkpoint(path);
 
-                if (!hidden && name.starts_with('.'))
+                if (!hidden && isHiddenName(path, name))
                     return;
 
                 folder.names.push_back(name);
@@ -270,7 +270,7 @@ FileItemList FileEnumerator::search(const Url& url, const std::vector<std::strin
                 context->checkpoint();
 
             const std::string name(entry->d_name);
-            if (name == "." || name == ".." || (!hidden && name.starts_with('.')))
+            if (name == "." || name == ".." || (!hidden && isHiddenName(folder.path, name)))
                 continue;
 
             bool isDir = entry->d_type == DT_DIR;

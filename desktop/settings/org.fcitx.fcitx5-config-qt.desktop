@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Input Sources
+Comment=Type in other languages
+Exec=fcitx5-config-qt
+TryExec=fcitx5-config-qt
+Icon=danphe-input-sources
+Terminal=false
+Type=Application
+StartupNotify=false
+Categories=Settings;

@@ -3,7 +3,9 @@
 
 #include "danphe/files/file_item.h"
 
+#include <algorithm>
 #include <fcntl.h>
+#include <iterator>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -192,7 +194,31 @@ bool FileItem::isLink() const
 
 bool FileItem::isHidden() const
 {
-    return d && internal::fileNameOf(d->localPath).starts_with('.');
+    if (!d)
+        return false;
+    const std::string_view path = d->localPath;
+    const size_t slash = path.rfind('/');
+    if (slash == std::string_view::npos)
+        return path.starts_with('.');
+    return isHiddenName(slash == 0 ? "/" : path.substr(0, slash), path.substr(slash + 1));
+}
+
+bool isHiddenName(std::string_view folder, std::string_view name)
+{
+    if (name.starts_with('.'))
+        return true;
+    if (folder.empty() || folder.find_first_not_of('/') != std::string_view::npos)
+        return false;
+    // The top of the disk shows the Applications folder and the homes; what
+    // else the system keeps there stays out of sight, folders anyone makes
+    // there do not.
+    static constexpr std::string_view kSystem[] = {
+            "Volumes", "bin", "boot", "cdrom", "dev", "etc", "initrd.img", "initrd.img.old",
+            "lib", "lib32", "lib64", "libx32", "lost+found", "media", "mnt", "opt",
+            "proc", "root", "run", "sbin", "snap", "srv", "swapfile", "sys",
+            "tmp", "usr", "var", "vmlinuz", "vmlinuz.old",
+    };
+    return std::find(std::begin(kSystem), std::end(kSystem), name) != std::end(kSystem);
 }
 
 bool FileItem::isWritable() const
