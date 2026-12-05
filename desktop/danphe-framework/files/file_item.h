@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -179,6 +180,12 @@ private:
 // In powers of 1000 in the session's locale, as file sizes are read everywhere
 // else: "999 bytes", "450 kB", "1.5 MB", "2.25 GB".
 std::string convertSize(uint64_t size);
+
+// Whether an item called name, in the folder at the local path folder, is
+// left out of listings unless hidden files are shown: a name that starts with
+// a dot, or one of the system's own folders and files at the top of the disk,
+// which hold programs and settings rather than people's files.
+bool isHiddenName(std::string_view folder, std::string_view name);
 
 // Empty unless path is the home directory or an XDG user directory, as they were
 // on the first call.
