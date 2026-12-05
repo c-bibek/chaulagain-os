@@ -441,6 +441,23 @@ TEST(PackagedApplicationsParsing, OwnerFromDpkgSearch)
                                     "chromium: /usr/share/applications/chromium.desktop\n",
                                     "/usr/share/applications/chromium.desktop"),
               "chromium");
+    // A package that diverts the path and ships its own file there owns what
+    // the path holds, whatever order dpkg lists the two in.
+    EXPECT_EQ(apps::ownerFromSearch("diversion by danphe-settings from: /usr/share/applications/tool.desktop\n"
+                                    "diversion by danphe-settings to: /usr/share/applications/tool.desktop.d\n"
+                                    "other-tool, danphe-settings: /usr/share/applications/tool.desktop\n",
+                                    "/usr/share/applications/tool.desktop"),
+              "danphe-settings");
+    EXPECT_EQ(apps::ownerFromSearch("diversion by danphe-settings from: /usr/share/applications/tool.desktop\n"
+                                    "diversion by danphe-settings to: /usr/share/applications/tool.desktop.d\n"
+                                    "other-tool:amd64, danphe-settings:amd64: /usr/share/applications/tool.desktop\n",
+                                    "/usr/share/applications/tool.desktop"),
+              "danphe-settings");
+    // A diversion of some other path changes nothing.
+    EXPECT_EQ(apps::ownerFromSearch("diversion by danphe-settings from: /usr/share/applications/tool.desktop.old\n"
+                                    "other-tool, danphe-settings: /usr/share/applications/tool.desktop\n",
+                                    "/usr/share/applications/tool.desktop"),
+              "other-tool");
     EXPECT_EQ(apps::ownerFromSearch("libfoo:amd64, libfoo:i386: /usr/share/applications/foo.desktop\n",
                                     "/usr/share/applications/foo.desktop"),
               "libfoo");

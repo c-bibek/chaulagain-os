@@ -494,21 +494,33 @@ std::optional<PackageDetails> recordedDetails(const std::string& record, std::st
 std::string ownerFromSearch(std::string_view output, const std::string& path)
 {
     const std::string suffix = ": " + path;
+    // A package that diverts the path and ships a file there owns the file
+    // the path holds; the diverted package's goes elsewhere.
+    const std::string divertedFrom = " from" + suffix;
+    std::string_view diverter;
     for (const std::string_view line : base::strings::splitViews(output, '\n')) {
-        // Diversions are listed as well, by the package that diverts.
+        constexpr std::string_view prefix = "diversion by ";
+        if (line.starts_with(prefix) && line.ends_with(divertedFrom))
+            diverter = line.substr(prefix.size(), line.size() - prefix.size() - divertedFrom.size());
+    }
+
+    for (const std::string_view line : base::strings::splitViews(output, '\n')) {
         if (line.starts_with("diversion by ") || !line.ends_with(suffix))
             continue;
-        std::string_view packages = line.substr(0, line.size() - suffix.size());
+        std::string first;
+        for (std::string_view package : base::strings::splitViews(line.substr(0, line.size() - suffix.size()), ',')) {
+            // "name:architecture" for packages of more than one architecture.
+            package = base::strings::trimmed(package.substr(0, std::min(package.find(':'), package.size())));
+            if (package.empty())
+                continue;
+            if (!diverter.empty() && package == diverter)
+                return std::string(package);
+            if (first.empty())
+                first = package;
+        }
         // Several packages may share a file; the first one is taken.
-        packages = packages.substr(0, std::min(packages.find(','), packages.size()));
-        // "name:architecture" for packages of more than one architecture.
-        packages = packages.substr(0, std::min(packages.find(':'), packages.size()));
-        while (!packages.empty() && packages.front() == ' ')
-            packages.remove_prefix(1);
-        while (!packages.empty() && packages.back() == ' ')
-            packages.remove_suffix(1);
-        if (!packages.empty())
-            return std::string(packages);
+        if (!first.empty())
+            return first;
     }
     return {};
 }
