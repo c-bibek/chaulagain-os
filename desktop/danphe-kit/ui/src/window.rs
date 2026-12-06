@@ -629,7 +629,11 @@ impl WindowInner {
     fn press_moves_window(&self) -> bool {
         let pressed = self.pressed.borrow().clone();
         let Some(pressed) = pressed else { return false };
-        if self.pressed_button.get() != MouseButton::Left || !pressed.core().moves_window() || self.states.get().fullscreen {
+        if self.pressed_button.get() != MouseButton::Left
+            || !pressed.core().moves_window()
+            || self.states.get().fullscreen
+            || !crate::window_header::is_inside_header(&*pressed)
+        {
             return false;
         }
         let (now, then) = (self.pointer.get(), self.press_position.get());

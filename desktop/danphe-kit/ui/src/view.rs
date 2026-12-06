@@ -640,8 +640,12 @@ pub(crate) fn paint_tree(view: &Rc<dyn View>, painter: &mut Painter) {
     let children = core.children();
     if !children.is_empty() {
         if core.clips_children.get() {
-            // CLIP-RADIUS: rounded once the painter clips to rounded rects.
-            painter.clip(core.local_rect());
+            let radius = core.child_clip_radius.get();
+            if radius > 0.0 {
+                painter.clip_rounded_rect(core.local_rect(), radius, crate::painter::Corners::Circular);
+            } else {
+                painter.clip(core.local_rect());
+            }
         }
         for child in &children {
             paint_tree(child, painter);

@@ -59,6 +59,7 @@ impl Application {
         });
         INSTANCE.with(|instance| *instance.borrow_mut() = Rc::downgrade(&inner));
         crate::appearance::follow(&inner.event_loop);
+        crate::language::follow(inner.event_loop.handle(), language_environment_changed);
         Ok(Application(inner))
     }
 
@@ -129,5 +130,14 @@ impl Application {
         if remaining == 0 && self.0.quit_on_last_window_closed.get() {
             self.quit(0);
         }
+    }
+}
+
+fn language_environment_changed(variables: std::collections::HashMap<String, String>) {
+    if !crate::language::apply(&variables) {
+        return;
+    }
+    if let Some(app) = Application::instance() {
+        app.0.language_changed.fire();
     }
 }
