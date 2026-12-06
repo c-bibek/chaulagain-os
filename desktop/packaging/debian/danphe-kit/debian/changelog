@@ -1,0 +1,6 @@
+danphe-kit (1.0-1) UNRELEASED; urgency=medium
+
+  * First Danphe release: the building blocks of Danphe's Rust programs,
+    and Skia prebuilt for them.
+
+ -- Chaulagain OS <102527582+c-bibek@users.noreply.github.com>  Sun, 06 Dec 2026 18:00:00 -0500

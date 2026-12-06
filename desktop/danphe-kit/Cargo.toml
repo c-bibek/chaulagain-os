@@ -3,4 +3,4 @@
 # building and testing them on their own.
 [workspace]
 resolver = "3"
-members = ["base", "ui"]
+members = ["base", "ui", "skia-binaries"]

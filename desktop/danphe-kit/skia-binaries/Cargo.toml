@@ -1,0 +1,13 @@
+# Builds Skia and its Rust bindings once, for the danphe-kit-skia package,
+# which programs then link prebuilt. The features must stay those of
+# danphe-ui's skia-safe: the prebuilt files are named after them.
+[package]
+name = "danphe-kit-skia"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.85"
+license = "BSD-3-Clause"
+publish = false
+
+[dependencies]
+skia-safe = { version = "=0.153.3", default-features = false, features = ["binary-cache", "gl", "egl", "wayland", "textlayout", "svg"] }

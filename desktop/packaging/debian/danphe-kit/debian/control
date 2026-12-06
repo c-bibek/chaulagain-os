@@ -1,0 +1,36 @@
+Source: danphe-kit
+Section: libdevel
+Priority: optional
+Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
+Build-Depends: cargo,
+               clang,
+               debhelper-compat (= 13),
+               generate-ninja,
+               libclang-dev,
+               libegl-dev,
+               libexpat1-dev,
+               libfontconfig-dev,
+               libfreetype-dev,
+               libgles-dev,
+               libharfbuzz-dev,
+               libicu-dev,
+               libjpeg-dev,
+               libpng-dev,
+               libwayland-dev,
+               libwebp-dev,
+               libxkbcommon-dev,
+               ninja-build,
+               pkgconf,
+               python3,
+               rustc,
+               zlib1g-dev
+Standards-Version: 4.7.2
+Homepage: https://github.com/c-bibek/chaulagain-os
+
+Package: danphe-kit-skia
+Architecture: any
+Depends: ${misc:Depends}
+Description: graphics library for building Danphe's Rust programs
+ Skia and its Rust bindings, built once, for the builds of Danphe's programs
+ written in Rust to link instead of building their own. Only needed to build
+ those programs, not to run them.
