@@ -87,6 +87,9 @@ pub struct WindowInner {
     user_resizable: Cell<bool>,
     fits_content_height: Cell<bool>,
     transient_parent: RefCell<Option<(Weak<WindowInner>, bool)>>,
+    // Active: the compositor's activation, of this window or of one of
+    // its family (its dialogs, the window it's a dialog of).
+    active: Cell<bool>,
 }
 
 /// A toplevel window. Cheap to clone: clones are the same window.
@@ -147,6 +150,7 @@ impl Window {
             user_resizable: Cell::new(true),
             fits_content_height: Cell::new(false),
             transient_parent: RefCell::new(None),
+            active: Cell::new(false),
         });
         let weak = Rc::downgrade(&inner);
         *inner.theme_subscription.borrow_mut() = Some(crate::theme::Theme::changed().connect(move |_| {
@@ -304,8 +308,10 @@ impl Window {
         self.0.hidden.get()
     }
 
+    /// Whether this window, or a dialog of it or the window it's a dialog
+    /// of, has the person's attention.
     pub fn is_active(&self) -> bool {
-        self.0.states.get().activated
+        self.0.active.get()
     }
 
     pub fn states(&self) -> WindowStates {
@@ -395,6 +401,34 @@ impl Window {
 }
 
 impl WindowInner {
+    // The window its dialog parents lead to.
+    fn family_root(&self) -> Option<Rc<WindowInner>> {
+        let mut current = self.this.upgrade()?;
+        loop {
+            let parent = current.transient_parent.borrow().as_ref().and_then(|(parent, _)| parent.upgrade());
+            match parent {
+                Some(parent) => current = parent,
+                None => return Some(current),
+            }
+        }
+    }
+
+    /// Takes the family's activation as the compositor has it now.
+    pub(crate) fn update_active(&self, windows: &[Rc<WindowInner>]) {
+        let root = self.family_root();
+        let active = windows.iter().any(|member| {
+            member.states.get().activated
+                && match (member.family_root(), &root) {
+                    (Some(a), Some(b)) => Rc::ptr_eq(&a, b),
+                    _ => false,
+                }
+        });
+        if self.active.replace(active) != active {
+            self.request_paint();
+            self.active_changed.fire();
+        }
+    }
+
     fn attach_main_menu(&self) {
         let Some(app) = Application::instance() else { return };
         let connection = app.connection();
@@ -451,6 +485,12 @@ impl WindowInner {
             drop(toplevel);
         }
         self.menu_mirror.borrow_mut().take();
+        let mut states = self.states.get();
+        states.activated = false;
+        self.states.set(states);
+        if self.active.replace(false) {
+            self.active_changed.fire();
+        }
         self.configured.set(false);
         self.frame_pending.set(false);
         self.pressed.borrow_mut().take();
@@ -645,6 +685,8 @@ impl WindowInner {
     }
 
     fn start_move(&self) {
+        // The compositor takes the pointer for the move and sends no release.
+        self.pressed.borrow_mut().take();
         let Some(app) = Application::instance() else { return };
         if let Some(toplevel) = self.toplevel.borrow().as_ref() {
             toplevel.start_move(&app.connection(), self.press_serial.get());
@@ -941,8 +983,18 @@ impl SurfaceHandler for WindowInner {
                 let old = self.states.replace(states);
                 self.configured.set(true);
                 self.needs_paint.set(true);
+                // Activation counts once the whole batch of configures is in:
+                // focus passing to a dialog leaves the family active.
                 if old.activated != states.activated {
-                    self.active_changed.fire();
+                    match Application::instance() {
+                        Some(app) => app.schedule_active_update(),
+                        // Without a compositor to wait for, as in tests: at once.
+                        None => {
+                            if let Some(this) = self.this.upgrade() {
+                                self.update_active(&[this]);
+                            }
+                        }
+                    }
                 }
                 if old != states {
                     self.states_changed.fire();
@@ -969,9 +1021,10 @@ impl SurfaceHandler for WindowInner {
             }
             SurfaceEvent::PointerLeave => {
                 self.pointer_inside.set(false);
-                if self.pressed.borrow().is_none() {
-                    self.update_hover();
-                }
+                // A press doesn't outlive the pointer leaving: the release
+                // may never come (a drag taken by the compositor, say).
+                self.pressed.borrow_mut().take();
+                self.update_hover();
             }
             SurfaceEvent::PointerMotion(point) => self.pointer_motion(point),
             SurfaceEvent::PointerButton { button, pressed, serial } => self.pointer_button(button, pressed, serial),
