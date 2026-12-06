@@ -1,0 +1,678 @@
+// SPDX-FileCopyrightText: 2026 Chaulagain OS
+// SPDX-License-Identifier: BSD-3-Clause
+
+//! Views: the rectangles a window is made of, in a tree. A view paints
+//! itself, then its children over it, in the order they were added; input
+//! goes to the topmost view under the pointer that takes it.
+//!
+//! Views are shared (`Rc`) and change through `&self`; their state sits in
+//! `Cell`s and `RefCell`s. Each view type holds a [`ViewCore`] and
+//! implements [`View`], whose methods have do-nothing defaults. Make views
+//! with [`new_view`], which gives the core its back reference.
+
+use std::any::Any;
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
+
+use crate::event::{CursorShape, FocusReason, KeyEvent, PointerEvent, ScrollEvent};
+use crate::geometry::{Margins, PointF, RectF, SizeF, Transform};
+use crate::painter::Painter;
+use crate::window::{Window, WindowInner};
+
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum Alignment {
+    #[default]
+    Default,
+    Start,
+    Center,
+    End,
+}
+
+/// How a layout should size and place a view; negative sizes are unset.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LayoutHints {
+    pub fill_width: bool,
+    pub fill_height: bool,
+    pub stretch: f64,
+    pub alignment: Alignment,
+    pub preferred_width: f64,
+    pub preferred_height: f64,
+    pub minimum_width: f64,
+    pub minimum_height: f64,
+    pub maximum_width: f64,
+    pub maximum_height: f64,
+    pub horizontal_alignment: Alignment,
+    pub vertical_alignment: Alignment,
+    pub margins: Margins,
+}
+
+impl Default for LayoutHints {
+    fn default() -> Self {
+        LayoutHints {
+            fill_width: false,
+            fill_height: false,
+            stretch: 1.0,
+            alignment: Alignment::Default,
+            preferred_width: -1.0,
+            preferred_height: -1.0,
+            minimum_width: -1.0,
+            minimum_height: -1.0,
+            maximum_width: -1.0,
+            maximum_height: -1.0,
+            horizontal_alignment: Alignment::Default,
+            vertical_alignment: Alignment::Default,
+            margins: Margins::default(),
+        }
+    }
+}
+
+/// A view. Every method but [`View::core`] has a default.
+pub trait View: Any {
+    fn core(&self) -> &ViewCore;
+
+    /// The size the view would like, before layout hints.
+    fn size_hint(&self) -> SizeF {
+        SizeF::default()
+    }
+
+    fn height_for_width(&self, _width: f64) -> f64 {
+        self.size_hint().height
+    }
+
+    /// Places the children, after the view's size changed or a child asked.
+    fn layout(&self) {}
+
+    fn paint(&self, _painter: &mut Painter) {}
+
+    /// What the view's paint may cover, in its own coordinates.
+    fn visual_rect(&self) -> RectF {
+        self.core().local_rect()
+    }
+
+    /// Whether the pointer's presses and moves come to this view rather
+    /// than to the view under it.
+    fn accepts_pointer(&self) -> bool {
+        false
+    }
+
+    fn accepts_focus(&self) -> bool {
+        false
+    }
+
+    fn pointer_enter(&self) {}
+    fn pointer_leave(&self) {}
+    fn pointer_press(&self, _event: &PointerEvent) {}
+    fn pointer_move(&self, _event: &PointerEvent) {}
+    fn pointer_release(&self, _event: &PointerEvent) {}
+    /// The pointer came over or left a view that tracks hover; see
+    /// [`ViewCore::is_hovered`].
+    fn hover_changed(&self) {}
+    fn hover_move(&self, _event: &PointerEvent) {}
+    fn enabled_changed(&self) {}
+    fn focus_in(&self, _reason: FocusReason) {}
+    fn focus_out(&self) {}
+    /// True when handled; unhandled keys go to the parent.
+    fn key_press(&self, _event: &KeyEvent) -> bool {
+        false
+    }
+    fn key_release(&self, _event: &KeyEvent) -> bool {
+        false
+    }
+    fn scroll(&self, _event: &ScrollEvent) -> bool {
+        false
+    }
+
+    fn cursor_shape(&self) -> CursorShape {
+        self.core().cursor_shape.get()
+    }
+}
+
+/// A placeholder for weak references that point nowhere.
+struct Nothing(ViewCore);
+
+impl View for Nothing {
+    fn core(&self) -> &ViewCore {
+        &self.0
+    }
+}
+
+fn no_view() -> Weak<dyn View> {
+    Weak::<Nothing>::new()
+}
+
+/// The state every view has.
+pub struct ViewCore {
+    this: Weak<dyn View>,
+    parent: RefCell<Weak<dyn View>>,
+    window: RefCell<Weak<WindowInner>>,
+    children: RefCell<Vec<Rc<dyn View>>>,
+    name: RefCell<String>,
+    tool_tip: RefCell<String>,
+    geometry: Cell<RectF>,
+    layout_hints: RefCell<LayoutHints>,
+    visible: Cell<bool>,
+    enabled: Cell<bool>,
+    opacity: Cell<f64>,
+    transform: Cell<Transform>,
+    clips_children: Cell<bool>,
+    child_clip_radius: Cell<f64>,
+    tracks_hover: Cell<bool>,
+    pub(crate) hover_tracked: Cell<bool>,
+    pub(crate) hover_position: Cell<Option<PointF>>,
+    moves_window: Cell<bool>,
+    click_focus_only: Cell<bool>,
+    cursor_shape: Cell<CursorShape>,
+    needs_layout: Cell<bool>,
+    descendant_needs_layout: Cell<bool>,
+}
+
+/// Makes a view: `make` gets the new view's core and builds the view
+/// around it.
+pub fn new_view<T: View>(make: impl FnOnce(ViewCore) -> T) -> Rc<T> {
+    Rc::new_cyclic(|this: &Weak<T>| {
+        let this: Weak<dyn View> = this.clone();
+        make(ViewCore::new(this))
+    })
+}
+
+/// A view that only holds and places others, with a layout function.
+pub struct Container {
+    core: ViewCore,
+    layout: RefCell<Option<Box<dyn Fn(&Container)>>>,
+}
+
+impl Container {
+    pub fn new() -> Rc<Container> {
+        new_view(|core| Container { core, layout: RefCell::new(None) })
+    }
+
+    /// Runs `layout` whenever the container lays out its children.
+    pub fn set_layout(&self, layout: impl Fn(&Container) + 'static) {
+        *self.layout.borrow_mut() = Some(Box::new(layout));
+        self.core.request_layout();
+    }
+}
+
+impl View for Container {
+    fn core(&self) -> &ViewCore {
+        &self.core
+    }
+
+    fn layout(&self) {
+        if let Some(layout) = self.layout.borrow().as_ref() {
+            layout(self);
+        }
+    }
+}
+
+impl ViewCore {
+    fn new(this: Weak<dyn View>) -> ViewCore {
+        ViewCore {
+            this,
+            parent: RefCell::new(no_view()),
+            window: RefCell::new(Weak::new()),
+            children: RefCell::new(Vec::new()),
+            name: RefCell::new(String::new()),
+            tool_tip: RefCell::new(String::new()),
+            geometry: Cell::new(RectF::default()),
+            layout_hints: RefCell::new(LayoutHints::default()),
+            visible: Cell::new(true),
+            enabled: Cell::new(true),
+            opacity: Cell::new(1.0),
+            transform: Cell::new(Transform::default()),
+            clips_children: Cell::new(false),
+            child_clip_radius: Cell::new(0.0),
+            tracks_hover: Cell::new(false),
+            hover_tracked: Cell::new(false),
+            hover_position: Cell::new(None),
+            moves_window: Cell::new(false),
+            click_focus_only: Cell::new(false),
+            cursor_shape: Cell::new(CursorShape::Default),
+            needs_layout: Cell::new(true),
+            descendant_needs_layout: Cell::new(false),
+        }
+    }
+
+    /// The view this core belongs to.
+    pub fn view(&self) -> Option<Rc<dyn View>> {
+        self.this.upgrade()
+    }
+
+    pub fn name(&self) -> String {
+        self.name.borrow().clone()
+    }
+
+    pub fn set_name(&self, name: &str) {
+        *self.name.borrow_mut() = name.to_owned();
+    }
+
+    pub fn parent(&self) -> Option<Rc<dyn View>> {
+        self.parent.borrow().upgrade()
+    }
+
+    pub fn children(&self) -> Vec<Rc<dyn View>> {
+        self.children.borrow().clone()
+    }
+
+    pub(crate) fn window_inner(&self) -> Option<Rc<WindowInner>> {
+        self.window.borrow().upgrade()
+    }
+
+    /// The window the view is in, if any.
+    pub fn window(&self) -> Option<Window> {
+        self.window_inner().map(Window::from_inner)
+    }
+
+    /// Adds `child` on top of the others.
+    pub fn add_child(&self, child: Rc<dyn View>) {
+        if let Some(old) = child.core().parent() {
+            old.core().take_child(&child);
+        }
+        *child.core().parent.borrow_mut() = self.this.clone();
+        child.core().set_window(&self.window.borrow());
+        self.children.borrow_mut().push(child.clone());
+        child.core().needs_layout.set(true);
+        self.mark_descendant_layout();
+        self.request_layout();
+        self.request_paint();
+    }
+
+    /// Removes `child`; it stays alive while someone holds it.
+    pub fn take_child(&self, child: &Rc<dyn View>) {
+        let removed = {
+            let mut children = self.children.borrow_mut();
+            let before = children.len();
+            children.retain(|other| !Rc::ptr_eq(other, child));
+            children.len() != before
+        };
+        if !removed {
+            return;
+        }
+        if let Some(window) = self.window_inner() {
+            window.view_removed(child);
+        }
+        *child.core().parent.borrow_mut() = no_view();
+        child.core().set_window(&Weak::new());
+        self.request_layout();
+        self.request_paint();
+    }
+
+    /// Moves `child` above its siblings.
+    pub fn raise_child(&self, child: &Rc<dyn View>) {
+        let mut children = self.children.borrow_mut();
+        if let Some(index) = children.iter().position(|other| Rc::ptr_eq(other, child)) {
+            let child = children.remove(index);
+            children.push(child);
+        }
+        drop(children);
+        self.request_paint();
+    }
+
+    pub(crate) fn set_window(&self, window: &Weak<WindowInner>) {
+        *self.window.borrow_mut() = window.clone();
+        for child in self.children() {
+            child.core().set_window(window);
+        }
+    }
+
+    /// Where the view is in its parent.
+    pub fn geometry(&self) -> RectF {
+        self.geometry.get()
+    }
+
+    /// The view's own rectangle: its size, at (0, 0).
+    pub fn local_rect(&self) -> RectF {
+        RectF::from_size(self.geometry.get().size())
+    }
+
+    pub fn set_geometry(&self, geometry: RectF) {
+        let old = self.geometry.replace(geometry);
+        if old == geometry {
+            return;
+        }
+        self.request_paint();
+        if old.size() != geometry.size() {
+            self.needs_layout.set(true);
+            if let Some(parent) = self.parent() {
+                parent.core().mark_descendant_layout();
+            }
+            self.schedule_layout();
+        }
+    }
+
+    pub fn is_visible(&self) -> bool {
+        self.visible.get()
+    }
+
+    pub fn set_visible(&self, visible: bool) {
+        if self.visible.replace(visible) == visible {
+            return;
+        }
+        if let Some(parent) = self.parent() {
+            parent.core().request_layout();
+            parent.core().request_paint();
+        }
+        if let Some(window) = self.window_inner() {
+            window.hover_maybe_changed();
+        }
+    }
+
+    /// Whether this view and all above it are enabled.
+    pub fn is_enabled(&self) -> bool {
+        if !self.enabled.get() {
+            return false;
+        }
+        self.parent().is_none_or(|parent| parent.core().is_enabled())
+    }
+
+    pub fn set_enabled(&self, enabled: bool) {
+        if self.enabled.replace(enabled) == enabled {
+            return;
+        }
+        fn notify(view: &Rc<dyn View>) {
+            view.enabled_changed();
+            for child in view.core().children() {
+                notify(&child);
+            }
+        }
+        if let Some(view) = self.view() {
+            notify(&view);
+        }
+        self.request_paint();
+    }
+
+    pub fn opacity(&self) -> f64 {
+        self.opacity.get()
+    }
+
+    pub fn set_opacity(&self, opacity: f64) {
+        if self.opacity.replace(opacity) != opacity {
+            self.request_paint();
+        }
+    }
+
+    pub fn transform(&self) -> Transform {
+        self.transform.get()
+    }
+
+    pub fn set_transform(&self, transform: Transform) {
+        if self.transform.replace(transform) != transform {
+            self.request_paint();
+        }
+    }
+
+    /// Clips the children (not the view's own paint) to its rectangle,
+    /// rounded by `radius`.
+    pub fn set_clips_children(&self, clips: bool) {
+        self.clips_children.set(clips);
+        self.request_paint();
+    }
+
+    pub fn set_child_clip_radius(&self, radius: f64) {
+        self.child_clip_radius.set(radius);
+        self.request_paint();
+    }
+
+    pub fn set_tracks_hover(&self, tracks: bool) {
+        self.tracks_hover.set(tracks);
+    }
+
+    pub fn tracks_hover(&self) -> bool {
+        self.tracks_hover.get()
+    }
+
+    /// The pointer is over the view, for views that track hover.
+    pub fn is_hovered(&self) -> bool {
+        self.hover_tracked.get()
+    }
+
+    /// A press on the view drags the window, in a window header.
+    pub fn set_moves_window(&self, moves: bool) {
+        self.moves_window.set(moves);
+    }
+
+    pub fn moves_window(&self) -> bool {
+        self.moves_window.get()
+    }
+
+    pub fn set_click_focus_only(&self, click_only: bool) {
+        self.click_focus_only.set(click_only);
+    }
+
+    pub fn is_click_focus_only(&self) -> bool {
+        self.click_focus_only.get()
+    }
+
+    pub fn set_cursor_shape(&self, shape: CursorShape) {
+        self.cursor_shape.set(shape);
+        if let Some(window) = self.window_inner() {
+            window.update_cursor();
+        }
+    }
+
+    pub fn tool_tip(&self) -> String {
+        self.tool_tip.borrow().clone()
+    }
+
+    pub fn set_tool_tip(&self, text: &str) {
+        *self.tool_tip.borrow_mut() = text.to_owned();
+    }
+
+    pub fn layout_hints(&self) -> LayoutHints {
+        self.layout_hints.borrow().clone()
+    }
+
+    pub fn set_layout_hints(&self, hints: LayoutHints) {
+        if *self.layout_hints.borrow() == hints {
+            return;
+        }
+        *self.layout_hints.borrow_mut() = hints;
+        if let Some(parent) = self.parent() {
+            parent.core().request_layout();
+        }
+    }
+
+    pub fn has_focus(&self) -> bool {
+        let (Some(window), Some(view)) = (self.window_inner(), self.view()) else { return false };
+        window.focus_view().is_some_and(|focus| Rc::ptr_eq(&focus, &view))
+    }
+
+    pub fn set_focus(&self, reason: FocusReason) {
+        if let (Some(window), Some(view)) = (self.window_inner(), self.view()) {
+            window.set_focus_view(Some(view), reason);
+        }
+    }
+
+    /// Asks for this view to be laid out again, and those above it to
+    /// place it again.
+    pub fn request_layout(&self) {
+        self.needs_layout.set(true);
+        let mut parent = self.parent();
+        while let Some(view) = parent {
+            view.core().needs_layout.set(true);
+            parent = view.core().parent();
+        }
+        self.schedule_layout();
+    }
+
+    fn mark_descendant_layout(&self) {
+        self.descendant_needs_layout.set(true);
+        let mut parent = self.parent();
+        while let Some(view) = parent {
+            view.core().descendant_needs_layout.set(true);
+            parent = view.core().parent();
+        }
+    }
+
+    fn schedule_layout(&self) {
+        if let Some(window) = self.window_inner() {
+            window.schedule_layout();
+        }
+    }
+
+    pub fn request_paint(&self) {
+        if let Some(window) = self.window_inner() {
+            window.request_paint();
+        }
+    }
+
+    /// `point` in the parent's coordinates, in this view's.
+    pub fn map_from_parent(&self, point: PointF) -> PointF {
+        let geometry = self.geometry.get();
+        let mut local = point - geometry.top_left();
+        let transform = self.transform.get();
+        if !transform.is_identity() {
+            let centre = PointF::new(geometry.width / 2.0, geometry.height / 2.0);
+            local = (local - centre - transform.translation) / transform.scale + centre;
+        }
+        local
+    }
+
+    /// `point` in this view's coordinates, in the parent's.
+    pub fn map_to_parent(&self, point: PointF) -> PointF {
+        let geometry = self.geometry.get();
+        let mut mapped = point;
+        let transform = self.transform.get();
+        if !transform.is_identity() {
+            let centre = PointF::new(geometry.width / 2.0, geometry.height / 2.0);
+            mapped = (mapped - centre) * transform.scale + centre + transform.translation;
+        }
+        mapped + geometry.top_left()
+    }
+
+    pub fn map_from_window(&self, point: PointF) -> PointF {
+        match self.parent() {
+            Some(parent) => self.map_from_parent(parent.core().map_from_window(point)),
+            None => self.map_from_parent(point),
+        }
+    }
+
+    pub fn map_to_window(&self, point: PointF) -> PointF {
+        let mapped = self.map_to_parent(point);
+        match self.parent() {
+            Some(parent) => parent.core().map_to_window(mapped),
+            None => mapped,
+        }
+    }
+
+    /// Whether `view` is this view or below it.
+    pub fn contains(&self, view: &Rc<dyn View>) -> bool {
+        let Some(this) = self.view() else { return false };
+        let mut current = Some(view.clone());
+        while let Some(candidate) = current {
+            if Rc::ptr_eq(&candidate, &this) {
+                return true;
+            }
+            current = candidate.core().parent();
+        }
+        false
+    }
+
+    pub(crate) fn is_visible_in_tree(&self) -> bool {
+        self.visible.get() && self.parent().is_none_or(|parent| parent.core().is_visible_in_tree())
+    }
+}
+
+/// The preferred size: the size hint, with the layout hints' preferred
+/// width and height over it.
+pub fn preferred_size(view: &dyn View) -> SizeF {
+    let mut size = view.size_hint();
+    let hints = view.core().layout_hints.borrow();
+    if hints.preferred_width >= 0.0 {
+        size.width = hints.preferred_width;
+    }
+    if hints.preferred_height >= 0.0 {
+        size.height = hints.preferred_height;
+    }
+    size
+}
+
+/// The topmost visible view at `point` (in `view`'s parent's coordinates);
+/// with `input`, only enabled views that take the pointer.
+pub(crate) fn view_at(view: &Rc<dyn View>, point: PointF, input: bool) -> Option<Rc<dyn View>> {
+    let core = view.core();
+    let local = core.map_from_parent(point);
+    if !core.visible.get() || !core.local_rect().contains(local) || (input && !core.enabled.get()) {
+        return None;
+    }
+    for child in core.children().iter().rev() {
+        if let Some(found) = view_at(child, local, input) {
+            return Some(found);
+        }
+    }
+    (!input || view.accepts_pointer()).then(|| view.clone())
+}
+
+/// Lays out what needs it, top down.
+pub(crate) fn layout_tree(view: &Rc<dyn View>) {
+    let core = view.core();
+    if core.needs_layout.replace(false) {
+        view.layout();
+    }
+    core.descendant_needs_layout.set(false);
+    for child in core.children() {
+        let child_core = child.core();
+        if child_core.needs_layout.get() || child_core.descendant_needs_layout.get() {
+            layout_tree(&child);
+        }
+    }
+}
+
+pub(crate) fn tree_needs_layout(view: &Rc<dyn View>) -> bool {
+    view.core().needs_layout.get() || view.core().descendant_needs_layout.get()
+}
+
+/// Paints `view` and its children, in its parent's coordinates.
+pub(crate) fn paint_tree(view: &Rc<dyn View>, painter: &mut Painter) {
+    let core = view.core();
+    if !core.visible.get() || core.opacity.get() <= 0.0 {
+        return;
+    }
+    let geometry = core.geometry.get();
+    painter.save();
+    painter.translate(geometry.top_left());
+    let transform = core.transform.get();
+    if !transform.is_identity() {
+        apply_transform(painter, geometry, transform);
+    }
+    painter.multiply_opacity(core.opacity.get());
+    view.paint(painter);
+    let children = core.children();
+    if !children.is_empty() {
+        if core.clips_children.get() {
+            // CLIP-RADIUS: rounded once the painter clips to rounded rects.
+            painter.clip(core.local_rect());
+        }
+        for child in &children {
+            paint_tree(child, painter);
+        }
+    }
+    painter.restore();
+}
+
+// A scale about the view's centre and a move, on the canvas itself: device
+// pixel snapping inside the view then works in the view's own scale.
+fn apply_transform(painter: &mut Painter, geometry: RectF, transform: Transform) {
+    let scale = painter.scale();
+    let offset = painter.offset();
+    let centre = PointF::new(
+        (offset.x + geometry.width / 2.0 + transform.translation.x) * scale,
+        (offset.y + geometry.height / 2.0 + transform.translation.y) * scale,
+    );
+    let origin = PointF::new((offset.x + geometry.width / 2.0) * scale, (offset.y + geometry.height / 2.0) * scale);
+    let canvas = painter.canvas();
+    canvas.translate((centre.x as f32, centre.y as f32));
+    canvas.scale((transform.scale as f32, transform.scale as f32));
+    canvas.translate((-origin.x as f32, -origin.y as f32));
+}
+
+/// Convenience over `Rc<T>` views.
+pub trait ViewRc {
+    fn as_view(&self) -> Rc<dyn View>;
+}
+
+impl<T: View> ViewRc for Rc<T> {
+    fn as_view(&self) -> Rc<dyn View> {
+        self.clone()
+    }
+}

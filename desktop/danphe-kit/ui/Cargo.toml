@@ -26,3 +26,5 @@ bitflags = "2"
 wayland-egl = "0.32"
 khronos-egl = { version = "6", features = ["static"] }
 xkbcommon = { version = "0.9", default-features = false, features = ["wayland"] }
+# The session bus: appearance settings and Danphe's services.
+zbus = "5"

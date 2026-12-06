@@ -11,7 +11,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::os::fd::AsRawFd;
+use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
@@ -20,6 +20,10 @@ use danphe_base::event_loop::{READABLE, TimerId};
 use wayland_client::globals::{GlobalList, GlobalListContents, registry_queue_init};
 use wayland_client::protocol::{
     wl_callback::{self, WlCallback},
+    wl_data_device::{self, WlDataDevice},
+    wl_data_device_manager::WlDataDeviceManager,
+    wl_data_offer::{self, WlDataOffer},
+    wl_data_source::{self, WlDataSource},
     wl_compositor::WlCompositor,
     wl_keyboard::{self, WlKeyboard},
     wl_pointer::{self, WlPointer},
@@ -45,6 +49,8 @@ use wayland_protocols::xdg::shell::client::{
 
 use super::keyboard::Keyboard;
 use super::protocols::main_menu::danphe_main_menu_manager_v1::DanpheMainMenuManagerV1;
+use super::protocols::main_menu::danphe_menu_item_v1::{self, DanpheMenuItemV1};
+use super::protocols::main_menu::danphe_menu_v1::{self, DanpheMenuV1};
 use super::protocols::surface_blur::danphe_surface_blur_v1::DanpheSurfaceBlurV1;
 use super::protocols::window_hints::danphe_window_hints_v1::DanpheWindowHintsV1;
 use crate::event::{CursorShape, KeyEvent, Modifiers, MouseButton, ScrollEvent};
@@ -80,7 +86,31 @@ pub enum SurfaceEvent {
     KeyboardEnter,
     KeyboardLeave,
     Key { event: KeyEvent, pressed: bool },
+    /// A mirrored menu is about to open; answer with ready(serial).
+    MenuWillOpen { serial: u32 },
+    MenuClosed,
+    MenuItemActivated { row: usize, serial: u32 },
 }
+
+/// A mirrored menu item: its menu's key and its row.
+#[derive(Copy, Clone, Debug)]
+pub struct MenuItemData {
+    pub menu: SurfaceKey,
+    pub row: usize,
+}
+
+// The MIME types an offer of the clipboard has.
+#[derive(Default)]
+pub struct OfferData {
+    types: std::sync::Mutex<Vec<String>>,
+}
+
+// What we put on the clipboard.
+pub struct SourceData {
+    text: String,
+}
+
+const TEXT_TYPES: [&str; 5] = ["text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "TEXT", "STRING"];
 
 /// A surface's receiver of its events.
 pub trait SurfaceHandler {
@@ -97,6 +127,7 @@ pub struct Globals {
     pub blur: Option<DanpheSurfaceBlurV1>,
     pub window_hints: Option<DanpheWindowHintsV1>,
     pub main_menu: Option<DanpheMainMenuManagerV1>,
+    pub data_device_manager: Option<WlDataDeviceManager>,
     pub seat: Option<WlSeat>,
 }
 
@@ -127,6 +158,9 @@ pub struct State {
     key_changes: Vec<(u32, bool)>,
     last_serial: u32,
     cursor_device_needed: bool,
+    data_device: Option<WlDataDevice>,
+    // The clipboard's current offer, and the offers announced for it.
+    selection: Option<WlDataOffer>,
 }
 
 /// The connection: one per program, owned by the application.
@@ -172,6 +206,8 @@ impl Connection {
                 key_changes: Vec::new(),
                 last_serial: 0,
                 cursor_device_needed: globals.cursor_shape.is_some(),
+                data_device: None,
+                selection: None,
             }),
             qh,
             globals,
@@ -248,6 +284,95 @@ impl Connection {
     /// The serial of the latest input event, for requests that need one.
     pub fn last_serial(&self) -> u32 {
         self.state.borrow().last_serial
+    }
+
+    /// A serial the compositor handed us outside an input event, such as
+    /// a menu item's activation, which counts as the latest input.
+    pub fn set_last_serial(&self, serial: u32) {
+        self.state.borrow_mut().last_serial = serial;
+    }
+
+    fn data_device(&self) -> Option<WlDataDevice> {
+        let mut state = self.state.borrow_mut();
+        if state.data_device.is_none() {
+            if let (Some(manager), Some(seat)) = (&self.globals.data_device_manager, &self.globals.seat) {
+                state.data_device = Some(manager.get_data_device(seat, &self.qh, ()));
+            }
+        }
+        state.data_device.clone()
+    }
+
+    /// Puts `text` on the clipboard.
+    pub fn set_clipboard_text(&self, text: &str) {
+        let (Some(manager), Some(device)) = (&self.globals.data_device_manager, self.data_device()) else { return };
+        let source = manager.create_data_source(&self.qh, SourceData { text: text.to_owned() });
+        for mime in TEXT_TYPES {
+            source.offer(mime.to_owned());
+        }
+        device.set_selection(Some(&source), self.last_serial());
+        self.flush();
+    }
+
+    fn clipboard_text_type(&self) -> Option<String> {
+        self.data_device();
+        let state = self.state.borrow();
+        let offer = state.selection.as_ref()?;
+        let types = offer.data::<OfferData>()?.types.lock().ok()?.clone();
+        TEXT_TYPES.iter().find(|wanted| types.iter().any(|t| t == *wanted)).map(|t| (*t).to_owned())
+    }
+
+    /// Whether the clipboard holds text.
+    pub fn clipboard_has_text(&self) -> bool {
+        self.clipboard_text_type().is_some()
+    }
+
+    /// Reads the clipboard's text and hands it to `done`, later; nothing
+    /// is handed over when it holds no text.
+    pub fn clipboard_text(&self, done: impl FnOnce(String) + 'static) {
+        let Some(mime) = self.clipboard_text_type() else { return };
+        let offer = self.state.borrow().selection.clone();
+        let Some(offer) = offer else { return };
+        let mut fds = [0; 2];
+        // SAFETY: a plain system call filling the array.
+        if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC | libc::O_NONBLOCK) } != 0 {
+            return;
+        }
+        // SAFETY: pipe2 just made both descriptors, now owned here.
+        let (read_end, write_end) = unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) };
+        offer.receive(mime, write_end.as_fd());
+        self.flush();
+        drop(write_end);
+        let buffer = Rc::new(RefCell::new(Vec::new()));
+        let watch: Rc<Cell<Option<danphe_base::event_loop::WatchId>>> = Rc::new(Cell::new(None));
+        let done = RefCell::new(Some(done));
+        let (event_loop, watch_slot) = (self.event_loop.clone(), watch.clone());
+        let read_fd = read_end.as_raw_fd();
+        let result = self.event_loop.watch(read_fd, READABLE, move |_| {
+            let mut chunk = [0u8; 4096];
+            loop {
+                // SAFETY: reads into our own buffer from the pipe, kept open
+                // by `read_end`, which this closure owns.
+                let count = unsafe { libc::read(read_end.as_raw_fd(), chunk.as_mut_ptr().cast(), chunk.len()) };
+                if count > 0 {
+                    buffer.borrow_mut().extend_from_slice(&chunk[..count as usize]);
+                    continue;
+                }
+                let again = count < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::WouldBlock;
+                if again {
+                    return;
+                }
+                break;
+            }
+            if let Some(id) = watch_slot.take() {
+                event_loop.unwatch(id);
+            }
+            if let Some(done) = done.borrow_mut().take() {
+                done(String::from_utf8_lossy(&buffer.borrow()).into_owned());
+            }
+        });
+        if let Ok(id) = result {
+            watch.set(Some(id));
+        }
     }
 
     pub fn seat(&self) -> Option<&WlSeat> {
@@ -426,6 +551,7 @@ fn bind_globals(list: &GlobalList, qh: &QueueHandle<State>) -> Result<Globals, S
         blur: list.bind(qh, 1..=1, ()).ok(),
         window_hints: list.bind(qh, 1..=1, ()).ok(),
         main_menu: list.bind(qh, 1..=1, ()).ok(),
+        data_device_manager: list.bind(qh, 1..=3, ()).ok(),
         seat: list.bind(qh, 1..=8, ()).ok(),
     })
 }
@@ -716,3 +842,75 @@ delegate_noop!(State: WpCursorShapeDeviceV1);
 delegate_noop!(State: DanpheSurfaceBlurV1);
 delegate_noop!(State: ignore DanpheWindowHintsV1);
 delegate_noop!(State: DanpheMainMenuManagerV1);
+delegate_noop!(State: WlDataDeviceManager);
+
+impl Dispatch<DanpheMenuV1, SurfaceKey> for State {
+    fn event(state: &mut Self, _: &DanpheMenuV1, event: danphe_menu_v1::Event, key: &SurfaceKey, _: &WlConnection, _: &QueueHandle<Self>) {
+        match event {
+            danphe_menu_v1::Event::WillOpen { serial } => state.events.push((*key, SurfaceEvent::MenuWillOpen { serial })),
+            danphe_menu_v1::Event::Closed => state.events.push((*key, SurfaceEvent::MenuClosed)),
+        }
+    }
+}
+
+impl Dispatch<DanpheMenuItemV1, MenuItemData> for State {
+    fn event(
+        state: &mut Self,
+        _: &DanpheMenuItemV1,
+        event: danphe_menu_item_v1::Event,
+        data: &MenuItemData,
+        _: &WlConnection,
+        _: &QueueHandle<Self>,
+    ) {
+        let danphe_menu_item_v1::Event::Activated { serial } = event;
+        state.events.push((data.menu, SurfaceEvent::MenuItemActivated { row: data.row, serial }));
+    }
+}
+
+impl Dispatch<WlDataDevice, ()> for State {
+    fn event(state: &mut Self, _: &WlDataDevice, event: wl_data_device::Event, _: &(), _: &WlConnection, _: &QueueHandle<Self>) {
+        match event {
+            wl_data_device::Event::Selection { id } => {
+                if let Some(old) = state.selection.take() {
+                    old.destroy();
+                }
+                state.selection = id;
+            }
+            wl_data_device::Event::Leave => {}
+            _ => {}
+        }
+    }
+
+    wayland_client::event_created_child!(State, WlDataDevice, [
+        wl_data_device::EVT_DATA_OFFER_OPCODE => (WlDataOffer, OfferData::default())
+    ]);
+}
+
+impl Dispatch<WlDataOffer, OfferData> for State {
+    fn event(_: &mut Self, _: &WlDataOffer, event: wl_data_offer::Event, data: &OfferData, _: &WlConnection, _: &QueueHandle<Self>) {
+        if let wl_data_offer::Event::Offer { mime_type } = event {
+            if let Ok(mut types) = data.types.lock() {
+                types.push(mime_type);
+            }
+        }
+    }
+}
+
+impl Dispatch<WlDataSource, SourceData> for State {
+    fn event(_: &mut Self, source: &WlDataSource, event: wl_data_source::Event, data: &SourceData, _: &WlConnection, _: &QueueHandle<Self>) {
+        match event {
+            wl_data_source::Event::Send { fd, .. } => {
+                // Written on a thread of its own: the reader may be this
+                // program, which reads only once the dispatch is over.
+                let text = data.text.clone();
+                std::thread::spawn(move || {
+                    use std::io::Write;
+                    let mut file = std::fs::File::from(fd);
+                    let _ = file.write_all(text.as_bytes());
+                });
+            }
+            wl_data_source::Event::Cancelled => source.destroy(),
+            _ => {}
+        }
+    }
+}
