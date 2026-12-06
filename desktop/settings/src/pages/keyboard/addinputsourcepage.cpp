@@ -9,9 +9,10 @@
 
 #include <unicode/ucasemap.h>
 
+#include "base/event_loop.h"
 #include "base/i18n.h"
 #include "pages/input/checkrow.h"
-#include "pages/keyboard/keyboard.h"
+#include "pages/keyboard/inputsources.h"
 #include "ui/label.h"
 #include "ui/list_view.h"
 #include "ui/cell_layout.h"
@@ -21,6 +22,7 @@
 #include "widgets/searchfield.h"
 #include "window/page.h"
 #include "window/pagelist.h"
+#include "window/settingswindow.h"
 
 using namespace danphe;
 using namespace danphe::ui;
@@ -64,44 +66,23 @@ static std::string trimmed(const std::string& text)
 
 namespace {
 
-// Opens with a row at the top, once it has its size. The Qt version asked
-// for the row centred before its list had a height, which put it there.
-class LayoutListView : public ListView
+// The input sources that can be added, with a note over them while nothing
+// matches.
+class SourceList : public View
 {
 public:
-    void openAt(std::optional<size_t> row) { m_openRow = row; }
-
-protected:
-    void layout() override
+    SourceList()
     {
-        ListView::layout();
-        if (!m_openRow || geometry().height <= 0)
-            return;
-        const RectF rect = rowRect(*m_openRow);
-        m_openRow.reset();
-        setScrollPosition({0, rect.y});
-    }
-
-private:
-    std::optional<size_t> m_openRow;
-};
-
-// The list of layouts, with a note over it while nothing matches.
-class LayoutList : public View
-{
-public:
-    LayoutList()
-    {
-        m_list = addChild<LayoutListView>();
+        m_list = addChild<ListView>();
         m_list->setCornerRadius(Theme::current().bigRadius);
         m_list->setElastic(false);
         m_list->setRowHeight(metrics::rowHeight);
-        m_empty = addChild<Label>(tr("No layouts found"));
-        m_empty->setName("keyboardlayout:empty");
+        m_empty = addChild<Label>(tr("No input sources found"));
+        m_empty->setName("addinputsource:empty");
         m_empty->setVisible(false);
     }
 
-    LayoutListView* list() const { return m_list; }
+    ListView* list() const { return m_list; }
     void setEmpty(bool empty) { m_empty->setVisible(empty); }
 
 protected:
@@ -116,55 +97,56 @@ protected:
     }
 
 private:
-    LayoutListView* m_list;
+    ListView* m_list;
     Label* m_empty;
 };
 
-class LayoutPage : public Page
+// Every keyboard layout and input method not yet among the input sources,
+// searched by name or id; the one clicked is added, and Keyboard shows again.
+class AddInputSourcePage : public Page
 {
 public:
-    explicit LayoutPage(SettingsWindow& window)
-        : Page(window, tr("Layout"))
+    explicit AddInputSourcePage(SettingsWindow& window)
+        : Page(window, tr("Add Input Source"))
     {
         // The list scrolls, not the page.
         setScrollDirections(false, false);
         content()->setSpacing(metrics::l);
 
         m_search = content()->addChild<SearchField>();
-        m_search->setName("keyboardlayout:search");
-        m_search->setPlaceholder(tr("Search layouts"));
+        m_search->setName("addinputsource:search");
+        m_search->setPlaceholder(tr("Search input sources"));
         m_search->setLayoutHints({.fillWidth = true});
         m_search->onTextChanged = [this] {
             filter();
-            m_layouts->list()->setScrollPosition({0, 0});
+            m_sourceList->list()->setScrollPosition({0, 0});
         };
 
         Card* card = content()->addChild<Card>(Card::Style::List);
         card->setLayoutHints({.fillWidth = true, .fillHeight = true});
-        m_layouts = card->addChild<LayoutList>();
-        m_layouts->setName("keyboardlayout:list");
-        m_layouts->setLayoutHints({.fillWidth = true, .fillHeight = true});
-        ListView* list = m_layouts->list();
+        m_sourceList = card->addChild<SourceList>();
+        m_sourceList->setName("addinputsource:list");
+        m_sourceList->setLayoutHints({.fillWidth = true, .fillHeight = true});
+        ListView* list = m_sourceList->list();
         list->createItem = [] { return std::make_unique<CheckRow>(); };
         list->bindItem = [this](View* item, size_t row) {
             auto* check = static_cast<CheckRow*>(item);
-            const KeyboardLayout& layout = *m_shown[row];
-            check->setViewIndex(m_layouts->list(), int(row));
-            check->setText(layout.name);
-            check->setChecked(layout.id == m_current);
-            check->onClicked = [this, id = layout.id] { m_keyboard.selectLayout(id); };
+            const InputSource& source = m_shown[row];
+            check->setViewIndex(m_sourceList->list(), int(row));
+            check->setText(source.name);
+            check->onClicked = [this, id = source.id] {
+                m_sources.add(id);
+                // Going back replaces this page, so not from inside its row.
+                base::EventLoop::current()->post([&window = settingsWindow()] { window.goBack(); });
+            };
         };
 
-        m_current = m_keyboard.layout();
-        m_changed = m_keyboard.changed().connect([this] {
-            m_current = m_keyboard.layout();
-            m_layouts->list()->reload();
+        m_catalog = m_sources.catalog();
+        m_changed = m_sources.changed.connect([this] {
+            m_catalog = m_sources.catalog();
+            filter();
         });
         filter();
-        for (size_t row = 0; row < m_shown.size(); ++row) {
-            if (m_shown[row]->id == m_current)
-                m_layouts->list()->openAt(row);
-        }
     }
 
 private:
@@ -172,28 +154,28 @@ private:
     {
         const std::string query = lowerCase(trimmed(m_search->text()));
         m_shown.clear();
-        for (const KeyboardLayout& layout : keyboardLayouts()) {
-            if (query.empty() || lowerCase(layout.name).find(query) != std::string::npos
-                || lowerCase(layout.id).find(query) != std::string::npos)
-                m_shown.push_back(&layout);
+        for (const InputSource& source : m_catalog) {
+            if (query.empty() || lowerCase(source.name).find(query) != std::string::npos
+                || lowerCase(source.id).find(query) != std::string::npos)
+                m_shown.push_back(source);
         }
-        m_layouts->list()->setRowCount(m_shown.size());
-        m_layouts->list()->reload();
-        m_layouts->setEmpty(m_shown.empty());
+        m_sourceList->list()->setRowCount(m_shown.size());
+        m_sourceList->list()->reload();
+        m_sourceList->setEmpty(m_shown.empty());
     }
 
-    Keyboard m_keyboard;
+    InputSources& m_sources = InputSources::shared();
     base::Subscription m_changed;
     SearchField* m_search;
-    LayoutList* m_layouts;
-    std::vector<const KeyboardLayout*> m_shown;
-    std::string m_current;
+    SourceList* m_sourceList;
+    std::vector<InputSource> m_catalog;
+    std::vector<InputSource> m_shown;
 };
 
 } // namespace
 
-static const PageRegistration registration("keyboardlayout", [](SettingsWindow& window) -> std::unique_ptr<Page> {
-    return std::make_unique<LayoutPage>(window);
+static const PageRegistration registration("addinputsource", [](SettingsWindow& window) -> std::unique_ptr<Page> {
+    return std::make_unique<AddInputSourcePage>(window);
 });
 
 } // namespace settings

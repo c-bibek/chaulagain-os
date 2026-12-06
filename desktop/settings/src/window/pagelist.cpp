@@ -122,8 +122,9 @@ static std::vector<PageInfo> makePages()
          .keywords = trNoop("icons"), .parentId = "appearance"});
     add({.id = "cursortheme", .title = trNoop("Cursor Style"), .icon = "cursor.svg", .iconColor = Color::rgb(0x3385FF),
          .keywords = trNoop("cursor theme, cursor size, pointer"), .parentId = "appearance"});
-    add({.id = "keyboardlayout", .title = trNoop("Keyboard Layout"), .icon = "keyboard.svg",
-         .iconColor = Color::rgb(0x5E6AD2), .keywords = trNoop("input source"), .parentId = "keyboard"});
+    add({.id = "addinputsource", .title = trNoop("Add Input Source"), .icon = "keyboard.svg",
+         .iconColor = Color::rgb(0x5E6AD2), .keywords = trNoop("keyboard layout, input method, language, typing"),
+         .parentId = "keyboard"});
     add({.id = "hotcorners", .name = "hotcorners", .title = trNoop("Hot Corners"), .icon = "dock.svg",
          .iconColor = Color::rgb(0x8585FC), .keywords = trNoop("screen corners, show desktop, show all windows"),
          .parentId = "dock"});

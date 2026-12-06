@@ -9,18 +9,18 @@
 using namespace danphe::ui;
 using namespace settings;
 
-TEST(KeyboardLayoutPage, FiltersByNameOrIdAndSaysWhenNothingMatches)
+TEST(AddInputSourcePage, FiltersByNameOrIdAndSaysWhenNothingMatches)
 {
     if (keyboardLayouts().empty())
         GTEST_SKIP() << "no xkb rules file";
-    Scenario scenario("keyboard", "keyboardlayout");
+    Scenario scenario("keyboard", "addinputsource");
     TestDriver& driver = scenario.driver;
-    const View* empty = driver.find("keyboardlayout:empty");
+    const View* empty = driver.find("addinputsource:empty");
     ASSERT_NE(empty, nullptr);
     EXPECT_FALSE(empty->isVisible());
 
     driver.setKeyboardFocus(true);
-    driver.click("keyboardlayout:search");
+    driver.click("addinputsource:search");
     driver.typeText("zzzz");
-    EXPECT_TRUE(driver.shows("keyboardlayout:empty"));
+    EXPECT_TRUE(driver.shows("addinputsource:empty"));
 }
