@@ -2,16 +2,30 @@ Source: danphe-calculator
 Section: utils
 Priority: optional
 Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
-Build-Depends: cmake,
+Build-Depends: cargo,
+               danphe-kit-skia,
                debhelper-compat (= 13),
-               danphe-toolkit
+               gettext,
+               libegl-dev,
+               libexpat1-dev,
+               libfontconfig-dev,
+               libfreetype-dev,
+               libgles-dev,
+               libharfbuzz-dev,
+               libicu-dev,
+               libjpeg-dev,
+               libpng-dev,
+               libwayland-dev,
+               libxkbcommon-dev,
+               pkgconf,
+               rustc,
+               zlib1g-dev
 Standards-Version: 4.7.2
 Homepage: https://github.com/c-bibek/chaulagain-os
 
 Package: danphe-calculator
 Architecture: any
-Depends: danphe-toolkit,
-         ${misc:Depends},
+Depends: ${misc:Depends},
          ${shlibs:Depends}
 Description: simple calculator for everyday sums
  Add, subtract, multiply, divide and work out percentages on a keypad you can
