@@ -10,3 +10,7 @@ publish = false
 
 [dependencies]
 libc = "0.2"
+# D-Bus, for the services and polkit checks; async-io runs zbus's futures.
+zbus = "5"
+async-io = "2"
+futures-lite = "2"

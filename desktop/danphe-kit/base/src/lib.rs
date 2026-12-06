@@ -5,6 +5,7 @@
 
 pub mod event_loop;
 pub mod i18n;
+pub mod polkit;
 pub mod signal;
 
 pub use event_loop::{EventLoop, LoopHandle};
