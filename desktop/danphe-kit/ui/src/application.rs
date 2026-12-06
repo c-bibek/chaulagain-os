@@ -24,6 +24,7 @@ struct Inner {
     windows: RefCell<Vec<Weak<WindowInner>>>,
     quit_on_last_window_closed: Cell<bool>,
     language_changed: Signal<()>,
+    active_update_pending: Cell<bool>,
 }
 
 thread_local! {
@@ -56,6 +57,7 @@ impl Application {
             windows: RefCell::new(Vec::new()),
             quit_on_last_window_closed: Cell::new(true),
             language_changed: Signal::new(),
+            active_update_pending: Cell::new(false),
         });
         INSTANCE.with(|instance| *instance.borrow_mut() = Rc::downgrade(&inner));
         crate::appearance::follow(&inner.event_loop);
@@ -121,6 +123,23 @@ impl Application {
         }
     }
 
+    /// Each window takes its family's activation, once the compositor has
+    /// sent all it had to say.
+    pub(crate) fn schedule_active_update(&self) {
+        if self.0.active_update_pending.replace(true) {
+            return;
+        }
+        let weak = Rc::downgrade(&self.0);
+        self.0.connection.sync(move || {
+            let Some(inner) = weak.upgrade() else { return };
+            inner.active_update_pending.set(false);
+            let windows: Vec<Rc<WindowInner>> = inner.windows.borrow().iter().filter_map(Weak::upgrade).collect();
+            for window in &windows {
+                window.update_active(&windows);
+            }
+        });
+    }
+
     pub(crate) fn window_hidden(&self, window: &WindowInner) {
         let remaining = {
             let mut windows = self.0.windows.borrow_mut();
@@ -129,7 +148,10 @@ impl Application {
         };
         if remaining == 0 && self.0.quit_on_last_window_closed.get() {
             self.quit(0);
+            return;
         }
+        // The family may have lost its focused member.
+        self.schedule_active_update();
     }
 }
 
