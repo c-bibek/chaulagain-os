@@ -63,8 +63,6 @@ const HOUSEKEEPING: Duration = Duration::from_secs(2);
 const TEN_MINUTES: Duration = Duration::from_secs(10 * 60);
 /// Looking for devices to send to stops by itself after this
 const DISCOVERY_LIMIT: Duration = Duration::from_secs(5 * 60);
-/// Asking "show this computer?" again after this, at most
-const NUDGE_AGAIN_AFTER: Duration = Duration::from_secs(2 * 60);
 /// Progress updates reach the app at most this often
 const PROGRESS_EVERY: Duration = Duration::from_millis(500);
 /// A closed question counts as "no" only if no button press follows this soon
@@ -167,7 +165,6 @@ enum Event {
 enum NotificationFor {
     Consent(String),
     Received(Vec<PathBuf>),
-    MakeVisible,
     OpenLink(String),
     CopyText(String),
     /// A transfer under way, by the library's id: its Cancel button
@@ -294,7 +291,6 @@ async fn run(short_adverts: bool) -> Result<()> {
         reexec_pending: false,
         network_connected: true,
         last_nearby_beacon: None,
-        nudged_at: None,
         last_progress: Instant::now(),
         next_key,
     };
@@ -325,7 +321,7 @@ async fn run(short_adverts: bool) -> Result<()> {
             app.reexec().await;
         }
     }
-    app.close_notifications(|target| matches!(target, NotificationFor::Consent(_) | NotificationFor::MakeVisible))
+    app.close_notifications(|target| matches!(target, NotificationFor::Consent(_)))
         .await;
     if let Some(web) = app.web.take() {
         web.stop();
@@ -406,7 +402,6 @@ struct App {
     reexec_pending: bool,
     network_connected: bool,
     last_nearby_beacon: Option<Instant>,
-    nudged_at: Option<Instant>,
     last_progress: Instant,
     /// The last id given to a transfer the app shows
     next_key: u64,
@@ -443,11 +438,10 @@ impl App {
             // Not a restart: that would also drop a phone that is connecting
             // over Bluetooth at that moment.
             Event::NearbySharing => {
+                // Hidden, this computer says nothing: like a Mac, it is shown
+                // to phones only when the person chooses to.
                 self.last_nearby_beacon = Some(Instant::now());
                 self.pause_search_while_sharing();
-                if !self.announced && self.settings.mode == Mode::TenMinutes {
-                    self.nudge().await;
-                }
             }
             Event::Endpoint(endpoint) => self.on_endpoint(endpoint).await,
             Event::QuestionClosed(notification) => self.on_question_closed(notification).await,
@@ -808,7 +802,7 @@ impl App {
     async fn reexec(&mut self) {
         use std::os::unix::process::CommandExt;
         info!("restarting with the new settings");
-        self.close_notifications(|target| matches!(target, NotificationFor::Consent(_) | NotificationFor::MakeVisible))
+        self.close_notifications(|target| matches!(target, NotificationFor::Consent(_)))
             .await;
         self.rqs.stop().await;
         // Let go of the name first, so the new copy can take it at once
@@ -853,10 +847,6 @@ impl App {
     /// Tells the library whether to announce this computer
     async fn apply_visibility(&mut self) {
         let announce = self.should_announce();
-        if announce {
-            // Already shown: the offer to show this computer is moot
-            self.close_notifications(|target| matches!(target, NotificationFor::MakeVisible)).await;
-        }
         let changed = announce != self.announced;
         self.announced = announce;
         self.rqs.change_visibility(if announce { Visibility::Visible } else { Visibility::Invisible });
@@ -868,25 +858,6 @@ impl App {
             } else {
                 self.restart(Duration::from_millis(300)).await;
             }
-        }
-    }
-
-    /// Hidden, and a phone nearby has just started sharing: offer to show
-    /// this computer, the way a phone offers to make itself visible.
-    async fn nudge(&mut self) {
-        if self.nudged_at.is_some_and(|at| at.elapsed() < NUDGE_AGAIN_AFTER) {
-            return;
-        }
-        self.nudged_at = Some(Instant::now());
-        info!("hidden, and a phone nearby is sharing: offering to show this computer");
-        let name = self.lock().device_name.clone();
-        let body = format!("Let phones nearby see “{name}” for 10 minutes?");
-        // Up for 30 s: long enough to answer while the phone is still looking
-        if let Some(notification) = self
-            .notify("A phone nearby is sharing", &body, &["show", "Show This Computer"], 30_000)
-            .await
-        {
-            self.notification_targets.insert(notification, NotificationFor::MakeVisible);
         }
     }
 
@@ -1277,11 +1248,6 @@ impl App {
                     "open" => open(paths.first().filter(|_| paths.len() == 1).unwrap_or(&self.downloads)),
                     "show" => self.show_in_folder(&paths).await,
                     _ => {}
-                }
-            }
-            Some(NotificationFor::MakeVisible) => {
-                if action == "show" {
-                    self.show_for_ten_minutes().await;
                 }
             }
             Some(NotificationFor::OpenLink(url)) => {

@@ -86,14 +86,22 @@ NotificationPopups::Banner::Banner(NotificationPopups *popups, const Notificatio
 
     NotificationBanners &model = popups->m_model;
     const uint32_t bannerId = id();
-    m_card->onClicked = [&model, bannerId] {
+    // A banner on its way out answers no more clicks.
+    m_card->onClicked = [this, &model, bannerId] {
+        if (m_leaving)
+            return;
         if (const int row = model.rowOf(bannerId); row >= 0
             && model.notifications()[size_t(row)].hasAction("default"))
             model.invokeDefaultAction(bannerId);
         model.close(bannerId);
     };
-    m_card->onCloseClicked = [&model, bannerId] { model.close(bannerId); };
-    m_card->onActionClicked = [&model, bannerId](const std::string &key) {
+    m_card->onCloseClicked = [this, &model, bannerId] {
+        if (!m_leaving)
+            model.close(bannerId);
+    };
+    m_card->onActionClicked = [this, &model, bannerId](const std::string &key) {
+        if (m_leaving)
+            return;
         model.invokeAction(bannerId, key);
         model.close(bannerId);
     };
@@ -111,6 +119,7 @@ NotificationPopups::Banner::Banner(NotificationPopups *popups, const Notificatio
 NotificationPopups::Banner::~Banner()
 {
     m_timer.stop();
+    m_slideX.reset();
     m_stackY.reset();
     m_window.reset();
 }
@@ -149,7 +158,7 @@ int NotificationPopups::Banner::height() const
 
 void NotificationPopups::Banner::updateTimer()
 {
-    const bool running = m_shown && timeout().count() > 0 && !m_card->isHovered();
+    const bool running = m_shown && !m_leaving && timeout().count() > 0 && !m_card->isHovered();
     if (running == m_timerRunning)
         return;
     m_timerRunning = running;
@@ -184,7 +193,28 @@ void NotificationPopups::Banner::place(const base::Point &position)
 
 void NotificationPopups::Banner::applyPosition()
 {
-    m_window->setPosition(base::Point(m_stack.x(), int(std::lround(m_stackY->value()))));
+    const int slide = m_slideX ? int(std::lround(m_slideX->value())) : 0;
+    m_window->setPosition(base::Point(m_stack.x() + slide, int(std::lround(m_stackY->value()))));
+}
+
+void NotificationPopups::Banner::leave(std::function<void()> done)
+{
+    m_leaving = true;
+    m_timer.stop();
+    m_timerRunning = false;
+    if (!m_shown) {
+        done();
+        return;
+    }
+    // Past the screen's right edge, shadow and all.
+    const double away = kWidth + kEdgeDistance + kRadius;
+    m_slideX = std::make_unique<Tween>(m_window->window(), kMotionDuration, outCubic);
+    m_slideX->onChanged = [this] { applyPosition(); };
+    m_slideX->onFinished = done;
+    m_slideX->setTarget(away, true);
+    // Without frames to animate on, the tween jumps there and does not finish.
+    if (!m_slideX->isTicking())
+        done();
 }
 
 void NotificationPopups::Banner::setShown(bool shown)
@@ -216,6 +246,7 @@ NotificationPopups::~NotificationPopups()
 {
     *m_alive = false;
     m_subscriptions.clear();
+    m_leaving.clear();
     m_banners.clear();
 }
 
@@ -229,6 +260,20 @@ void NotificationPopups::insert(int first, int count)
 
 void NotificationPopups::remove(int first, int count)
 {
+    // Gone from the model, the banners slide away while the others close up.
+    for (int row = first; row < first + count; ++row) {
+        std::unique_ptr<Banner> banner = std::move(m_banners[size_t(row)]);
+        Banner *leaving = banner.get();
+        m_leaving.push_back(std::move(banner));
+        // Not from inside the banner's own animation.
+        leaving->leave([this, leaving, alive = m_alive] {
+            core::mainLoop()->post([this, leaving, alive] {
+                if (!*alive)
+                    return;
+                std::erase_if(m_leaving, [leaving](const auto &banner) { return banner.get() == leaving; });
+            });
+        });
+    }
     m_banners.erase(m_banners.begin() + first, m_banners.begin() + first + count);
     positionPopups();
 }
@@ -242,6 +287,7 @@ void NotificationPopups::update(int first, int last)
 
 void NotificationPopups::reset()
 {
+    m_leaving.clear();
     m_banners.clear();
     insert(0, m_model.count());
 }

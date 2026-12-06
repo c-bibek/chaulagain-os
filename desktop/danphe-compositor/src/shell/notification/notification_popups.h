@@ -7,6 +7,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -31,7 +32,9 @@ public:
     static constexpr int kSpacing = 9;
     static constexpr double kMaximumScreenFill = 0.6;
     static constexpr double kRadius = 18;
-    static constexpr std::chrono::milliseconds kDefaultTimeout {7000};
+    // A few seconds, then the banner slides away to the right; the centre
+    // keeps it.
+    static constexpr std::chrono::milliseconds kDefaultTimeout {5000};
     static constexpr std::chrono::milliseconds kMinimumTimeout {3000};
 
     class Banner
@@ -56,6 +59,10 @@ public:
         void place(const base::Point &position);
         void setShown(bool shown);
         void updateGlass();
+        // Slides off to the right of the screen, then calls done; a banner
+        // that is not on screen is done at once.
+        void leave(std::function<void()> done);
+        bool isLeaving() const { return m_leaving; }
 
     private:
         class Content;
@@ -68,10 +75,12 @@ public:
         std::unique_ptr<ShellWindow> m_window;
         NotificationCard *m_card = nullptr;
         std::unique_ptr<Tween> m_stackY;
+        std::unique_ptr<Tween> m_slideX;
         base::Point m_stack;
         bool m_placed = false;
         bool m_shown = false;
         bool m_timerRunning = false;
+        bool m_leaving = false;
         base::Timer m_timer;
         int m_height = 0;
     };
@@ -83,6 +92,8 @@ public:
     NotificationPopups &operator=(const NotificationPopups &) = delete;
 
     const std::vector<std::unique_ptr<Banner>> &banners() const { return m_banners; }
+    // Banners whose notification is gone, sliding off the screen.
+    const std::vector<std::unique_ptr<Banner>> &leaving() const { return m_leaving; }
 
     void positionPopups();
 
@@ -97,6 +108,7 @@ private:
     Shell *m_shell;
     NotificationBanners &m_model;
     std::vector<std::unique_ptr<Banner>> m_banners;
+    std::vector<std::unique_ptr<Banner>> m_leaving;
     bool m_positionScheduled = false;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
     std::vector<base::Subscription> m_subscriptions;
