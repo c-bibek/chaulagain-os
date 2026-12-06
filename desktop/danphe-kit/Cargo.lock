@@ -276,6 +276,7 @@ name = "danphe-base"
 version = "1.0.0"
 dependencies = [
  "async-io",
+ "event-listener",
  "futures-lite",
  "libc",
  "zbus",

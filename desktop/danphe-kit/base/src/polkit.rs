@@ -27,16 +27,30 @@ pub struct Authorization {
     pub details: HashMap<String, String>,
 }
 
-/// How long polkit may take: interactive checks wait for the person.
+/// How long polkit may take by default.
 pub const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Whether the bus client `sender` (a unique name such as ":1.42") may do
-/// `action`, an action id from a polkit policy file.
+/// `action`, an action id from a polkit policy file; [`TIMEOUT`] for an
+/// answer.
 pub async fn check(
     connection: &zbus::Connection,
     sender: &str,
     action: &str,
     interaction: Interaction,
+) -> zbus::Result<Authorization> {
+    check_with_timeout(connection, sender, action, interaction, TIMEOUT).await
+}
+
+/// [`check`], waiting up to `timeout` for the answer: an interactive check
+/// waits for the person to type a password, which a service may allow
+/// minutes for.
+pub async fn check_with_timeout(
+    connection: &zbus::Connection,
+    sender: &str,
+    action: &str,
+    interaction: Interaction,
+    timeout: Duration,
 ) -> zbus::Result<Authorization> {
     let mut details: HashMap<&str, Value> = HashMap::new();
     details.insert("name", Value::from(sender));
@@ -54,16 +68,17 @@ pub async fn check(
     .await?;
     let arguments = (subject, action, HashMap::<&str, &str>::new(), flags, "");
     let call = proxy.call::<_, _, (bool, bool, HashMap<String, String>)>("CheckAuthorization", &arguments);
-    let (authorized, challenge, details) = with_timeout(call, TIMEOUT).await?;
+    let (authorized, challenge, details) = with_timeout(call, timeout).await?;
     Ok(Authorization { authorized, challenge, details })
 }
 
-// The call, or an error once `limit` has passed.
+// The call, or an error once `limit` has passed, in the words the C++
+// services logged then (sd-bus's).
 async fn with_timeout<T>(call: impl std::future::Future<Output = zbus::Result<T>>, limit: Duration) -> zbus::Result<T> {
     use futures_lite::FutureExt;
     let timeout = async {
         async_io::Timer::after(limit).await;
-        Err(zbus::Error::Failure("polkit didn't answer in time".into()))
+        Err(zbus::Error::Failure("Method call timed out".into()))
     };
     call.or(timeout).await
 }
