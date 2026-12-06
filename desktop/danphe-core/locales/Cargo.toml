@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: 2026 Chaulagain OS
+# SPDX-License-Identifier: BSD-3-Clause
+
+[package]
+name = "danphe-locales"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.85"
+license = "BSD-3-Clause"
+publish = false
+
+[dependencies]
+danphe-base = { path = "../../danphe-kit/base" }
+zbus = "5"
+async-io = "2"
+futures-lite = "2"
+libc = "0.2"
+# The rest come with zbus already: the job queue and its answers, waking
+# the idle timer, and waiting for localedef off the bus's executor.
+async-channel = "2"
+event-listener = "5"
+async-process = "2"
+
+[dev-dependencies]
+# A bus-less connection between the test and the service.
+zbus = { version = "5", features = ["p2p"] }
+tempfile = "3"
