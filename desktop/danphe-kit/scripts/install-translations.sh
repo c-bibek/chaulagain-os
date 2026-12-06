@@ -11,7 +11,7 @@
 set -Eeuo pipefail
 
 DOMAIN="${1:?the gettext domain}"
-PROGRAM="${2:?the program's folder}"
+PROGRAM="${2:?the folder of the program}"
 ROOT="${3:?the destination root}"
 shift 3
 
