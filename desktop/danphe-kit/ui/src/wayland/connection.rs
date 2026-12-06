@@ -60,6 +60,10 @@ use crate::geometry::PointF;
 /// A surface of ours, as the compositor's events name it.
 pub type SurfaceKey = u64;
 
+// A round trip asked for with Connection::sync.
+#[derive(Copy, Clone, Debug)]
+pub struct SyncToken(u64);
+
 /// The states a toplevel's configure carries.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct WindowStates {
@@ -163,6 +167,7 @@ pub struct State {
     data_device: Option<WlDataDevice>,
     // The clipboard's current offer, and the offers announced for it.
     selection: Option<WlDataOffer>,
+    syncs_done: Vec<u64>,
 }
 
 /// The connection: one per program, owned by the application.
@@ -177,6 +182,7 @@ pub struct Connection {
     lost: Cell<bool>,
     repeat: RefCell<Option<(u32, TimerId)>>,
     cursor: Cell<CursorShape>,
+    syncs: RefCell<HashMap<u64, Box<dyn FnOnce()>>>,
     event_loop: EventLoop,
     this: Weak<Connection>,
 }
@@ -210,6 +216,7 @@ impl Connection {
                 cursor_device_needed: globals.cursor_shape.is_some(),
                 data_device: None,
                 selection: None,
+                syncs_done: Vec::new(),
             }),
             qh,
             globals,
@@ -218,10 +225,14 @@ impl Connection {
             lost: Cell::new(false),
             repeat: RefCell::new(None),
             cursor: Cell::new(CursorShape::Default),
+            syncs: RefCell::new(HashMap::new()),
             event_loop: event_loop.clone(),
         });
         // The seat's capabilities and the keymap arrive in the first round trip.
         this.roundtrip()?;
+        // Following the clipboard from the start, so what it holds is known
+        // before anything asks (a menu's Paste, say).
+        this.data_device();
 
         let fd = this.connection.backend().poll_fd().as_raw_fd();
         let weak = Rc::downgrade(&this);
@@ -281,6 +292,16 @@ impl Connection {
             drop(state);
             self.stop_repeat();
         }
+    }
+
+    /// Runs `done` once the compositor has handled every request made so
+    /// far, and the events those brought are in.
+    pub fn sync(&self, done: impl FnOnce() + 'static) {
+        let id = self.next_key.get();
+        self.next_key.set(id + 1);
+        self.syncs.borrow_mut().insert(id, Box::new(done));
+        self.connection.display().sync(&self.qh, SyncToken(id));
+        self.flush();
     }
 
     /// The serial of the latest input event, for requests that need one.
@@ -462,6 +483,7 @@ impl Connection {
             }
             (std::mem::take(&mut state.events), std::mem::take(&mut state.key_changes))
         };
+        let syncs_done = std::mem::take(&mut self.state.borrow_mut().syncs_done);
         for (evdev, pressed) in key_changes {
             if pressed {
                 self.start_repeat(evdev);
@@ -483,6 +505,12 @@ impl Connection {
             let handler = self.handlers.borrow().get(&key).and_then(Weak::upgrade);
             if let Some(handler) = handler {
                 handler.surface_event(event);
+            }
+        }
+        for id in syncs_done {
+            let done = self.syncs.borrow_mut().remove(&id);
+            if let Some(done) = done {
+                done();
             }
         }
     }
@@ -657,6 +685,14 @@ impl Dispatch<XdgToplevel, SurfaceKey> for State {
             }
             xdg_toplevel::Event::Close => state.events.push((*key, SurfaceEvent::CloseRequested)),
             _ => {}
+        }
+    }
+}
+
+impl Dispatch<WlCallback, SyncToken> for State {
+    fn event(state: &mut Self, _: &WlCallback, event: wl_callback::Event, token: &SyncToken, _: &WlConnection, _: &QueueHandle<Self>) {
+        if let wl_callback::Event::Done { .. } = event {
+            state.syncs_done.push(token.0);
         }
     }
 }

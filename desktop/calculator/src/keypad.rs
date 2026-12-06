@@ -128,10 +128,6 @@ impl KeypadButton {
         button
     }
 
-    pub fn kind(&self) -> Kind {
-        self.kind
-    }
-
     pub fn is_pressed(&self) -> bool {
         self.pressed.get() || self.key_down.get()
     }
@@ -147,10 +143,6 @@ impl KeypadButton {
         if let Some(label) = &self.label {
             label.set_text(text);
         }
-    }
-
-    pub fn text(&self) -> String {
-        self.label.as_ref().map(|label| label.text()).unwrap_or_default()
     }
 
     fn set_on_clicked(&self, clicked: impl Fn() + 'static) {

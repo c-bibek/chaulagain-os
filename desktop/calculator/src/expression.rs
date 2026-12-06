@@ -35,10 +35,6 @@ impl ExpressionField {
         field
     }
 
-    pub fn text(&self) -> String {
-        self.label.text()
-    }
-
     pub fn set_text(&self, text: &str) {
         self.label.set_text(text);
         self.core.request_layout();
