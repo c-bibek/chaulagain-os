@@ -568,9 +568,6 @@ impl ViewCore {
         false
     }
 
-    pub(crate) fn is_visible_in_tree(&self) -> bool {
-        self.visible.get() && self.parent().is_none_or(|parent| parent.core().is_visible_in_tree())
-    }
 }
 
 /// The preferred size: the size hint, with the layout hints' preferred

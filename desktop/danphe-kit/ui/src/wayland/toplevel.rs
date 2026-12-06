@@ -8,6 +8,7 @@
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_v1::WpFractionalScaleV1;
 use wayland_protocols::wp::viewporter::client::wp_viewport::WpViewport;
+use wayland_protocols::xdg::dialog::v1::client::xdg_dialog_v1::XdgDialogV1;
 use wayland_protocols::xdg::shell::client::{xdg_surface::XdgSurface, xdg_toplevel::XdgToplevel};
 
 use super::connection::{Connection, SurfaceKey};
@@ -21,6 +22,7 @@ pub struct Toplevel {
     viewport: Option<WpViewport>,
     fractional_scale: Option<WpFractionalScaleV1>,
     blur: Option<(RectF, f64)>,
+    dialog: Option<XdgDialogV1>,
 }
 
 impl Toplevel {
@@ -32,7 +34,33 @@ impl Toplevel {
         let viewport = globals.viewporter.as_ref().map(|viewporter| viewporter.get_viewport(&surface, qh, ()));
         let fractional_scale =
             globals.fractional_scale.as_ref().map(|manager| manager.get_fractional_scale(&surface, qh, key));
-        Toplevel { key, surface, xdg_surface, toplevel, viewport, fractional_scale, blur: None }
+        // The window draws its own frame; the compositor keeps the resize edges.
+        if let Some(hints) = &globals.window_hints {
+            hints.set_server_resize(&surface, 1);
+        }
+        Toplevel { key, surface, xdg_surface, toplevel, viewport, fractional_scale, blur: None, dialog: None }
+    }
+
+    /// Whether the person can resize the window by its edges.
+    pub fn set_server_resize(&self, connection: &Connection, resizable: bool) {
+        if let Some(hints) = &connection.globals().window_hints {
+            hints.set_server_resize(&self.surface, resizable as u32);
+        }
+    }
+
+    /// A dialog of `parent`: kept above it, and modal when asked.
+    pub fn set_parent(&mut self, connection: &Connection, parent: Option<&Toplevel>, modal: bool) {
+        self.toplevel.set_parent(parent.map(|parent| &parent.toplevel));
+        if parent.is_none() {
+            return;
+        }
+        let Some(manager) = &connection.globals().dialog else { return };
+        let dialog = self.dialog.get_or_insert_with(|| manager.get_xdg_dialog(&self.toplevel, connection.qh(), ()));
+        if modal {
+            dialog.set_modal();
+        } else {
+            dialog.unset_modal();
+        }
     }
 
     pub fn key(&self) -> SurfaceKey {
@@ -123,6 +151,9 @@ impl Toplevel {
 
 impl Drop for Toplevel {
     fn drop(&mut self) {
+        if let Some(dialog) = &self.dialog {
+            dialog.destroy();
+        }
         if let Some(scale) = &self.fractional_scale {
             scale.destroy();
         }

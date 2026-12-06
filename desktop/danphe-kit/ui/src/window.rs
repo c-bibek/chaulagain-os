@@ -84,6 +84,9 @@ pub struct WindowInner {
     gesture_target: RefCell<Option<Rc<dyn View>>>,
     // Subpixel text over translucent parts, blended per channel.
     translucent_subpixel: Cell<bool>,
+    user_resizable: Cell<bool>,
+    fits_content_height: Cell<bool>,
+    transient_parent: RefCell<Option<(Weak<WindowInner>, bool)>>,
 }
 
 /// A toplevel window. Cheap to clone: clones are the same window.
@@ -141,6 +144,9 @@ impl Window {
             refresh_ns: Cell::new(16_666_667),
             gesture_target: RefCell::new(None),
             translucent_subpixel: Cell::new(true),
+            user_resizable: Cell::new(true),
+            fits_content_height: Cell::new(false),
+            transient_parent: RefCell::new(None),
         });
         let weak = Rc::downgrade(&inner);
         *inner.theme_subscription.borrow_mut() = Some(crate::theme::Theme::changed().connect(move |_| {
@@ -231,9 +237,20 @@ impl Window {
         let toplevel = Toplevel::new(&connection, key);
         toplevel.set_app_id(&app.application_id());
         toplevel.set_title(&inner.title.borrow());
+        inner.fit_content_height();
         let (min, max) = (inner.minimum_size.get(), inner.maximum_size.get());
         toplevel.set_minimum_size(min.width.ceil() as i32, min.height.ceil() as i32);
         toplevel.set_maximum_size(max.width.floor() as i32, max.height.floor() as i32);
+        if !inner.user_resizable.get() {
+            toplevel.set_server_resize(&connection, false);
+        }
+        let mut toplevel = toplevel;
+        let parent = inner.transient_parent.borrow().clone();
+        if let Some((parent, modal)) = parent {
+            if let Some(parent) = parent.upgrade() {
+                toplevel.set_parent(&connection, parent.toplevel.borrow().as_ref(), modal);
+            }
+        }
         toplevel.map();
         *inner.toplevel.borrow_mut() = Some(toplevel);
         inner.attach_main_menu();
@@ -244,6 +261,27 @@ impl Window {
 
     pub fn hide(&self) {
         self.0.hide();
+    }
+
+    /// Whether the person can resize the window by its edges; they can at first.
+    pub fn set_user_resizable(&self, resizable: bool) {
+        self.0.user_resizable.set(resizable);
+        if let (Some(app), Some(toplevel)) = (Application::instance(), self.0.toplevel.borrow().as_ref()) {
+            toplevel.set_server_resize(&app.connection(), resizable);
+        }
+    }
+
+    /// Keeps the window as tall as its content is at its width, and that
+    /// size fixed.
+    pub fn set_fits_content_height(&self, fits: bool) {
+        self.0.fits_content_height.set(fits);
+        self.0.request_paint();
+    }
+
+    /// Makes the window a dialog of `parent`, kept above it; a modal one
+    /// blocks it. Applies when the window shows.
+    pub fn set_transient_parent(&self, parent: Option<&Window>, modal: bool) {
+        *self.0.transient_parent.borrow_mut() = parent.map(|parent| (Rc::downgrade(&parent.0), modal));
     }
 
     /// The menu the menu bar shows while this window is active.
@@ -467,7 +505,31 @@ impl WindowInner {
         });
     }
 
+    // A window fitting its content: as tall as the content at its width,
+    // and fixed at that.
+    fn fit_content_height(&self) {
+        if !self.fits_content_height.get() {
+            return;
+        }
+        let Some(content) = self.content.borrow().clone() else { return };
+        let mut size = self.size.get();
+        // Sums of device-pixel heights at a fractional scale land a hair
+        // above whole numbers.
+        size.height = (content.height_for_width(size.width) - 1e-6).ceil();
+        if size == self.size.get() && self.minimum_size.get() == size {
+            return;
+        }
+        self.size.set(size);
+        self.minimum_size.set(size);
+        self.maximum_size.set(size);
+        if let Some(toplevel) = self.toplevel.borrow().as_ref() {
+            toplevel.set_minimum_size(size.width.ceil() as i32, size.height.ceil() as i32);
+            toplevel.set_maximum_size(size.width.floor() as i32, size.height.floor() as i32);
+        }
+    }
+
     fn layout_if_needed(&self) {
+        self.fit_content_height();
         let Some(content) = self.content.borrow().clone() else { return };
         content.core().set_geometry(RectF::from_size(self.size.get()));
         // Laying out may ask for more layout; a few rounds settle it.

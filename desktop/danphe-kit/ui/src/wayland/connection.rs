@@ -41,6 +41,7 @@ use wayland_protocols::wp::fractional_scale::v1::client::{
     wp_fractional_scale_v1::{self, WpFractionalScaleV1},
 };
 use wayland_protocols::wp::viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter};
+use wayland_protocols::xdg::dialog::v1::client::{xdg_dialog_v1::XdgDialogV1, xdg_wm_dialog_v1::XdgWmDialogV1};
 use wayland_protocols::xdg::shell::client::{
     xdg_surface::{self, XdgSurface},
     xdg_toplevel::{self, XdgToplevel},
@@ -128,6 +129,7 @@ pub struct Globals {
     pub window_hints: Option<DanpheWindowHintsV1>,
     pub main_menu: Option<DanpheMainMenuManagerV1>,
     pub data_device_manager: Option<WlDataDeviceManager>,
+    pub dialog: Option<XdgWmDialogV1>,
     pub seat: Option<WlSeat>,
 }
 
@@ -552,6 +554,7 @@ fn bind_globals(list: &GlobalList, qh: &QueueHandle<State>) -> Result<Globals, S
         window_hints: list.bind(qh, 1..=1, ()).ok(),
         main_menu: list.bind(qh, 1..=1, ()).ok(),
         data_device_manager: list.bind(qh, 1..=3, ()).ok(),
+        dialog: list.bind(qh, 1..=1, ()).ok(),
         seat: list.bind(qh, 1..=8, ()).ok(),
     })
 }
@@ -843,6 +846,8 @@ delegate_noop!(State: DanpheSurfaceBlurV1);
 delegate_noop!(State: ignore DanpheWindowHintsV1);
 delegate_noop!(State: DanpheMainMenuManagerV1);
 delegate_noop!(State: WlDataDeviceManager);
+delegate_noop!(State: XdgWmDialogV1);
+delegate_noop!(State: XdgDialogV1);
 
 impl Dispatch<DanpheMenuV1, SurfaceKey> for State {
     fn event(state: &mut Self, _: &DanpheMenuV1, event: danphe_menu_v1::Event, key: &SurfaceKey, _: &WlConnection, _: &QueueHandle<Self>) {

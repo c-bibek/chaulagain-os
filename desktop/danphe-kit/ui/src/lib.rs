@@ -4,6 +4,7 @@
 //! Danphe's windows, views and drawing.
 
 pub mod animation;
+pub mod about_dialog;
 pub mod application;
 mod appearance;
 pub mod clipboard;
