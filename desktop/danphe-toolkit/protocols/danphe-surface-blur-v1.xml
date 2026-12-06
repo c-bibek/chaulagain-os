@@ -2,8 +2,7 @@
 <protocol name="danphe_surface_blur_v1">
   <interface name="danphe_surface_blur_v1" version="1">
     <description summary="compositor background blur for translucent surfaces">
-      A Danphe extension inspired by Chromium ui::Layer backdrop filters.
-      This is not a ChromeOS wire protocol. Requests modify pending wl_surface
+      A Danphe extension. Requests modify pending wl_surface
       state, applied atomically on wl_surface.commit, including synchronized
       subsurface commits. Blur samples content behind the surface, before the
       client buffer is blended. The compositor chooses sigma and filter quality;

@@ -1,0 +1,12 @@
+[package]
+name = "danphe-base"
+version = "1.0.0"
+edition = "2024"
+# Debian 13's compiler; the lock files keep to crates that build with it.
+rust-version = "1.85"
+license = "BSD-3-Clause"
+description = "Danphe's base: the event loop, signals and translations"
+publish = false
+
+[dependencies]
+libc = "0.2"

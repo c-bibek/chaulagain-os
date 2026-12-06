@@ -7,6 +7,10 @@
 # built from its packaging alone. A package with a debian/<project>/upstream
 # file, such as danphe-ghostty-vt, is built from the release tarballs it pins,
 # downloaded and checked against their SHA-256 and minisign signatures.
+# A Rust program with a debian/<project>/crates file, listing the folders of
+# desktop/ whose crates it takes by path (danphe-kit), is built from a tree
+# holding the program's folder and those, side by side as in the repository,
+# with debian/ beside them.
 #
 #   debian/build.sh                            # every package
 #   debian/build.sh danphe-core settings     # just these
@@ -111,10 +115,20 @@ built_from() {
   done
 }
 
+# The folders of desktop/ a Rust project takes crates from by path.
+crate_dirs() {
+  local crates="$PACKAGING/debian/$1/crates" line
+  [[ -f "$crates" ]] || return 0
+  while read -r line; do
+    [[ -z "$line" || "$line" == \#* ]] && continue
+    echo "$line"
+  done < "$crates"
+}
+
 # The newest commit to anything that goes into a project's packages: its
-# sources and packaging, and those of the projects it builds against. Its
-# pictures and README don't go into a package. Prints the commit's UTC time
-# stamp and full hash.
+# sources and packaging, and those of the projects it builds against, and
+# the crates it takes by path. Its pictures and README don't go into a
+# package. Prints the commit's UTC time stamp and full hash.
 last_change() {
   local paths=() project
   while read -r project; do
@@ -122,6 +136,9 @@ last_change() {
       paths+=("$project" ":(exclude)$project/screenshots" ":(exclude)$project/README.md")
     fi
     paths+=("packaging/debian/$project")
+    while read -r crate; do
+      paths+=("$crate" ":(exclude)$crate/README.md")
+    done < <(crate_dirs "$project")
   done < <(SEEN=(); built_from "$1")
   TZ=UTC0 git -C "$SOURCES" log -1 --date=format-local:%Y%m%d%H%M%S --format='%cd %H' -- "${paths[@]}"
 }
@@ -314,7 +331,12 @@ for project in "${PROJECTS[@]}"; do
 
   tree="$OUT/$source-$upstream"
   rm -rf "$tree"
-  git -C "$src" archive --prefix="$source-$upstream/" -o "$OUT/${source}_$upstream.orig.tar" HEAD
+  mapfile -t crates < <(crate_dirs "$project")
+  if (( ${#crates[@]} )); then
+    git -C "$SOURCES" archive --prefix="$source-$upstream/" -o "$OUT/${source}_$upstream.orig.tar" HEAD       -- "$project" "${crates[@]}"
+  else
+    git -C "$src" archive --prefix="$source-$upstream/" -o "$OUT/${source}_$upstream.orig.tar" HEAD
+  fi
   # Trees the project fetches rather than tracks, such as a pinned library's
   # sources, are taken from the checkout's working tree.
   vendor="$PACKAGING/debian/$project/vendor"
@@ -332,8 +354,11 @@ for project in "${PROJECTS[@]}"; do
         exit 1
       fi
     done < "$vendor"
+    # In its own folder when the tree holds crates beside the project.
+    root="$source-$upstream/"
+    (( ${#crates[@]} )) && root="$source-$upstream/$project/"
     tar -rf "$OUT/${source}_$upstream.orig.tar" -C "$src" "${excludes[@]}" \
-      --owner=0 --group=0 --numeric-owner --transform="s|^|$source-$upstream/|" "${paths[@]}"
+      --owner=0 --group=0 --numeric-owner --transform="s|^|$root|" "${paths[@]}"
   fi
   xz -T0 -f "$OUT/${source}_$upstream.orig.tar"
   tar -xf "$OUT/${source}_$upstream.orig.tar.xz" -C "$OUT"

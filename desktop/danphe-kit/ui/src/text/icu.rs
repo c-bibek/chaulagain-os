@@ -1,0 +1,185 @@
+// SPDX-FileCopyrightText: 2026 Chaulagain OS
+// SPDX-License-Identifier: BSD-3-Clause
+
+//! The ICU character properties and grapheme boundaries the text engine
+//! asks for, from the ICU Skia's text shaping already links. ICU versions
+//! its entry points ("u_charType_76"), so they are looked up once by name
+//! in the running program rather than bound to one release.
+
+use std::ffi::{CString, c_char, c_void};
+use std::sync::OnceLock;
+
+/// `UProperty` values.
+pub const PROPERTY_EMOJI_PRESENTATION: i32 = 58;
+pub const PROPERTY_EXTENDED_PICTOGRAPHIC: i32 = 64;
+pub const PROPERTY_DECOMPOSITION_TYPE: i32 = 0x1003;
+pub const PROPERTY_EAST_ASIAN_WIDTH: i32 = 0x1004;
+pub const PROPERTY_LINE_BREAK: i32 = 0x1008;
+
+/// `UCharCategory` values.
+pub mod category {
+    pub const UNASSIGNED: i8 = 0;
+    pub const NON_SPACING_MARK: i8 = 6;
+    pub const COMBINING_SPACING_MARK: i8 = 8;
+    pub const SPACE_SEPARATOR: i8 = 12;
+    pub const LINE_SEPARATOR: i8 = 13;
+    pub const PARAGRAPH_SEPARATOR: i8 = 14;
+    pub const MATH_SYMBOL: i8 = 24;
+    pub const INITIAL_PUNCTUATION: i8 = 28;
+    pub const FINAL_PUNCTUATION: i8 = 29;
+}
+
+/// `UEastAsianWidth` values.
+pub mod east_asian_width {
+    pub const HALFWIDTH: i32 = 2;
+    pub const FULLWIDTH: i32 = 3;
+    pub const WIDE: i32 = 5;
+}
+
+/// `UDecompositionType`'s no-break.
+pub const DECOMPOSITION_NOBREAK: i32 = 11;
+
+/// `ULineBreak` values.
+pub mod line_break {
+    pub const BREAK_BOTH: i32 = 3;
+    pub const BREAK_AFTER: i32 = 4;
+    pub const BREAK_BEFORE: i32 = 5;
+    pub const MANDATORY_BREAK: i32 = 6;
+    pub const CONTINGENT_BREAK: i32 = 7;
+    pub const CLOSE_PUNCTUATION: i32 = 8;
+    pub const COMBINING_MARK: i32 = 9;
+    pub const CARRIAGE_RETURN: i32 = 10;
+    pub const EXCLAMATION: i32 = 11;
+    pub const GLUE: i32 = 12;
+    pub const HYPHEN: i32 = 13;
+    pub const IDEOGRAPHIC: i32 = 14;
+    pub const INSEPARABLE: i32 = 15;
+    pub const INFIX_NUMERIC: i32 = 16;
+    pub const LINE_FEED: i32 = 17;
+    pub const NONSTARTER: i32 = 18;
+    pub const NUMERIC: i32 = 19;
+    pub const OPEN_PUNCTUATION: i32 = 20;
+    pub const POSTFIX_NUMERIC: i32 = 21;
+    pub const PREFIX_NUMERIC: i32 = 22;
+    pub const QUOTATION: i32 = 23;
+    pub const COMPLEX_CONTEXT: i32 = 24;
+    pub const SURROGATE: i32 = 25;
+    pub const SPACE: i32 = 26;
+    pub const BREAK_SYMBOLS: i32 = 27;
+    pub const ZWSPACE: i32 = 28;
+    pub const NEXT_LINE: i32 = 29;
+    pub const WORD_JOINER: i32 = 30;
+    pub const H2: i32 = 31;
+    pub const H3: i32 = 32;
+    pub const JL: i32 = 33;
+    pub const JT: i32 = 34;
+    pub const JV: i32 = 35;
+    pub const CLOSE_PARENTHESIS: i32 = 36;
+    pub const CONDITIONAL_JAPANESE_STARTER: i32 = 37;
+    pub const HEBREW_LETTER: i32 = 38;
+    pub const REGIONAL_INDICATOR: i32 = 39;
+    pub const E_BASE: i32 = 40;
+    pub const E_MODIFIER: i32 = 41;
+    pub const ZWJ: i32 = 42;
+    pub const VIRAMA_FINAL: i32 = 46;
+    pub const VIRAMA: i32 = 47;
+}
+
+type IntProperty = unsafe extern "C" fn(i32, i32) -> i32;
+type CharType = unsafe extern "C" fn(i32) -> i8;
+type BinaryProperty = unsafe extern "C" fn(i32, i32) -> i8;
+type BreakOpen = unsafe extern "C" fn(i32, *const c_char, *const u16, i32, *mut i32) -> *mut c_void;
+type BreakNext = unsafe extern "C" fn(*mut c_void) -> i32;
+type BreakClose = unsafe extern "C" fn(*mut c_void);
+
+struct Functions {
+    int_property: IntProperty,
+    char_type: CharType,
+    binary_property: BinaryProperty,
+    break_open: BreakOpen,
+    break_next: BreakNext,
+    break_close: BreakClose,
+}
+
+const BREAK_CHARACTER: i32 = 0;
+const BREAK_DONE: i32 = -1;
+
+fn symbol(name: &str, suffix: &str) -> Option<*mut c_void> {
+    let name = CString::new(format!("{name}{suffix}")).ok()?;
+    // SAFETY: a lookup in the libraries already loaded.
+    let found = unsafe { libc::dlsym(libc::RTLD_DEFAULT, name.as_ptr()) };
+    (!found.is_null()).then_some(found)
+}
+
+fn load() -> Functions {
+    // An unrenamed build first, then the newest release down.
+    let suffix = std::iter::once(String::new())
+        .chain((40..=200).rev().map(|version| format!("_{version}")))
+        .find(|suffix| symbol("u_charType", suffix).is_some())
+        .expect("ICU is not loaded");
+    let find = |name: &str| symbol(name, &suffix).unwrap_or_else(|| panic!("ICU lacks {name}"));
+    // SAFETY: each pointer is the ICU entry point of that name, whose C
+    // signature the type spells.
+    unsafe {
+        Functions {
+            int_property: std::mem::transmute::<*mut c_void, IntProperty>(find("u_getIntPropertyValue")),
+            char_type: std::mem::transmute::<*mut c_void, CharType>(find("u_charType")),
+            binary_property: std::mem::transmute::<*mut c_void, BinaryProperty>(find("u_hasBinaryProperty")),
+            break_open: std::mem::transmute::<*mut c_void, BreakOpen>(find("ubrk_open")),
+            break_next: std::mem::transmute::<*mut c_void, BreakNext>(find("ubrk_next")),
+            break_close: std::mem::transmute::<*mut c_void, BreakClose>(find("ubrk_close")),
+        }
+    }
+}
+
+fn functions() -> &'static Functions {
+    static FUNCTIONS: OnceLock<Functions> = OnceLock::new();
+    FUNCTIONS.get_or_init(load)
+}
+
+pub fn int_property(c: u32, property: i32) -> i32 {
+    // SAFETY: ICU's property lookups take any code point.
+    unsafe { (functions().int_property)(c as i32, property) }
+}
+
+pub fn char_type(c: u32) -> i8 {
+    // SAFETY: as above.
+    unsafe { (functions().char_type)(c as i32) }
+}
+
+pub fn has_binary_property(c: u32, property: i32) -> bool {
+    // SAFETY: as above.
+    unsafe { (functions().binary_property)(c as i32, property) != 0 }
+}
+
+/// The UTF-16 offsets of the text's grapheme boundaries after its start,
+/// its end included.
+pub fn grapheme_boundaries(utf16: &[u16]) -> Vec<usize> {
+    let mut boundaries = Vec::new();
+    if utf16.is_empty() {
+        return boundaries;
+    }
+    let functions = functions();
+    let mut status = 0;
+    // SAFETY: the iterator reads the text, which outlives it, and is closed
+    // before returning; the default locale is asked for with a null name.
+    unsafe {
+        let iterator =
+            (functions.break_open)(BREAK_CHARACTER, std::ptr::null(), utf16.as_ptr(), utf16.len() as i32, &mut status);
+        if iterator.is_null() || status > 0 {
+            if !iterator.is_null() {
+                (functions.break_close)(iterator);
+            }
+            return boundaries;
+        }
+        loop {
+            let next = (functions.break_next)(iterator);
+            if next == BREAK_DONE {
+                break;
+            }
+            boundaries.push(next as usize);
+        }
+        (functions.break_close)(iterator);
+    }
+    boundaries
+}

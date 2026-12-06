@@ -69,6 +69,17 @@ jobs:
       - name: Fetch Skia
         run: desktop/danphe-toolkit/scripts/fetch-skia.sh
 
+      # The Rust kit's Skia, at the revision its Rust bindings are written
+      # against; kept between runs the same way.
+      - name: Cache Skia for the Rust kit
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: desktop/danphe-kit/third_party/skia
+          key: skia-rust-${{ matrix.arch }}-${{ hashFiles('desktop/danphe-kit/scripts/fetch-skia.sh') }}
+
+      - name: Fetch Skia for the Rust kit
+        run: desktop/danphe-kit/scripts/fetch-skia.sh
+
       - name: Fetch PDFium
         run: desktop/danphe-framework/scripts/fetch-pdfium.sh
 

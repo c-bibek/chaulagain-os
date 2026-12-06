@@ -1,0 +1,4 @@
+# The Skia sources scripts/fetch-skia.sh fetches, without its prebuilt GN.
+third_party/skia
+!third_party/skia/bin/gn
+!third_party/skia/third_party/gn

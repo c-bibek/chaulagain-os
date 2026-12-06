@@ -1,0 +1,30 @@
+[package]
+name = "danphe-ui"
+version = "1.0.0"
+edition = "2024"
+# Debian 13's compiler; the lock files keep to crates that build with it.
+rust-version = "1.85"
+license = "BSD-3-Clause"
+description = "Danphe's windows, views and drawing"
+publish = false
+
+[dependencies]
+danphe-base = { path = "../base" }
+libc = "0.2"
+# Skia draws everything, on the GPU through EGL. Its build is shared: the
+# danphe-kit-skia package holds it prebuilt for exactly these features, and
+# programs link it from there (SKIA_BINARIES_URL); see the README.
+skia-safe = { version = "=0.153.3", default-features = false, features = ["binary-cache", "gl", "egl", "wayland", "textlayout", "svg"] }
+# The compositor. client_system talks through the system's libwayland, which
+# EGL needs to share the connection.
+wayland-client = "0.31"
+wayland-backend = { version = "0.3", features = ["client_system"] }
+wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
+wayland-scanner = "0.31"
+# The generated code spells bitfield enums with it.
+bitflags = "2"
+wayland-egl = "0.32"
+khronos-egl = { version = "6", features = ["static"] }
+xkbcommon = { version = "0.9", default-features = false, features = ["wayland"] }
+# The session bus: appearance settings and Danphe's services.
+zbus = "5"

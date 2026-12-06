@@ -1,0 +1,42 @@
+#!/usr/bin/make -f
+
+include /usr/share/dpkg/architecture.mk
+
+# Cargo fetches the crates (pinned by Cargo.lock) into a folder of its own.
+export CARGO_HOME = $(CURDIR)/debian/cargo-home
+
+SKIA_PACKED = $(CURDIR)/debian/skia-packed
+SKIA_DIR = usr/lib/$(DEB_HOST_MULTIARCH)/danphe-kit/skia
+
+# Skia from the fetched sources, with the system's libraries and GN, and
+# nothing Danphe doesn't draw with.
+SKIA_ENV = SKIA_SOURCE_DIR=$(CURDIR)/third_party/skia \
+	SKIA_USE_SYSTEM_LIBRARIES=1 \
+	SKIA_GN_COMMAND=/usr/bin/gn \
+	SKIA_NINJA_COMMAND=/usr/bin/ninja \
+	SKIA_GN_ARGS="skia_use_wuffs=false skia_use_perfetto=false skia_use_piex=false skia_enable_fontmgr_custom_directory=false skia_enable_fontmgr_custom_embedded=false skia_enable_fontmgr_custom_empty=false"
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+
+override_dh_auto_build:
+	$(SKIA_ENV) cargo build --release --locked -p danphe-kit-skia
+	scripts/pack-skia.sh target $(SKIA_PACKED)
+
+# The kit's own tests, built against the Skia just packed, as programs build.
+override_dh_auto_test:
+	SKIA_USE_SYSTEM_LIBRARIES=1 \
+	SKIA_BINARIES_URL='file://$(SKIA_PACKED)/{tag}/skia-binaries-{key}.tar.gz' \
+	CARGO_TARGET_DIR=$(CURDIR)/target-tests \
+	cargo test --locked -p danphe-base -p danphe-ui
+
+override_dh_auto_install:
+	install -d debian/danphe-kit-skia/$(SKIA_DIR)
+	cp -r $(SKIA_PACKED)/0.153.3 debian/danphe-kit-skia/$(SKIA_DIR)/
+	install -D -m 644 rust.mk debian/danphe-kit-skia/usr/share/danphe-kit/rust.mk
+
+override_dh_auto_clean:
+	cargo clean 2>/dev/null || true
+	rm -rf target target-tests debian/cargo-home $(SKIA_PACKED)

@@ -1,11 +1,31 @@
 #!/usr/bin/make -f
 
+# Skia comes prebuilt from danphe-kit-skia.
+include /usr/share/danphe-kit/rust.mk
+
+# Cargo fetches the crates (pinned by calculator/Cargo.lock) into a folder
+# of its own.
+export CARGO_HOME = $(CURDIR)/debian/cargo-home
+export CARGO_TARGET_DIR = $(CURDIR)/target
+
 %:
 	dh $@
 
-# The tests need a Wayland compositor and a session bus; they run in
-# development builds, not in the package build.
 override_dh_auto_configure:
-	dh_auto_configure -- -DBUILD_TESTING=OFF
 
+override_dh_auto_build:
+	cd calculator && cargo build --release --locked
+	$(call danphe_check_skia,$(CARGO_TARGET_DIR))
+
+# The tests of the arithmetic and of the window's keys and pasting; the
+# rest need a compositor and run in development builds.
 override_dh_auto_test:
+	cd calculator && cargo test --release --locked --workspace
+
+override_dh_auto_install:
+	install -D -m 755 target/release/danphe-calculator debian/danphe-calculator/usr/bin/danphe-calculator
+	bash danphe-kit/scripts/install-translations.sh danphe-calculator calculator debian/danphe-calculator \
+		calculator/danphe-calculator.desktop
+
+override_dh_auto_clean:
+	rm -rf target debian/cargo-home
