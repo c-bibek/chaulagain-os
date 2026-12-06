@@ -1,0 +1,6 @@
+# Danphe's building blocks in Rust. Each program is its own workspace with
+# its own lock file and takes these crates by path; this workspace is for
+# building and testing them on their own.
+[workspace]
+resolver = "3"
+members = ["base", "ui"]
