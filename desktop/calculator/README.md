@@ -6,30 +6,24 @@ calculations above the one you are typing.
 
 <img src="screenshots/calculator.png" alt="Calculator" width="280">
 
-## Dependencies
+Written in Rust on Danphe's building blocks (`../danphe-kit`). The arithmetic
+is its own crate, `engine/`: exact decimals, the expression rules, the keys and
+the history.
 
-Calculator uses danphe-toolkit; GoogleTest for the tests.
+## Build
 
-```sh
-sudo apt install cmake libgtest-dev
-```
-
-## Build and install
+Skia comes prebuilt from the `danphe-kit-skia` package:
 
 ```sh
-mkdir build
-cd build
-cmake -DCMAKE_INSTALL_PREFIX=/usr ..
-make
-sudo make install
+export SKIA_USE_SYSTEM_LIBRARIES=1
+export SKIA_BINARIES_URL='file:///usr/lib/x86_64-linux-gnu/danphe-kit/skia/{tag}/skia-binaries-{key}.tar.gz'
+cargo build --release
 ```
 
 ## Tests
 
 ```sh
-cmake -DBUILD_TESTING=ON ..
-make
-ctest --output-on-failure
+cargo test --workspace
 ```
 
 ## License
