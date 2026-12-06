@@ -137,7 +137,15 @@ fn language_environment_changed(variables: std::collections::HashMap<String, Str
     if !crate::language::apply(&variables) {
         return;
     }
+    // SAFETY: a query; the string returned is copied at once.
+    let ctype = unsafe {
+        let name = libc::setlocale(libc::LC_CTYPE, std::ptr::null());
+        if name.is_null() { String::new() } else { std::ffi::CStr::from_ptr(name).to_string_lossy().into_owned() }
+    };
+    crate::text::TextContext::current().set_locale(&ctype);
     if let Some(app) = Application::instance() {
         app.0.language_changed.fire();
     }
+    crate::text::lines::clear_subpixel_coverage();
+    crate::theme::Theme::changed().fire();
 }

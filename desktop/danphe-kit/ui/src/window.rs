@@ -82,6 +82,8 @@ pub struct WindowInner {
     refresh_ns: Cell<u64>,
     // The view a touchpad gesture goes to until the fingers lift.
     gesture_target: RefCell<Option<Rc<dyn View>>>,
+    // Subpixel text over translucent parts, blended per channel.
+    translucent_subpixel: Cell<bool>,
 }
 
 /// A toplevel window. Cheap to clone: clones are the same window.
@@ -138,9 +140,11 @@ impl Window {
             frame_time_ns: Cell::new(0),
             refresh_ns: Cell::new(16_666_667),
             gesture_target: RefCell::new(None),
+            translucent_subpixel: Cell::new(true),
         });
         let weak = Rc::downgrade(&inner);
         *inner.theme_subscription.borrow_mut() = Some(crate::theme::Theme::changed().connect(move |_| {
+            crate::text::lines::clear_subpixel_coverage();
             if let Some(inner) = weak.upgrade() {
                 inner.request_paint();
             }
@@ -303,6 +307,13 @@ impl Window {
 
     pub fn scale(&self) -> f64 {
         self.0.scale.get()
+    }
+
+    /// Whether text over translucent parts stays subpixel, blended per
+    /// channel; on at first, off for glass.
+    pub fn set_translucent_subpixel_text(&self, subpixel: bool) {
+        self.0.translucent_subpixel.set(subpixel);
+        self.0.request_paint();
     }
 
     pub fn minimize(&self) {
@@ -547,11 +558,17 @@ impl WindowInner {
             }
         }
         let background = self.background_color();
+        let text = crate::text::TextContext::current();
+        text.set_target(crate::text::TextTarget {
+            transparent_window: self.background.get().is_some() && background.a == 0,
+            translucent_subpixel: self.translucent_subpixel.get(),
+        });
+        let props = text.surface_props(true);
         let content = self.content.borrow().clone();
         let mut surface = self.surface.borrow_mut();
         let Some(surface) = surface.as_mut() else { return };
         self.frame_pending.set(true);
-        let result = app.gpu().render(surface, width, height, background.a == 255, |target| {
+        let result = app.gpu().render(surface, width, height, &props, |target| {
             let canvas = target.canvas();
             canvas.clear(skia_safe::Color::from_argb(background.a, background.r, background.g, background.b));
             if let Some(content) = &content {
@@ -873,6 +890,7 @@ impl SurfaceHandler for WindowInner {
             SurfaceEvent::CloseRequested => self.close_requested(),
             SurfaceEvent::Scale(scale) => {
                 if self.scale.replace(scale) != scale {
+                    crate::text::lines::clear_subpixel_coverage();
                     self.request_paint();
                 }
             }

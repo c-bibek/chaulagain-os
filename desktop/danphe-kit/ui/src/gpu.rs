@@ -9,7 +9,7 @@ use std::ffi::c_void;
 
 use khronos_egl as egl;
 use skia_safe::gpu::{self, DirectContext, SurfaceOrigin, gl::FramebufferInfo};
-use skia_safe::{ColorType, PixelGeometry, Surface, SurfaceProps, SurfacePropsFlags};
+use skia_safe::{ColorType, Surface, SurfaceProps};
 use wayland_client::Proxy;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_egl::WlEglSurface;
@@ -97,7 +97,7 @@ impl Gpu {
         target: &mut WindowSurface,
         width: i32,
         height: i32,
-        subpixel_text: bool,
+        props: &SurfaceProps,
         paint: impl FnOnce(&mut Surface),
     ) -> Result<(), String> {
         let (width, height) = (width.max(1), height.max(1));
@@ -118,15 +118,13 @@ impl Gpu {
         let mut skia = self.skia.borrow_mut();
         let info = FramebufferInfo { fboid: 0, format: GL_RGBA8, ..Default::default() };
         let render_target = gpu::backend_render_targets::make_gl((width, height), self.samples as usize, self.stencil as usize, info);
-        let geometry = if subpixel_text { PixelGeometry::RGBH } else { PixelGeometry::Unknown };
-        let props = SurfaceProps::new(SurfacePropsFlags::default(), geometry);
         let mut surface = gpu::surfaces::wrap_backend_render_target(
             &mut skia,
             &render_target,
             SurfaceOrigin::BottomLeft,
             ColorType::RGBA8888,
             None,
-            Some(&props),
+            Some(props),
         )
         .ok_or("Skia couldn't draw into the window")?;
         paint(&mut surface);
