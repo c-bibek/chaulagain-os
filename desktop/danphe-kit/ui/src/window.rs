@@ -76,6 +76,12 @@ pub struct WindowInner {
     theme_subscription: RefCell<Option<danphe_base::Subscription>>,
     main_menu: RefCell<Option<Menu>>,
     menu_mirror: RefCell<Option<Rc<MainMenuMirror>>>,
+    // The time the frame being drawn will show at, kept to the display's
+    // rhythm, and that rhythm.
+    frame_time_ns: Cell<u64>,
+    refresh_ns: Cell<u64>,
+    // The view a touchpad gesture goes to until the fingers lift.
+    gesture_target: RefCell<Option<Rc<dyn View>>>,
 }
 
 /// A toplevel window. Cheap to clone: clones are the same window.
@@ -129,6 +135,9 @@ impl Window {
             theme_subscription: RefCell::new(None),
             main_menu: RefCell::new(None),
             menu_mirror: RefCell::new(None),
+            frame_time_ns: Cell::new(0),
+            refresh_ns: Cell::new(16_666_667),
+            gesture_target: RefCell::new(None),
         });
         let weak = Rc::downgrade(&inner);
         *inner.theme_subscription.borrow_mut() = Some(crate::theme::Theme::changed().connect(move |_| {
@@ -459,11 +468,62 @@ impl WindowInner {
         }
     }
 
+    /// Whether the window draws frames itself, so animations can wait
+    /// for them rather than for a timer.
+    pub(crate) fn draws_frames(&self) -> bool {
+        self.configured.get() && !self.hidden.get() && Application::instance().is_some()
+    }
+
+    /// Asks for a frame for animations, even with nothing new to paint.
+    pub(crate) fn request_animation_frame(&self) {
+        if self.render_scheduled.get() || self.hidden.get() {
+            return;
+        }
+        self.render_scheduled.set(true);
+        let weak = self.this.clone();
+        danphe_base::event_loop::post(move || {
+            if let Some(inner) = weak.upgrade() {
+                inner.render_scheduled.set(false);
+                inner.render();
+            }
+        });
+    }
+
+    fn ticking(&self) -> bool {
+        self.this.upgrade().is_some_and(|inner| crate::animation::has_ticking_clients(&Window::from_inner(inner)))
+    }
+
+    // The time the next frame shows at: the display's rhythm, nudged
+    // towards the clock, or the clock after a pause.
+    fn next_frame_time(&self, now: u64) -> u64 {
+        let interval = self.refresh_ns.get() as f64;
+        let last = self.frame_time_ns.get();
+        let since = now.wrapping_sub(last) as i64 as f64;
+        let time = if last == 0 || since > 3.0 * interval || -since > 2.0 * interval {
+            now
+        } else {
+            let predicted = last as f64 + interval * (since / interval).round().max(1.0);
+            (predicted + 0.1 * (now as f64 - predicted)) as u64
+        };
+        self.frame_time_ns.set(time);
+        time
+    }
+
     fn render(&self) {
-        if !self.configured.get() || self.frame_pending.get() || self.hidden.get() || !self.needs_paint.get() {
+        if !self.configured.get() || self.frame_pending.get() || self.hidden.get() {
+            return;
+        }
+        let ticking = self.ticking();
+        if !self.needs_paint.get() && !ticking {
             return;
         }
         let Some(app) = Application::instance() else { return };
+        if ticking {
+            if let Some(inner) = self.this.upgrade() {
+                let time = self.next_frame_time(crate::animation::monotonic_ns());
+                crate::animation::run_frame(&Window::from_inner(inner), time);
+            }
+        }
         self.layout_if_needed();
         self.needs_paint.set(false);
         let connection = app.connection();
@@ -530,6 +590,9 @@ impl WindowInner {
         }
         if contains(&self.focus) {
             self.set_focus_view(None, FocusReason::Other);
+        }
+        if contains(&self.gesture_target) {
+            self.gesture_target.borrow_mut().take();
         }
         self.hover_chain.borrow_mut().retain(|v| !view.core().contains(v));
         self.hover_maybe_changed();
@@ -656,6 +719,7 @@ impl WindowInner {
             return;
         }
         self.press_serial.set(serial);
+        self.interrupt(crate::animation::Interruption::Input);
         let now = Instant::now();
         let point = self.pointer.get();
         let repeated = self.last_press.get().is_some_and(|(time, position, last)| {
@@ -712,12 +776,34 @@ impl WindowInner {
 
     fn scroll(&self, event: &ScrollEvent) {
         let Some(content) = self.content.borrow().clone() else { return };
+        // A touchpad gesture stays with the view that took its first
+        // event, until the fingers lift.
+        let target = self.gesture_target.borrow().clone();
+        if let (true, Some(target)) = (event.precise, target) {
+            if event.stop {
+                self.gesture_target.replace(None);
+            }
+            target.scroll(event);
+            return;
+        }
+        if event.precise && !event.stop {
+            self.interrupt(crate::animation::Interruption::ScrollBegan);
+        }
         let mut current = view::view_at(&content, self.pointer.get(), false);
         while let Some(view) = current {
             if view.core().is_enabled() && view.scroll(event) {
+                if event.precise && !event.stop {
+                    self.gesture_target.replace(Some(view));
+                }
                 return;
             }
             current = view.core().parent();
+        }
+    }
+
+    fn interrupt(&self, reason: crate::animation::Interruption) {
+        if let Some(inner) = self.this.upgrade() {
+            crate::animation::interrupt(&Window::from_inner(inner), reason);
         }
     }
 
@@ -734,6 +820,7 @@ impl WindowInner {
             }
             return;
         }
+        self.interrupt(crate::animation::Interruption::Input);
         let mut current = focus;
         while let Some(view) = current {
             if view.core().is_enabled() && view.key_press(event) {
@@ -791,7 +878,7 @@ impl SurfaceHandler for WindowInner {
             }
             SurfaceEvent::FrameDone => {
                 self.frame_pending.set(false);
-                if self.needs_paint.get() {
+                if self.needs_paint.get() || self.ticking() {
                     self.render();
                 }
             }
@@ -810,7 +897,10 @@ impl SurfaceHandler for WindowInner {
             SurfaceEvent::PointerButton { button, pressed, serial } => self.pointer_button(button, pressed, serial),
             SurfaceEvent::Scroll(event) => self.scroll(&event),
             SurfaceEvent::KeyboardEnter => self.keyboard_focus.set(true),
-            SurfaceEvent::KeyboardLeave => self.keyboard_focus.set(false),
+            SurfaceEvent::KeyboardLeave => {
+                self.keyboard_focus.set(false);
+                self.interrupt(crate::animation::Interruption::Deactivated);
+            }
             SurfaceEvent::Key { event, pressed } => self.key(&event, pressed),
             _ => {}
         }
