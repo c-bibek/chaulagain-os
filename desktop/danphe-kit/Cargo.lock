@@ -279,6 +279,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "danphe-kit-skia"
+version = "1.0.0"
+dependencies = [
+ "skia-safe",
+]
+
+[[package]]
 name = "danphe-ui"
 version = "1.0.0"
 dependencies = [
