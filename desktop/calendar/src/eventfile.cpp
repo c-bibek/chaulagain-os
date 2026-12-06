@@ -52,6 +52,16 @@ struct Series
 // Repeating events are expanded at most this far.
 static const int MaximumInstances = 100000;
 
+// A view walks at most this many instances of one event, its rules and
+// RDATE together, as a file can repeat RRULE as often as it likes. COUNT
+// keeps libical from skipping ahead, so such a rule is walked from its start:
+// a daily one reaches 82 years.
+static const int MaximumWalk = 30000;
+
+// And it makes at most this many occurrences of one event, at tens of
+// microseconds each: an hourly event fills a year with 8,784.
+static const int MaximumMade = 10000;
+
 // libical walks children with one iterator per parent, which any lookup on
 // the parent moves: loops take a copy of the children first.
 static std::vector<icalcomponent*> components(icalcomponent* parent, icalcomponent_kind kind)
@@ -512,12 +522,18 @@ static icalrecurrencetype ruleFor(const Repeat& repeat, const Series& series)
     return rule;
 }
 
-// The start of every instance a rule or RDATE makes, in the series' zone;
-// stops at the first one that starts at or after `end`.
+// The start of every instance a rule or RDATE makes, in the series' zone,
+// from `skipTo` on; stops at the first one that starts at or after `end`,
+// and after `limit` instances in all, however many rules make them.
 static void instances(icalcomponent* event, const Series& series, const DateTime& skipTo, const DateTime& end,
-                      const std::function<bool(const IcalTime&)>& visit)
+                      int limit, const std::function<bool(const IcalTime&)>& visit)
 {
+    const auto startOf = [&series](const IcalTime& time) {
+        return series.allDay ? DateTime(dateOf(time.wall), Time(0, 0)) : toDateTime(time);
+    };
     for (icalproperty* property : properties(event, ICAL_RRULE_PROPERTY)) {
+        if (limit <= 0)
+            return;
         icalrecurrencetype rule = icalproperty_get_rrule(property);
         // Compared with floating instances below, so it has to be one too.
         if (!icaltime_is_null_time(rule.until)) {
@@ -556,7 +572,8 @@ static void instances(icalcomponent* event, const Series& series, const DateTime
             }
         }
 
-        for (int i = 0; i < MaximumInstances; ++i) {
+        while (limit > 0) {
+            --limit;
             const icaltimetype next = icalrecur_iterator_next(iterator);
             if (icaltime_is_null_time(next))
                 break;
@@ -564,17 +581,26 @@ static void instances(icalcomponent* event, const Series& series, const DateTime
             time.wall = next;
             time.wall.zone = nullptr;
             time.zone = series.start.zone;
-            const DateTime start = series.allDay ? DateTime(dateOf(next), Time(0, 0)) : toDateTime(time);
-            if (start >= end || !visit(time))
+            const DateTime start = startOf(time);
+            if (start >= end)
+                break;
+            // COUNT keeps libical from skipping ahead: those are walked, not visited.
+            if (skipTo.isValid() && start < skipTo)
+                continue;
+            if (!visit(time))
                 break;
         }
         icalrecur_iterator_free(iterator);
     }
 
     for (icalproperty* property : properties(event, ICAL_RDATE_PROPERTY)) {
+        if (limit-- <= 0)
+            return;
         const icaldatetimeperiodtype value = icalproperty_get_rdate(property);
         IcalTime time = makeTime(icaltime_is_null_time(value.time) ? value.period.start : value.time, property, event);
         if (series.allDay != time.isDate())
+            continue;
+        if (skipTo.isValid() && startOf(time) < skipTo)
             continue;
         if (!visit(time))
             break;
@@ -1008,7 +1034,10 @@ void EventFile::expand(Date from, Date to, std::vector<Occurrence>* out) const
     const DateTime skipTo = series.allDay ? rangeStart.addDays(-series.days - 1)
                                           : rangeStart.addSecs(-series.seconds).addDays(-1);
 
-    instances(event, series, skipTo, rangeEnd, [&](const IcalTime& time) {
+    int made = 0;
+    instances(event, series, skipTo, rangeEnd, MaximumWalk, [&](const IcalTime& time) {
+        if (++made > MaximumMade)
+            return false;
         const std::string key = keyOf(time);
         // A date names the timed instance on that day, as it does in EXDATE.
         if (overrides.contains(key) || (!time.isDate() && overrides.contains(dateKey(dateOf(time.wall))))
@@ -1313,7 +1342,7 @@ static int instancesBefore(icalcomponent* event, const Series& series, const std
     icalcomponent* rule = icalcomponent_new_clone(event);
     removeProperties(rule, ICAL_RDATE_PROPERTY);
     int count = 0;
-    instances(rule, series, DateTime(), endOfTime(), [&](const IcalTime& time) {
+    instances(rule, series, DateTime(), endOfTime(), MaximumInstances, [&](const IcalTime& time) {
         if (!keyBefore(keyOf(time), recurrenceKey))
             return false;
         ++count;
@@ -1331,7 +1360,7 @@ bool EventFile::endBefore(const std::string& recurrenceKey)
 
     const Series series = seriesOf(event);
     IcalTime last = series.start;
-    instances(event, series, DateTime(), endOfTime(), [&](const IcalTime& time) {
+    instances(event, series, DateTime(), endOfTime(), MaximumInstances, [&](const IcalTime& time) {
         if (!keyBefore(keyOf(time), recurrenceKey))
             return false;
         // RDATE instances come after the rule's, whenever they are.
