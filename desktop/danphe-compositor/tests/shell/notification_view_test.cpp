@@ -256,7 +256,7 @@ TEST_F(NotificationViewTest, ABannerShowsTopRightOnGlassAndTimesOut)
     EXPECT_EQ(base::Rect(0, 0, 380, window->bounds().height()), surface->backgroundBlurRect());
     EXPECT_NEAR(0.6, surface->glass().tintAlpha, 1.0 / 256);
 
-    EXPECT_EQ(std::chrono::milliseconds(7000), banner->timeout());
+    EXPECT_EQ(std::chrono::milliseconds(5000), banner->timeout());
     EXPECT_TRUE(banner->isTimerRunning());
 
     move(1440 - 200, 60);
@@ -273,6 +273,17 @@ TEST_F(NotificationViewTest, ABannerShowsTopRightOnGlassAndTimesOut)
     frames();
     EXPECT_TRUE(popups().banners().empty());
     EXPECT_EQ(1, notifications->history().count());
+
+    // The centre keeps it; the banner slides off to the right, then goes.
+    ASSERT_EQ(1u, popups().leaving().size());
+    const auto *leaving = popups().leaving().front().get();
+    EXPECT_TRUE(leaving->isLeaving());
+    EXPECT_FALSE(leaving->isTimerRunning());
+    frames(120);
+    ASSERT_EQ(1u, popups().leaving().size());
+    EXPECT_GT(leaving->window()->geometry().x(), 1440 - 6 - 380);
+    frames(450);
+    EXPECT_TRUE(popups().leaving().empty());
 }
 
 TEST_F(NotificationViewTest, TimeoutsFollowTheRequestAndTheUrgency)

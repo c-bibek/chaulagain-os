@@ -22,9 +22,8 @@ pub const PATH: &str = "/org/danphe/Share";
 pub enum Mode {
     /// Everyone nearby, while this person is signed in
     Everyone,
-    /// Everyone nearby for ten minutes at a time: when this is chosen, when
-    /// the app or its Control Center panel opens, or when a phone nearby is
-    /// sharing and the person says yes to showing this computer
+    /// Everyone nearby for ten minutes at a time: when this is chosen, or
+    /// when the app or its Control Center panel opens
     #[default]
     TenMinutes,
     /// No one, though this computer can still send
