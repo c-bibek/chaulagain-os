@@ -3,13 +3,17 @@
 
 #include <cmath>
 #include <cstdlib>
+#include <functional>
+#include <memory>
+#include <string>
 #include <vector>
 
 #include "base/i18n.h"
 #include "pages/input/checkrow.h"
-#include "pages/keyboard/inputmethod.h"
+#include "pages/keyboard/inputsources.h"
 #include "pages/keyboard/keyboard.h"
 #include "ui/label.h"
+#include "ui/menu.h"
 #include "ui/theme.h"
 #include "widgets/card.h"
 #include "widgets/listrow.h"
@@ -64,20 +68,49 @@ private:
     Label* m_label;
 };
 
+// An input source in the list, by its icon and name; a right-click offers
+// to remove it.
+class InputSourceRow : public CheckRow
+{
+public:
+    explicit InputSourceRow(const InputSource& source)
+        : CheckRow(source.name)
+    {
+        setIcon(source.icon);
+        setName("inputsource:" + source.id);
+    }
+
+    std::function<void(PointF windowPosition)> onContextMenu;
+
+protected:
+    void pointerPress(const PointerEvent& event) override
+    {
+        if (event.button == MouseButton::Right && onContextMenu) {
+            onContextMenu(mapToWindow(event.position));
+            return;
+        }
+        CheckRow::pointerPress(event);
+    }
+};
+
 class KeyboardPage : public Page
 {
 public:
     explicit KeyboardPage(SettingsWindow& window)
         : Page(window, tr("Keyboard"))
     {
-        Section* inputMethods = content()->addChild<Section>(tr("Input method"));
-        m_noInputMethods = inputMethods->addChild<NoteCard>(
-                tr("Input methods can only be selected in a Danphe Wayland session."));
-        m_inputMethodCard = inputMethods->addChild<Card>(Card::Style::List);
-        m_inputMethodCard->setName("keyboard:inputMethods");
-        m_notRunning = inputMethods->addChild<Footnote>(tr("The selected input method is not running."));
-        m_restartNote = inputMethods->addChild<Footnote>(
-                tr("Applications started before the input method may need to be restarted."));
+        Section* inputSources = content()->addChild<Section>(tr("Input Sources"));
+        m_noInputSources = inputSources->addChild<NoteCard>(
+                tr("Input sources can only be changed in a Danphe Wayland session."));
+        m_sourceCard = inputSources->addChild<Card>(Card::Style::List);
+        m_sourceCard->setName("keyboard:inputSources");
+        m_switchNote = inputSources->addChild<Footnote>(
+                tr("Press Ctrl+Space to switch input sources, or choose one in the menu bar. Right-click an input "
+                   "source to remove it."));
+        m_notRunning = inputSources->addChild<Footnote>(
+                tr("Only the first input source can be used now: the input method is not running."));
+        m_restartNote = inputSources->addChild<Footnote>(
+                tr("Applications started before an input source was added may need to be restarted."));
         m_restartNote->setOpacity(0.8);
 
         m_shortcutKey = content()->addChild<Section>(tr("Shortcut key"));
@@ -89,8 +122,6 @@ public:
         m_conventionNote = m_shortcutKey->addChild<Footnote>();
 
         Card* navigation = content()->addChild<Card>(Card::Style::List);
-        m_layout = navigation->addChild<NavigationItem>(tr("Layout"));
-        m_layout->onClicked = [&window] { window.pushPage("keyboardlayout"); };
         NavigationItem* shortcuts = navigation->addChild<NavigationItem>(tr("Keyboard Shortcuts"));
         shortcuts->onClicked = [&window] { window.pushPage("shortcuts"); };
 
@@ -109,41 +140,47 @@ public:
             m_keyboard.setRepeatInterval(kRepeatIntervals[size_t(std::round(value))]);
         };
 
-        m_inputMethodChanged = m_inputMethod.changed().connect([this] { updateInputMethods(); });
+        m_sourcesChanged = m_sources.changed.connect([this] { updateInputSources(); });
         m_keyboardChanged = m_keyboard.changed().connect([this] { updateKeyboard(); });
-        updateInputMethods();
+        updateInputSources();
         updateKeyboard();
     }
 
 private:
-    void updateInputMethods()
+    void updateInputSources()
     {
-        const bool available = m_inputMethod.isAvailable();
-        const std::string current = m_inputMethod.current();
-        m_noInputMethods->setVisible(!available);
-        m_inputMethodCard->setVisible(available);
-        m_notRunning->setVisible(available && !current.empty() && !m_inputMethod.isRunning());
-        m_restartNote->setVisible(available);
+        const bool available = m_sources.isAvailable();
+        const std::vector<InputSource>& sources = m_sources.sources();
+        const bool several = sources.size() > 1;
+        m_noInputSources->setVisible(!available);
+        m_sourceCard->setVisible(available);
+        m_switchNote->setVisible(available && several);
+        m_notRunning->setVisible(available && several && m_sources.isStalled());
+        m_restartNote->setVisible(available && several);
 
-        std::vector<InputMethod::Method> methods{{"", tr("None"), ""}};
-        methods.insert(methods.end(), m_inputMethod.methods().begin(), m_inputMethod.methods().end());
         std::vector<std::string> ids;
-        for (const InputMethod::Method& method : methods)
-            ids.push_back(method.id);
-        if (ids != m_methodIds) {
-            while (!m_inputMethodCard->children().empty())
-                m_inputMethodCard->takeChild(m_inputMethodCard->children().back().get());
-            m_methodRows.clear();
-            for (const InputMethod::Method& method : methods) {
-                CheckRow* row = m_inputMethodCard->addChild<CheckRow>(method.name);
-                row->setIcon(method.icon.empty() ? "input-keyboard" : method.icon);
-                row->onClicked = [this, id = method.id] { m_inputMethod.select(id); };
-                m_methodRows.push_back(row);
-            }
-            m_methodIds = ids;
+        for (const InputSource& source : sources)
+            ids.push_back(source.id + '\n' + source.name);
+        if (ids == m_sourceIds && !m_sourceCard->children().empty())
+            return;
+        m_sourceIds = ids;
+        while (!m_sourceCard->children().empty())
+            m_sourceCard->takeChild(m_sourceCard->children().back().get());
+        for (const InputSource& source : sources) {
+            InputSourceRow* row = m_sourceCard->addChild<InputSourceRow>(source);
+            row->onContextMenu = [this, id = source.id](PointF position) { showActions(id, position); };
         }
-        for (size_t i = 0; i < m_methodRows.size(); ++i)
-            m_methodRows[i]->setChecked(m_methodIds[i] == current);
+        ListRow* add = m_sourceCard->addChild<ListRow>(tr("Add input source…"));
+        add->setName("keyboard:addInputSource");
+        add->onClicked = [this] { settingsWindow().pushPage("addinputsource"); };
+    }
+
+    void showActions(const std::string& id, PointF windowPosition)
+    {
+        m_actions = std::make_unique<Menu>();
+        const size_t remove = m_actions->addItem(tr("Remove input source"), [this, id] { m_sources.remove(id); });
+        m_actions->setItemEnabled(remove, m_sources.canRemove(id));
+        m_actions->popup(window(), windowPosition);
     }
 
     void updateKeyboard()
@@ -160,8 +197,6 @@ private:
                              "shortcuts can be changed in Keyboard Shortcuts.")
                         : tr("Ctrl is the shortcut key and Alt switches windows. The shortcuts can be changed in "
                              "Keyboard Shortcuts."));
-        m_layout->setVisible(available);
-        m_layout->setValue(m_keyboard.layoutName());
         m_repeatCard->setVisible(available);
         const bool repeat = m_keyboard.repeatEnabled();
         m_repeat->setChecked(repeat);
@@ -171,21 +206,21 @@ private:
         m_rate->setValue(nearestStop(kRepeatIntervals, m_keyboard.repeatInterval()));
     }
 
-    InputMethod m_inputMethod;
+    InputSources& m_sources = InputSources::shared();
     Keyboard m_keyboard;
-    base::Subscription m_inputMethodChanged;
+    base::Subscription m_sourcesChanged;
     base::Subscription m_keyboardChanged;
-    NoteCard* m_noInputMethods;
-    Card* m_inputMethodCard;
+    NoteCard* m_noInputSources;
+    Card* m_sourceCard;
+    Footnote* m_switchNote;
     Footnote* m_notRunning;
     Footnote* m_restartNote;
-    std::vector<std::string> m_methodIds;
-    std::vector<CheckRow*> m_methodRows;
+    std::vector<std::string> m_sourceIds;
+    std::unique_ptr<Menu> m_actions;
     Section* m_shortcutKey;
     CheckRow* m_pc;
     CheckRow* m_command;
     Footnote* m_conventionNote;
-    NavigationItem* m_layout;
     Card* m_repeatCard;
     SwitchRow* m_repeat;
     SliderRow* m_delay;

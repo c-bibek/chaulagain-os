@@ -3,11 +3,13 @@
 
 #include <gtest/gtest.h>
 
+#include <optional>
 #include <string>
 #include <unistd.h>
 #include <vector>
 
 #include "base/file.h"
+#include "pages/keyboard/inputsources.h"
 #include "pages/keyboard/keyboard.h"
 
 using namespace settings;
@@ -63,4 +65,50 @@ TEST(KeyboardLayouts, ReadsLayoutsAndVariantsSortedByName)
     EXPECT_EQ(layouts[2].id, "us");
     EXPECT_EQ(layouts[3].id, "de");
     EXPECT_EQ(layouts[4].id, "de-nodeadkeys");
+}
+
+TEST(InputSources, KeyboardLayoutSourcesAndTheirLayouts)
+{
+    EXPECT_EQ(layoutOfSource("keyboard-us"), "us");
+    EXPECT_EQ(layoutOfSource("keyboard-us-intl"), "us-intl");
+    EXPECT_EQ(layoutOfSource("pinyin"), "");
+    EXPECT_EQ(layoutOfSource("keyboard-"), "");
+    EXPECT_EQ(sourceForLayout("np"), "keyboard-np");
+}
+
+TEST(InputSources, AKeyboardLayoutComesFirst)
+{
+    using Ids = std::vector<std::string>;
+    EXPECT_EQ(orderedSources({"keyboard-us", "keyboard-np"}, "us"), (Ids{"keyboard-us", "keyboard-np"}));
+    // The first keyboard layout in the list moves to the front.
+    EXPECT_EQ(orderedSources({"pinyin", "keyboard-np", "keyboard-us"}, "us"),
+              (Ids{"keyboard-np", "pinyin", "keyboard-us"}));
+    // Without one, the given layout goes there.
+    EXPECT_EQ(orderedSources({"pinyin"}, "de"), (Ids{"keyboard-de", "pinyin"}));
+    EXPECT_EQ(orderedSources({"pinyin"}, ""), (Ids{"keyboard-us", "pinyin"}));
+    // Repeats and empty ids are dropped.
+    EXPECT_EQ(orderedSources({"keyboard-us", "", "keyboard-us", "pinyin"}, "us"), (Ids{"keyboard-us", "pinyin"}));
+}
+
+TEST(InputSources, ReadsAnInputMethodFromItsCatalogEntry)
+{
+    const std::optional<InputSource> source = readInputMethodEntry("pinyin",
+                                                                   "[InputMethod]\r\n"
+                                                                   "# A comment=not a key\n"
+                                                                   "Name=Pinyin\n"
+                                                                   "Name[zh_CN]=拼音\n"
+                                                                   "Icon=input-pinyin\n"
+                                                                   "LangCode=zh_CN\n"
+                                                                   "\n"
+                                                                   "[Addon]\n"
+                                                                   "Name=Other\n");
+    ASSERT_TRUE(source.has_value());
+    EXPECT_EQ(source->id, "pinyin");
+    EXPECT_EQ(source->name, "Pinyin");
+    EXPECT_EQ(source->icon, "input-pinyin");
+
+    // Without an icon it is drawn as a keyboard; without a name it is none.
+    EXPECT_EQ(readInputMethodEntry("x", "[InputMethod]\nName=X\n")->icon, "input-keyboard");
+    EXPECT_FALSE(readInputMethodEntry("x", "[InputMethod]\nIcon=x\n").has_value());
+    EXPECT_FALSE(readInputMethodEntry("x", "[Addon]\nName=X\n").has_value());
 }

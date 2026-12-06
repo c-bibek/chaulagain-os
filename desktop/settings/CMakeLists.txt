@@ -54,6 +54,7 @@ set(SETTINGS_CORE_PAGE_SOURCES
     icontheme/iconthemes.cpp
     input/compositorservice.cpp
     keyboard/inputmethod.cpp
+    keyboard/inputsources.cpp
     keyboard/keyboard.cpp
     language/language.cpp
     language/region.cpp

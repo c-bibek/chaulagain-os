@@ -12,7 +12,7 @@ using namespace danphe::ui;
 using namespace settings;
 using settings::testing::windowRect;
 
-TEST(KeyboardLayoutPage, TheListFillsThePageBelowTheSearch)
+TEST(AddInputSourcePage, TheListFillsThePageBelowTheSearch)
 {
     if (keyboardLayouts().empty())
         GTEST_SKIP() << "no xkb rules file";
@@ -22,12 +22,12 @@ TEST(KeyboardLayoutPage, TheListFillsThePageBelowTheSearch)
     window.resize({900, 610});
     settingsWindow.reveal();
     settingsWindow.switchToPage("keyboard");
-    settingsWindow.pushPage("keyboardlayout");
+    settingsWindow.pushPage("addinputsource");
     window.grab();
 
     // The list fills the page below the search field, with the page margins.
-    const RectF search = windowRect(window, "keyboardlayout:search");
-    const RectF list = windowRect(window, "keyboardlayout:list");
+    const RectF search = windowRect(window, "addinputsource:search");
+    const RectF list = windowRect(window, "addinputsource:list");
     EXPECT_EQ(search.x, 240);
     EXPECT_EQ(search.y, 52);
     EXPECT_EQ(list.y, search.y + search.height + 16);
