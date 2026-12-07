@@ -59,7 +59,6 @@
     <method name="pidsForApplication">
       <arg name="appId" type="s" direction="in"/>
       <arg name="pids" type="au" direction="out"/>
-      <annotation name="org.qtproject.QtDBus.QtTypeName.Out0" value="QList&lt;uint&gt;"/>
     </method>
     <signal name="applicationLaunched">
       <arg name="appId" type="s"/>
