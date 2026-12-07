@@ -4,12 +4,21 @@
 # programs take by path (see the crates file). CMake builds the C++ parts;
 # cargo builds the Rust ones, each fetched crate pinned by
 # danphe-core/Cargo.lock, into a folder of its own.
+
+# Skia comes prebuilt from danphe-kit-skia; the password window draws with it.
+include /usr/share/danphe-kit/rust.mk
+
 export CARGO_HOME = $(CURDIR)/debian/cargo-home
 export CARGO_TARGET_DIR = $(CURDIR)/target
 
-# The programs written in Rust. CMake installs their bus, systemd and polkit
-# files.
-RUST_PROGRAMS = danphe-applications-folder danphe-applications-sync danphe-locales danphe-privacy
+# The programs written in Rust that live in /usr/libexec. CMake installs
+# their bus, systemd and polkit files.
+RUST_PROGRAMS = danphe-applications-folder danphe-applications-sync danphe-locales danphe-privacy \
+	danphe-screenrecorder
+
+# The ones in /usr/bin: the session starts the application runtime by name,
+# and the compositor knows the password window by its path.
+RUST_BIN_PROGRAMS = danphe-appruntime danphe-polkit-agent
 
 %:
 	dh $@ --sourcedirectory=danphe-core
@@ -17,6 +26,7 @@ RUST_PROGRAMS = danphe-applications-folder danphe-applications-sync danphe-local
 override_dh_auto_build:
 	dh_auto_build
 	cd danphe-core && cargo build --release --locked
+	$(call danphe_check_skia,$(CARGO_TARGET_DIR))
 
 override_dh_auto_test:
 	dh_auto_test
@@ -26,6 +36,9 @@ override_dh_auto_install:
 	dh_auto_install
 	for program in $(RUST_PROGRAMS); do \
 		install -D -m 755 target/release/$$program debian/danphe-core/usr/libexec/$$program || exit 1; \
+	done
+	for program in $(RUST_BIN_PROGRAMS); do \
+		install -D -m 755 target/release/$$program debian/danphe-core/usr/bin/$$program || exit 1; \
 	done
 
 override_dh_auto_clean:
