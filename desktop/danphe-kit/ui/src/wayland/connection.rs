@@ -40,13 +40,35 @@ use wayland_protocols::wp::fractional_scale::v1::client::{
     wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
     wp_fractional_scale_v1::{self, WpFractionalScaleV1},
 };
+use wayland_protocols::wp::primary_selection::zv1::client::{
+    zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1,
+    zwp_primary_selection_device_v1::{self, ZwpPrimarySelectionDeviceV1},
+    zwp_primary_selection_offer_v1::{self, ZwpPrimarySelectionOfferV1},
+    zwp_primary_selection_source_v1::{self, ZwpPrimarySelectionSourceV1},
+};
+use wayland_protocols::wp::text_input::zv3::client::{
+    zwp_text_input_manager_v3::ZwpTextInputManagerV3,
+    zwp_text_input_v3::{self, ZwpTextInputV3},
+};
+use wayland_protocols::xdg::activation::v1::client::{
+    xdg_activation_token_v1::{self, XdgActivationTokenV1},
+    xdg_activation_v1::XdgActivationV1,
+};
 use wayland_protocols::wp::viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter};
 use wayland_protocols::xdg::dialog::v1::client::{xdg_dialog_v1::XdgDialogV1, xdg_wm_dialog_v1::XdgWmDialogV1};
 use wayland_protocols::xdg::shell::client::{
+    xdg_popup::{self, XdgPopup},
+    xdg_positioner::XdgPositioner,
     xdg_surface::{self, XdgSurface},
     xdg_toplevel::{self, XdgToplevel},
     xdg_wm_base::{self, XdgWmBase},
 };
+use wayland_protocols::xdg::xdg_output::zv1::client::{
+    zxdg_output_manager_v1::ZxdgOutputManagerV1,
+    zxdg_output_v1::{self, ZxdgOutputV1},
+};
+use wayland_client::protocol::wl_output::{self, WlOutput};
+use wayland_client::backend::ObjectId;
 
 use super::keyboard::Keyboard;
 use super::protocols::main_menu::danphe_main_menu_manager_v1::DanpheMainMenuManagerV1;
@@ -54,8 +76,8 @@ use super::protocols::main_menu::danphe_menu_item_v1::{self, DanpheMenuItemV1};
 use super::protocols::main_menu::danphe_menu_v1::{self, DanpheMenuV1};
 use super::protocols::surface_blur::danphe_surface_blur_v1::DanpheSurfaceBlurV1;
 use super::protocols::window_hints::danphe_window_hints_v1::DanpheWindowHintsV1;
-use crate::event::{CursorShape, KeyEvent, Modifiers, MouseButton, ScrollEvent};
-use crate::geometry::PointF;
+use crate::event::{CursorShape, KeyEvent, Modifiers, MouseButton, ScrollEvent, TextInputEvent, TextInputState, TextPurpose};
+use crate::geometry::{PointF, SizeF};
 
 /// A surface of ours, as the compositor's events name it.
 pub type SurfaceKey = u64;
@@ -95,6 +117,43 @@ pub enum SurfaceEvent {
     MenuWillOpen { serial: u32 },
     MenuClosed,
     MenuItemActivated { row: usize, serial: u32 },
+    /// What the input method sent to the surface's focused text view.
+    TextInput(TextInputEvent),
+    // The text input's own events, which the connection handles.
+    #[doc(hidden)]
+    TextInputEnter,
+    #[doc(hidden)]
+    TextInputLeave,
+    #[doc(hidden)]
+    TextInputDone(TextInputEvent),
+}
+
+/// Which selection: the clipboard, or the primary selection that selecting
+/// text sets and a middle click pastes.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum ClipboardMode {
+    #[default]
+    Clipboard,
+    Selection,
+}
+
+// The seat's text-input-v3 object: enabled only while the surface the
+// compositor sent it to has a text view with focus, so the input method
+// knows when typing is text and when it is a shortcut.
+#[derive(Default)]
+struct TextInputTracker {
+    entered: Option<SurfaceKey>,
+    wanted: HashMap<SurfaceKey, TextInputState>,
+    sent: Option<TextInputState>,
+    enabled: bool,
+    // The next state follows from what the input method sent.
+    input_method_cause: bool,
+}
+
+// What an activation token is for: the surface to activate once it comes.
+pub struct ActivationData {
+    activation: XdgActivationV1,
+    surface: Option<WlSurface>,
 }
 
 /// A mirrored menu item: its menu's key and its row.
@@ -135,6 +194,20 @@ pub struct Globals {
     pub data_device_manager: Option<WlDataDeviceManager>,
     pub dialog: Option<XdgWmDialogV1>,
     pub seat: Option<WlSeat>,
+    pub activation: Option<XdgActivationV1>,
+    pub text_input_manager: Option<ZwpTextInputManagerV3>,
+    pub primary_selection_manager: Option<ZwpPrimarySelectionDeviceManagerV1>,
+    pub output_manager: Option<ZxdgOutputManagerV1>,
+}
+
+// An output and the logical size the compositor gives it.
+struct Output {
+    output: WlOutput,
+    xdg: Option<ZxdgOutputV1>,
+    logical: SizeF,
+    // From wl_output, for a compositor without xdg-output.
+    mode: (i32, i32),
+    scale: i32,
 }
 
 // The axis values of one pointer frame, sent as one scroll event.
@@ -159,6 +232,17 @@ pub struct State {
     scroll: PendingScroll,
     keyboard: Option<WlKeyboard>,
     keyboard_focus: Option<SurfaceKey>,
+    keyboard_focus_surface: Option<WlSurface>,
+    // The latest press of a key or a button: what activation and the
+    // primary selection name.
+    input_serial: u32,
+    text_input: Option<ZwpTextInputV3>,
+    text_pending: TextInputEvent,
+    primary_device: Option<ZwpPrimarySelectionDeviceV1>,
+    primary_offer: Option<ZwpPrimarySelectionOfferV1>,
+    outputs: Vec<Output>,
+    // The outputs each surface is on.
+    surface_outputs: HashMap<SurfaceKey, Vec<ObjectId>>,
     keys: Keyboard,
     // A key pressed (evdev code) for the repeat to start, or released.
     key_changes: Vec<(u32, bool)>,
@@ -181,8 +265,8 @@ pub struct Connection {
     next_key: Cell<SurfaceKey>,
     lost: Cell<bool>,
     repeat: RefCell<Option<(u32, TimerId)>>,
-    cursor: Cell<CursorShape>,
     syncs: RefCell<HashMap<u64, Box<dyn FnOnce()>>>,
+    text_input: RefCell<TextInputTracker>,
     event_loop: EventLoop,
     this: Weak<Connection>,
 }
@@ -195,6 +279,7 @@ impl Connection {
         let (globals, queue) =
             registry_queue_init::<State>(&connection).map_err(|e| format!("compositor's globals: {e}"))?;
         let qh = queue.handle();
+        let outputs = bind_outputs(&globals, &qh);
         let globals = bind_globals(&globals, &qh)?;
         let this = Rc::new_cyclic(|this| Connection {
             this: this.clone(),
@@ -210,6 +295,14 @@ impl Connection {
                 scroll: PendingScroll::default(),
                 keyboard: None,
                 keyboard_focus: None,
+                keyboard_focus_surface: None,
+                input_serial: 0,
+                text_input: None,
+                text_pending: TextInputEvent::default(),
+                primary_device: None,
+                primary_offer: None,
+                outputs: Vec::new(),
+                surface_outputs: HashMap::new(),
                 keys: Keyboard::default(),
                 key_changes: Vec::new(),
                 last_serial: 0,
@@ -224,10 +317,22 @@ impl Connection {
             next_key: Cell::new(1),
             lost: Cell::new(false),
             repeat: RefCell::new(None),
-            cursor: Cell::new(CursorShape::Default),
             syncs: RefCell::new(HashMap::new()),
+            text_input: RefCell::new(TextInputTracker::default()),
             event_loop: event_loop.clone(),
         });
+        // The seat's text input, for the input method.
+        if let (Some(manager), Some(seat)) = (&this.globals.text_input_manager, &this.globals.seat) {
+            this.state.borrow_mut().text_input = Some(manager.get_text_input(seat, &this.qh, ()));
+        }
+        // The outputs' logical sizes, for what fits on the screen.
+        {
+            let mut state = this.state.borrow_mut();
+            for output in outputs {
+                let xdg = this.globals.output_manager.as_ref().map(|manager| manager.get_xdg_output(&output, &this.qh, ()));
+                state.outputs.push(Output { output, xdg, logical: SizeF::default(), mode: (0, 0), scale: 1 });
+            }
+        }
         // The seat's capabilities and the keymap arrive in the first round trip.
         this.roundtrip()?;
         // Following the clipboard from the start, so what it holds is known
@@ -282,6 +387,8 @@ impl Connection {
 
     pub fn unregister(&self, key: SurfaceKey) {
         self.handlers.borrow_mut().remove(&key);
+        self.forget_text_input(key);
+        self.state.borrow_mut().surface_outputs.remove(&key);
         let mut state = self.state.borrow_mut();
         state.toplevel_pending.remove(&key);
         if state.pointer_focus == Some(key) {
@@ -309,6 +416,28 @@ impl Connection {
         self.state.borrow().last_serial
     }
 
+    /// The serial of the latest press of a key or a button, as popup grabs
+    /// and activation name it.
+    pub fn input_serial(&self) -> u32 {
+        self.state.borrow().input_serial
+    }
+
+    /// The logical size of the output the surface is on; none while the
+    /// compositor hasn't said.
+    pub fn surface_output_size(&self, key: SurfaceKey) -> Option<SizeF> {
+        let state = self.state.borrow();
+        let ids = state.surface_outputs.get(&key)?;
+        ids.iter()
+            .filter_map(|id| state.outputs.iter().find(|output| output.output.id() == *id))
+            .map(Output::size)
+            .find(|size| size.width > 0.0)
+    }
+
+    /// The first output's logical size; empty without one.
+    pub fn primary_output_size(&self) -> SizeF {
+        self.state.borrow().outputs.first().map(Output::size).unwrap_or_default()
+    }
+
     /// A serial the compositor handed us outside an input event, such as
     /// a menu item's activation, which counts as the latest input.
     pub fn set_last_serial(&self, serial: u32) {
@@ -323,6 +452,154 @@ impl Connection {
             }
         }
         state.data_device.clone()
+    }
+
+    /// The surface's focused text view's state for the input method, or
+    /// none, which turns the input method off for it.
+    pub fn set_text_input(&self, key: SurfaceKey, state: Option<&TextInputState>) {
+        {
+            let mut tracker = self.text_input.borrow_mut();
+            match state {
+                Some(state) => {
+                    tracker.wanted.insert(key, state.clone());
+                }
+                None => {
+                    tracker.wanted.remove(&key);
+                }
+            }
+            if tracker.entered != Some(key) {
+                return;
+            }
+        }
+        self.apply_text_input();
+    }
+
+    fn forget_text_input(&self, key: SurfaceKey) {
+        let mut tracker = self.text_input.borrow_mut();
+        tracker.wanted.remove(&key);
+        if tracker.entered == Some(key) {
+            tracker.entered = None;
+            tracker.enabled = false;
+            tracker.sent = None;
+        }
+    }
+
+    fn apply_text_input(&self) {
+        let Some(input) = self.state.borrow().text_input.clone() else { return };
+        let mut tracker = self.text_input.borrow_mut();
+        let Some(entered) = tracker.entered else { return };
+        let Some(state) = tracker.wanted.get(&entered).cloned() else {
+            if tracker.enabled {
+                input.disable();
+                input.commit();
+                tracker.enabled = false;
+                tracker.sent = None;
+                drop(tracker);
+                self.flush();
+            }
+            return;
+        };
+        if !tracker.enabled {
+            input.enable();
+            tracker.enabled = true;
+            tracker.sent = None;
+        }
+        let sent = tracker.sent.clone();
+        let fresh = sent.is_none();
+        let text_changed = sent.as_ref().is_none_or(|sent| {
+            sent.surrounding_text != state.surrounding_text || sent.cursor != state.cursor || sent.anchor != state.anchor
+        });
+        let purpose_changed =
+            sent.as_ref().is_none_or(|sent| sent.purpose != state.purpose || sent.hints != state.hints);
+        let rectangle_changed = fresh || sent.as_ref().is_some_and(|sent| sent.cursor_rectangle != state.cursor_rectangle);
+        // Every commit is a new state for the input method to work on.
+        if !text_changed && !purpose_changed && !rectangle_changed {
+            return;
+        }
+        if text_changed {
+            input.set_surrounding_text(state.surrounding_text.clone(), state.cursor as i32, state.anchor as i32);
+            input.set_text_change_cause(if tracker.input_method_cause {
+                zwp_text_input_v3::ChangeCause::InputMethod
+            } else {
+                zwp_text_input_v3::ChangeCause::Other
+            });
+        }
+        if purpose_changed {
+            input.set_content_type(
+                zwp_text_input_v3::ContentHint::from_bits_truncate(state.hints),
+                wire_purpose(state.purpose),
+            );
+        }
+        if rectangle_changed {
+            let rect = state.cursor_rectangle;
+            input.set_cursor_rectangle(
+                rect.x.floor() as i32,
+                rect.y.floor() as i32,
+                rect.width.ceil() as i32,
+                rect.height.ceil() as i32,
+            );
+        }
+        input.commit();
+        tracker.sent = Some(state);
+        tracker.input_method_cause = false;
+        drop(tracker);
+        self.flush();
+    }
+
+    /// Asks the compositor to focus and raise the surface, through
+    /// xdg-activation, with the last input.
+    pub fn activate(&self, surface: &WlSurface, app_id: &str) {
+        let Some(activation) = &self.globals.activation else { return };
+        let (serial, focus) = {
+            let state = self.state.borrow();
+            (state.input_serial, state.keyboard_focus_surface.clone())
+        };
+        let data = ActivationData { activation: activation.clone(), surface: Some(surface.clone()) };
+        let token = activation.get_activation_token(&self.qh, data);
+        if let (true, Some(seat)) = (serial != 0, &self.globals.seat) {
+            token.set_serial(serial, seat);
+        }
+        if let Some(focus) = focus {
+            token.set_surface(&focus);
+        }
+        if !app_id.is_empty() {
+            token.set_app_id(app_id.to_owned());
+        }
+        token.commit();
+        self.flush();
+    }
+
+    fn primary_device(&self) -> Option<ZwpPrimarySelectionDeviceV1> {
+        let mut state = self.state.borrow_mut();
+        if state.primary_device.is_none() {
+            if let (Some(manager), Some(seat)) = (&self.globals.primary_selection_manager, &self.globals.seat) {
+                state.primary_device = Some(manager.get_device(seat, &self.qh, ()));
+            }
+        }
+        state.primary_device.clone()
+    }
+
+    /// Puts `text` in the primary selection, which a middle click pastes.
+    pub fn set_primary_selection_text(&self, text: &str) {
+        let (Some(manager), Some(device)) = (&self.globals.primary_selection_manager, self.primary_device()) else {
+            return;
+        };
+        let source = manager.create_source(&self.qh, SourceData { text: text.to_owned() });
+        for mime in TEXT_TYPES {
+            source.offer(mime.to_owned());
+        }
+        device.set_selection(Some(&source), self.state.borrow().input_serial);
+        self.flush();
+    }
+
+    /// Reads the primary selection's text and hands it to `done`, later;
+    /// nothing is handed over when it holds no text.
+    pub fn primary_selection_text(&self, done: impl FnOnce(String) + 'static) {
+        self.primary_device();
+        let offer = self.state.borrow().primary_offer.clone();
+        let Some(offer) = offer else { return };
+        let Some(mime) = text_type(offer.data::<OfferData>()) else { return };
+        self.read_offer(|fd| offer.receive(mime, fd), done);
     }
 
     /// Puts `text` on the clipboard.
@@ -340,8 +617,7 @@ impl Connection {
         self.data_device();
         let state = self.state.borrow();
         let offer = state.selection.as_ref()?;
-        let types = offer.data::<OfferData>()?.types.lock().ok()?.clone();
-        TEXT_TYPES.iter().find(|wanted| types.iter().any(|t| t == *wanted)).map(|t| (*t).to_owned())
+        text_type(offer.data::<OfferData>())
     }
 
     /// Whether the clipboard holds text.
@@ -355,6 +631,12 @@ impl Connection {
         let Some(mime) = self.clipboard_text_type() else { return };
         let offer = self.state.borrow().selection.clone();
         let Some(offer) = offer else { return };
+        self.read_offer(|fd| offer.receive(mime, fd), done);
+    }
+
+    // Reads what `receive` has the offer's owner write to the pipe, and
+    // hands it to `done` once it is all in.
+    fn read_offer(&self, receive: impl FnOnce(std::os::fd::BorrowedFd<'_>), done: impl FnOnce(String) + 'static) {
         let mut fds = [0; 2];
         // SAFETY: a plain system call filling the array.
         if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC | libc::O_NONBLOCK) } != 0 {
@@ -362,7 +644,7 @@ impl Connection {
         }
         // SAFETY: pipe2 just made both descriptors, now owned here.
         let (read_end, write_end) = unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) };
-        offer.receive(mime, write_end.as_fd());
+        receive(write_end.as_fd());
         self.flush();
         drop(write_end);
         let buffer = Rc::new(RefCell::new(Vec::new()));
@@ -406,12 +688,13 @@ impl Connection {
         self.state.borrow().keys.modifiers()
     }
 
-    /// The pointer's look while over our surfaces.
-    pub fn set_cursor_shape(&self, shape: CursorShape) {
-        if self.cursor.replace(shape) == shape {
+    /// The pointer's look over `surface`. Only the surface the pointer is in
+    /// sets it: a popup's look doesn't reach its parent under the pointer.
+    pub fn set_cursor_shape(&self, surface: SurfaceKey, shape: CursorShape) {
+        let state = self.state.borrow();
+        if state.pointer_focus != Some(surface) {
             return;
         }
-        let state = self.state.borrow();
         if let Some(device) = &state.cursor_device {
             device.set_shape(state.pointer_serial, wire_shape(shape));
         }
@@ -492,11 +775,51 @@ impl Connection {
             }
         }
         for (key, event) in events {
+            match event {
+                SurfaceEvent::TextInputEnter => {
+                    {
+                        let mut tracker = self.text_input.borrow_mut();
+                        tracker.entered = Some(key);
+                        tracker.enabled = false;
+                        tracker.sent = None;
+                    }
+                    self.apply_text_input();
+                    continue;
+                }
+                // Requests until the next enter are ignored, so it is
+                // disabled implicitly.
+                SurfaceEvent::TextInputLeave => {
+                    let mut tracker = self.text_input.borrow_mut();
+                    tracker.entered = None;
+                    tracker.enabled = false;
+                    tracker.sent = None;
+                    continue;
+                }
+                SurfaceEvent::TextInputDone(text) => {
+                    let entered = {
+                        let mut tracker = self.text_input.borrow_mut();
+                        match (tracker.entered, tracker.enabled) {
+                            (Some(entered), true) => {
+                                tracker.input_method_cause = true;
+                                Some(entered)
+                            }
+                            _ => None,
+                        }
+                    };
+                    let handler = entered.and_then(|entered| self.handlers.borrow().get(&entered).and_then(Weak::upgrade));
+                    if let Some(handler) = handler {
+                        handler.surface_event(SurfaceEvent::TextInput(text));
+                    }
+                    continue;
+                }
+                _ => {}
+            }
             if matches!(event, SurfaceEvent::PointerEnter(_)) {
-                // The surface entered keeps the look last asked for.
+                // Without a look of its own the surface entered would show
+                // none; its window asks for its own next.
                 let state = self.state.borrow();
-                if let Some(device) = &state.cursor_device {
-                    device.set_shape(state.pointer_serial, wire_shape(self.cursor.get()));
+                if let (Some(device), true) = (&state.cursor_device, state.pointer_focus == Some(key)) {
+                    device.set_shape(state.pointer_serial, wire_shape(CursorShape::Default));
                 }
             }
             if matches!(event, SurfaceEvent::KeyboardLeave) {
@@ -584,7 +907,46 @@ fn bind_globals(list: &GlobalList, qh: &QueueHandle<State>) -> Result<Globals, S
         data_device_manager: list.bind(qh, 1..=3, ()).ok(),
         dialog: list.bind(qh, 1..=1, ()).ok(),
         seat: list.bind(qh, 1..=8, ()).ok(),
+        activation: list.bind(qh, 1..=1, ()).ok(),
+        text_input_manager: list.bind(qh, 1..=1, ()).ok(),
+        primary_selection_manager: list.bind(qh, 1..=1, ()).ok(),
+        output_manager: list.bind(qh, 1..=3, ()).ok(),
     })
+}
+
+fn bind_outputs(list: &GlobalList, qh: &QueueHandle<State>) -> Vec<WlOutput> {
+    let names: Vec<(u32, u32)> = list.contents().with_list(|globals| {
+        globals.iter().filter(|global| global.interface == "wl_output").map(|global| (global.name, global.version)).collect()
+    });
+    names.into_iter().map(|(name, version)| list.registry().bind(name, version.min(4), qh, ())).collect()
+}
+
+impl Output {
+    fn size(&self) -> SizeF {
+        if self.logical.width > 0.0 {
+            return self.logical;
+        }
+        let scale = f64::from(self.scale.max(1));
+        SizeF::new(f64::from(self.mode.0) / scale, f64::from(self.mode.1) / scale)
+    }
+}
+
+// The first text type the offer has, in the order of preference.
+fn text_type(data: Option<&OfferData>) -> Option<String> {
+    let types = data?.types.lock().ok()?.clone();
+    TEXT_TYPES.iter().find(|wanted| types.iter().any(|t| t == *wanted)).map(|t| (*t).to_owned())
+}
+
+fn wire_purpose(purpose: TextPurpose) -> zwp_text_input_v3::ContentPurpose {
+    use zwp_text_input_v3::ContentPurpose;
+    match purpose {
+        TextPurpose::Password => ContentPurpose::Password,
+        TextPurpose::Number => ContentPurpose::Number,
+        TextPurpose::Email => ContentPurpose::Email,
+        TextPurpose::Url => ContentPurpose::Url,
+        TextPurpose::Digits => ContentPurpose::Digits,
+        TextPurpose::Normal => ContentPurpose::Normal,
+    }
 }
 
 fn wire_shape(shape: CursorShape) -> wp_cursor_shape_device_v1::Shape {
@@ -631,8 +993,57 @@ impl Dispatch<XdgWmBase, ()> for State {
 }
 
 impl Dispatch<WlSurface, SurfaceKey> for State {
-    fn event(_: &mut Self, _: &WlSurface, _: wl_surface::Event, _: &SurfaceKey, _: &WlConnection, _: &QueueHandle<Self>) {
-        // Output enter and leave: the fractional scale says what matters.
+    fn event(state: &mut Self, _: &WlSurface, event: wl_surface::Event, key: &SurfaceKey, _: &WlConnection, _: &QueueHandle<Self>) {
+        // Which outputs the surface is on, for their sizes; the fractional
+        // scale says the rest.
+        match event {
+            wl_surface::Event::Enter { output } => state.surface_outputs.entry(*key).or_default().push(output.id()),
+            wl_surface::Event::Leave { output } => {
+                if let Some(outputs) = state.surface_outputs.get_mut(key) {
+                    outputs.retain(|id| *id != output.id());
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<WlOutput, ()> for State {
+    fn event(state: &mut Self, proxy: &WlOutput, event: wl_output::Event, _: &(), _: &WlConnection, _: &QueueHandle<Self>) {
+        let Some(output) = state.outputs.iter_mut().find(|output| output.output == *proxy) else { return };
+        match event {
+            wl_output::Event::Mode { flags: WEnum::Value(flags), width, height, .. }
+                if flags.contains(wl_output::Mode::Current) =>
+            {
+                output.mode = (width, height);
+            }
+            wl_output::Event::Scale { factor } => output.scale = factor,
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<ZxdgOutputV1, ()> for State {
+    fn event(state: &mut Self, proxy: &ZxdgOutputV1, event: zxdg_output_v1::Event, _: &(), _: &WlConnection, _: &QueueHandle<Self>) {
+        if let zxdg_output_v1::Event::LogicalSize { width, height } = event {
+            if let Some(output) = state.outputs.iter_mut().find(|output| output.xdg.as_ref() == Some(proxy)) {
+                output.logical = SizeF::new(f64::from(width), f64::from(height));
+            }
+        }
+    }
+}
+
+impl Dispatch<XdgPopup, SurfaceKey> for State {
+    fn event(state: &mut Self, _: &XdgPopup, event: xdg_popup::Event, key: &SurfaceKey, _: &WlConnection, _: &QueueHandle<Self>) {
+        match event {
+            // A popup is as active as the window the keyboard is with.
+            xdg_popup::Event::Configure { width, height, .. } => {
+                let states = WindowStates { activated: true, ..WindowStates::default() };
+                state.toplevel_pending.insert(*key, (width, height, states));
+            }
+            xdg_popup::Event::PopupDone => state.events.push((*key, SurfaceEvent::CloseRequested)),
+            _ => {}
+        }
     }
 }
 
@@ -772,6 +1183,9 @@ impl Dispatch<WlPointer, ()> for State {
             }
             wl_pointer::Event::Button { serial, button, state: button_state, .. } => {
                 state.last_serial = serial;
+                if matches!(button_state, WEnum::Value(wl_pointer::ButtonState::Pressed)) {
+                    state.input_serial = serial;
+                }
                 let button = match button {
                     0x110 => MouseButton::Left,
                     0x111 => MouseButton::Right,
@@ -842,11 +1256,13 @@ impl Dispatch<WlKeyboard, ()> for State {
             wl_keyboard::Event::Enter { serial, surface, .. } => {
                 state.last_serial = serial;
                 state.keyboard_focus = surface_key(&surface);
+                state.keyboard_focus_surface = Some(surface.clone());
                 if let Some(key) = state.keyboard_focus {
                     state.events.push((key, SurfaceEvent::KeyboardEnter));
                 }
             }
             wl_keyboard::Event::Leave { .. } => {
+                state.keyboard_focus_surface = None;
                 if let Some(key) = state.keyboard_focus.take() {
                     state.events.push((key, SurfaceEvent::KeyboardLeave));
                 }
@@ -854,6 +1270,9 @@ impl Dispatch<WlKeyboard, ()> for State {
             wl_keyboard::Event::Key { serial, key: evdev, state: key_state, .. } => {
                 state.last_serial = serial;
                 let pressed = matches!(key_state, WEnum::Value(wl_keyboard::KeyState::Pressed));
+                if pressed {
+                    state.input_serial = serial;
+                }
                 let Some(focus) = state.keyboard_focus else { return };
                 state.key_changes.push((evdev, pressed));
                 if let Some(event) = state.keys.translate(evdev, pressed) {
@@ -884,6 +1303,125 @@ delegate_noop!(State: DanpheMainMenuManagerV1);
 delegate_noop!(State: WlDataDeviceManager);
 delegate_noop!(State: XdgWmDialogV1);
 delegate_noop!(State: XdgDialogV1);
+delegate_noop!(State: XdgActivationV1);
+delegate_noop!(State: XdgPositioner);
+delegate_noop!(State: ZxdgOutputManagerV1);
+delegate_noop!(State: ZwpTextInputManagerV3);
+delegate_noop!(State: ZwpPrimarySelectionDeviceManagerV1);
+
+impl Dispatch<XdgActivationTokenV1, ActivationData> for State {
+    fn event(
+        _: &mut Self,
+        token: &XdgActivationTokenV1,
+        event: xdg_activation_token_v1::Event,
+        data: &ActivationData,
+        _: &WlConnection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let xdg_activation_token_v1::Event::Done { token: name } = event {
+            if let Some(surface) = &data.surface {
+                data.activation.activate(name, surface);
+            }
+            token.destroy();
+        }
+    }
+}
+
+impl Dispatch<ZwpTextInputV3, ()> for State {
+    fn event(state: &mut Self, _: &ZwpTextInputV3, event: zwp_text_input_v3::Event, _: &(), _: &WlConnection, _: &QueueHandle<Self>) {
+        match event {
+            zwp_text_input_v3::Event::Enter { surface } => {
+                if let Some(key) = surface_key(&surface) {
+                    state.events.push((key, SurfaceEvent::TextInputEnter));
+                }
+            }
+            zwp_text_input_v3::Event::Leave { .. } => {
+                state.text_pending = TextInputEvent::default();
+                state.events.push((0, SurfaceEvent::TextInputLeave));
+            }
+            zwp_text_input_v3::Event::PreeditString { text, cursor_begin, cursor_end } => {
+                state.text_pending.preedit = text.unwrap_or_default();
+                state.text_pending.preedit_cursor_begin = cursor_begin;
+                state.text_pending.preedit_cursor_end = cursor_end;
+            }
+            zwp_text_input_v3::Event::CommitString { text } => {
+                state.text_pending.commit = text.unwrap_or_default();
+            }
+            zwp_text_input_v3::Event::DeleteSurroundingText { before_length, after_length } => {
+                state.text_pending.delete_before = before_length;
+                state.text_pending.delete_after = after_length;
+            }
+            zwp_text_input_v3::Event::Done { .. } => {
+                let pending = std::mem::take(&mut state.text_pending);
+                state.events.push((0, SurfaceEvent::TextInputDone(pending)));
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<ZwpPrimarySelectionDeviceV1, ()> for State {
+    fn event(
+        state: &mut Self,
+        _: &ZwpPrimarySelectionDeviceV1,
+        event: zwp_primary_selection_device_v1::Event,
+        _: &(),
+        _: &WlConnection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let zwp_primary_selection_device_v1::Event::Selection { id } = event {
+            if let Some(old) = state.primary_offer.take() {
+                old.destroy();
+            }
+            state.primary_offer = id;
+        }
+    }
+
+    wayland_client::event_created_child!(State, ZwpPrimarySelectionDeviceV1, [
+        zwp_primary_selection_device_v1::EVT_DATA_OFFER_OPCODE => (ZwpPrimarySelectionOfferV1, OfferData::default())
+    ]);
+}
+
+impl Dispatch<ZwpPrimarySelectionOfferV1, OfferData> for State {
+    fn event(
+        _: &mut Self,
+        _: &ZwpPrimarySelectionOfferV1,
+        event: zwp_primary_selection_offer_v1::Event,
+        data: &OfferData,
+        _: &WlConnection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let zwp_primary_selection_offer_v1::Event::Offer { mime_type } = event {
+            if let Ok(mut types) = data.types.lock() {
+                types.push(mime_type);
+            }
+        }
+    }
+}
+
+impl Dispatch<ZwpPrimarySelectionSourceV1, SourceData> for State {
+    fn event(
+        _: &mut Self,
+        source: &ZwpPrimarySelectionSourceV1,
+        event: zwp_primary_selection_source_v1::Event,
+        data: &SourceData,
+        _: &WlConnection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            zwp_primary_selection_source_v1::Event::Send { fd, .. } => {
+                let text = data.text.clone();
+                std::thread::spawn(move || {
+                    use std::io::Write;
+                    let mut file = std::fs::File::from(fd);
+                    let _ = file.write_all(text.as_bytes());
+                });
+            }
+            zwp_primary_selection_source_v1::Event::Cancelled => source.destroy(),
+            _ => {}
+        }
+    }
+}
 
 impl Dispatch<DanpheMenuV1, SurfaceKey> for State {
     fn event(state: &mut Self, _: &DanpheMenuV1, event: danphe_menu_v1::Event, key: &SurfaceKey, _: &WlConnection, _: &QueueHandle<Self>) {

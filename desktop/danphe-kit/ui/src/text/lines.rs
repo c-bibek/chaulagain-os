@@ -864,6 +864,54 @@ pub fn draw_runs_for_target(canvas: &Canvas, runs: &[PositionedRun], origin: Poi
     }
 }
 
+/// Paints the paragraph as Skia paints it, its top left at (`x`, `y`) in
+/// the canvas's coordinates, each run of glyphs hinted for the target (at a
+/// fractional scale unhinted) and drawn through the subpixel blend on a
+/// translucent target, else greyscale there. `color` gives the colour of
+/// the run starting at a UTF-8 offset. Skia's own painting draws the
+/// decorations, when `decorations` is set, from a twin of the paragraph
+/// whose glyphs are transparent.
+pub fn paint_paragraph(
+    canvas: &Canvas,
+    paragraph: &mut Paragraph,
+    x: f64,
+    y: f64,
+    color: &dyn Fn(usize) -> SkColor,
+    decorations: Option<&Paragraph>,
+) {
+    let context = TextContext::current();
+    let unhinted = canvas_draws_unhinted(canvas);
+    let mut records: Vec<(Point, PositionedRun, SkColor)> = Vec::new();
+    paragraph.visit(|_, info| {
+        let Some(info) = info else { return };
+        if info.count() == 0 {
+            return;
+        }
+        let mut font = info.font().clone();
+        hint_for(&context, &mut font, unhinted);
+        let start = info.utf8_starts().first().copied().unwrap_or(0) as usize;
+        let run = PositionedRun { font, glyphs: info.glyphs().to_vec(), positions: info.positions().to_vec() };
+        records.push((info.origin(), run, color(start)));
+    });
+    let blended = draws_subpixel_blended(&context, canvas, context.edging());
+    for (origin, mut run, run_color) in records {
+        let point = Point::new(x as f32 + origin.x, y as f32 + origin.y);
+        if blended {
+            draw_subpixel_blended(&context, canvas, std::slice::from_ref(&run), point, run_color);
+            continue;
+        }
+        greyscale_on_translucent(&context, canvas, &mut run.font);
+        if let Some(blob) = make_blob(std::slice::from_ref(&run)) {
+            let mut paint = Paint::default();
+            paint.set_color(run_color);
+            canvas.draw_text_blob(&blob, point, &paint);
+        }
+    }
+    if let Some(twin) = decorations {
+        twin.paint(canvas, Point::new(x as f32, y as f32));
+    }
+}
+
 /// Draws the glyphs on the boxes' baselines at their truncated advances,
 /// offset in logical pixels, on a canvas that maps logical pixels to device
 /// ones. `color` gives the colour at each run's UTF-8 offset. Lines start at

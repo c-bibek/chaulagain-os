@@ -26,8 +26,8 @@ impl Label {
 
     // The window's scale and hinting, before measuring or painting.
     fn follow_window(&self) {
-        let scale = self.core.window().map_or(1.0, |window| window.scale());
-        self.block.borrow_mut().set_layout_mode(TextLayoutMode { scale, hinted: true });
+        let mode: TextLayoutMode = self.core.text_layout_mode();
+        self.block.borrow_mut().set_layout_mode(mode);
     }
 
     /// Changes the text block; the label lays out again.
@@ -84,6 +84,12 @@ impl Label {
 
     pub fn set_maximum_line_count(&self, count: usize) {
         self.edit(|block| block.set_maximum_line_count(count));
+    }
+
+    /// Every line box this many logical pixels, the text at its top; 0 for
+    /// the font's own.
+    pub fn set_fixed_line_height(&self, height: f64) {
+        self.edit(|block| block.set_fixed_line_height(height));
     }
 
     /// The text's colour; the theme's text colour without one.

@@ -25,6 +25,20 @@ struct Inner {
     quit_on_last_window_closed: Cell<bool>,
     language_changed: Signal<()>,
     active_update_pending: Cell<bool>,
+    activation_token: RefCell<Option<String>>,
+}
+
+/// Takes the xdg-activation token the program was started with out of its
+/// environment: it is this process's alone, not its children's. Before any
+/// other thread starts; [`Application::new`] calls it first.
+pub fn take_activation_token_from_environment() -> Option<String> {
+    let token = std::env::var("XDG_ACTIVATION_TOKEN").ok();
+    if token.is_some() {
+        // SAFETY: at start-up, before the program starts other threads,
+        // which is when the application is made.
+        unsafe { std::env::remove_var("XDG_ACTIVATION_TOKEN") };
+    }
+    token
 }
 
 thread_local! {
@@ -40,6 +54,9 @@ impl Application {
     /// Connects to the compositor and sets up drawing. Fails without a
     /// compositor or a GPU to draw with.
     pub fn new() -> Result<Application, String> {
+        let activation_token = take_activation_token_from_environment();
+        // The kit's own text, in its own catalog.
+        danphe_base::i18n::bind_domain(crate::TRANSLATION_DOMAIN);
         // The C library's locale, for translations and character classes.
         // SAFETY: called on the main thread before any other thread starts.
         unsafe {
@@ -58,6 +75,7 @@ impl Application {
             quit_on_last_window_closed: Cell::new(true),
             language_changed: Signal::new(),
             active_update_pending: Cell::new(false),
+            activation_token: RefCell::new(activation_token),
         });
         INSTANCE.with(|instance| *instance.borrow_mut() = Rc::downgrade(&inner));
         crate::appearance::follow(&inner.event_loop);
@@ -68,6 +86,12 @@ impl Application {
     /// The running application, if there is one.
     pub fn instance() -> Option<Application> {
         INSTANCE.with(|instance| instance.borrow().upgrade()).map(Application)
+    }
+
+    /// The xdg-activation token the program was started with, once; as a
+    /// second instance passes it to the first.
+    pub fn take_activation_token(&self) -> Option<String> {
+        self.0.activation_token.borrow_mut().take()
     }
 
     pub fn arguments(&self) -> &[String] {

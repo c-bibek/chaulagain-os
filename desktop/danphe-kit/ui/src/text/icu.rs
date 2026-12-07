@@ -91,6 +91,9 @@ type BinaryProperty = unsafe extern "C" fn(i32, i32) -> i8;
 type BreakOpen = unsafe extern "C" fn(i32, *const c_char, *const u16, i32, *mut i32) -> *mut c_void;
 type BreakNext = unsafe extern "C" fn(*mut c_void) -> i32;
 type BreakClose = unsafe extern "C" fn(*mut c_void);
+type IsWhitespace = unsafe extern "C" fn(i32) -> i8;
+// uloc_addLikelySubtags, uloc_getLanguage and uloc_getCountry.
+type LocaleCall = unsafe extern "C" fn(*const c_char, *mut c_char, i32, *mut i32) -> i32;
 
 struct Functions {
     int_property: IntProperty,
@@ -99,9 +102,14 @@ struct Functions {
     break_open: BreakOpen,
     break_next: BreakNext,
     break_close: BreakClose,
+    is_whitespace: IsWhitespace,
+    add_likely_subtags: LocaleCall,
+    get_language: LocaleCall,
+    get_country: LocaleCall,
 }
 
 const BREAK_CHARACTER: i32 = 0;
+const BREAK_WORD: i32 = 1;
 const BREAK_DONE: i32 = -1;
 
 fn symbol(name: &str, suffix: &str) -> Option<*mut c_void> {
@@ -128,6 +136,10 @@ fn load() -> Functions {
             break_open: std::mem::transmute::<*mut c_void, BreakOpen>(find("ubrk_open")),
             break_next: std::mem::transmute::<*mut c_void, BreakNext>(find("ubrk_next")),
             break_close: std::mem::transmute::<*mut c_void, BreakClose>(find("ubrk_close")),
+            is_whitespace: std::mem::transmute::<*mut c_void, IsWhitespace>(find("u_isWhitespace")),
+            add_likely_subtags: std::mem::transmute::<*mut c_void, LocaleCall>(find("uloc_addLikelySubtags")),
+            get_language: std::mem::transmute::<*mut c_void, LocaleCall>(find("uloc_getLanguage")),
+            get_country: std::mem::transmute::<*mut c_void, LocaleCall>(find("uloc_getCountry")),
         }
     }
 }
@@ -152,9 +164,52 @@ pub fn has_binary_property(c: u32, property: i32) -> bool {
     unsafe { (functions().binary_property)(c as i32, property) != 0 }
 }
 
+/// Whether ICU counts the code point as white space.
+pub fn is_whitespace(c: u32) -> bool {
+    // SAFETY: as above.
+    unsafe { (functions().is_whitespace)(c as i32) != 0 }
+}
+
 /// The UTF-16 offsets of the text's grapheme boundaries after its start,
 /// its end included.
 pub fn grapheme_boundaries(utf16: &[u16]) -> Vec<usize> {
+    boundaries(BREAK_CHARACTER, utf16)
+}
+
+/// The UTF-16 offsets of the text's word boundaries after its start, its
+/// end included, as the default locale breaks words.
+pub fn word_boundaries(utf16: &[u16]) -> Vec<usize> {
+    boundaries(BREAK_WORD, utf16)
+}
+
+// Calls one of the locale functions that write a name into a buffer.
+fn locale_call(call: LocaleCall, id: &CString) -> Option<String> {
+    let mut buffer = [0 as c_char; 157];
+    let mut status = 0;
+    // SAFETY: ICU writes at most the capacity given into our buffer and
+    // reads the NUL-terminated id.
+    let length = unsafe { call(id.as_ptr(), buffer.as_mut_ptr(), buffer.len() as i32, &mut status) };
+    if status > 0 || length < 0 {
+        return None;
+    }
+    let bytes: Vec<u8> = buffer.iter().take_while(|&&c| c != 0).map(|&c| c as u8).collect();
+    String::from_utf8(bytes).ok()
+}
+
+/// A locale's language and territory as ICU fills them in from its likely
+/// subtags, joined by an underscore ("de" gives "de_DE", "zh_CN" stays):
+/// the language alone when there is no territory.
+pub fn likely_language_and_territory(id: &str) -> String {
+    let functions = functions();
+    let Ok(id) = CString::new(id) else { return String::new() };
+    let likely = locale_call(functions.add_likely_subtags, &id).unwrap_or_else(|| id.to_string_lossy().into_owned());
+    let Ok(likely) = CString::new(likely) else { return String::new() };
+    let language = locale_call(functions.get_language, &likely).unwrap_or_default();
+    let territory = locale_call(functions.get_country, &likely).unwrap_or_default();
+    if territory.is_empty() { language } else { format!("{language}_{territory}") }
+}
+
+fn boundaries(kind: i32, utf16: &[u16]) -> Vec<usize> {
     let mut boundaries = Vec::new();
     if utf16.is_empty() {
         return boundaries;
@@ -164,8 +219,7 @@ pub fn grapheme_boundaries(utf16: &[u16]) -> Vec<usize> {
     // SAFETY: the iterator reads the text, which outlives it, and is closed
     // before returning; the default locale is asked for with a null name.
     unsafe {
-        let iterator =
-            (functions.break_open)(BREAK_CHARACTER, std::ptr::null(), utf16.as_ptr(), utf16.len() as i32, &mut status);
+        let iterator = (functions.break_open)(kind, std::ptr::null(), utf16.as_ptr(), utf16.len() as i32, &mut status);
         if iterator.is_null() || status > 0 {
             if !iterator.is_null() {
                 (functions.break_close)(iterator);

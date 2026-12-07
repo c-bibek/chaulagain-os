@@ -14,7 +14,7 @@ use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
-use crate::event::{CursorShape, FocusReason, KeyEvent, PointerEvent, ScrollEvent};
+use crate::event::{CursorShape, FocusReason, KeyEvent, PointerEvent, ScrollEvent, TextInputEvent, TextInputState};
 use crate::geometry::{Margins, PointF, RectF, SizeF, Transform};
 use crate::painter::Painter;
 use crate::window::{Window, WindowInner};
@@ -44,6 +44,11 @@ pub struct LayoutHints {
     pub horizontal_alignment: Alignment,
     pub vertical_alignment: Alignment,
     pub margins: Margins,
+    /// An explicit width and height, which a cell layout takes as the
+    /// preferred size only when the implicit size is not positive: a spacer
+    /// 1 wide, not a field 40 high. Negative is unset.
+    pub fallback_width: f64,
+    pub fallback_height: f64,
 }
 
 impl Default for LayoutHints {
@@ -62,6 +67,8 @@ impl Default for LayoutHints {
             horizontal_alignment: Alignment::Default,
             vertical_alignment: Alignment::Default,
             margins: Margins::default(),
+            fallback_width: -1.0,
+            fallback_height: -1.0,
         }
     }
 }
@@ -122,8 +129,25 @@ pub trait View: Any {
         false
     }
 
+    /// Views that edit text take input methods while they have focus.
+    fn accepts_text_input(&self) -> bool {
+        false
+    }
+
+    fn text_input_state(&self) -> TextInputState {
+        TextInputState::default()
+    }
+
+    fn text_input(&self, _event: &TextInputEvent) {}
+
     fn cursor_shape(&self) -> CursorShape {
         self.core().cursor_shape.get()
+    }
+
+    /// The view's cell layout, when it lays its children out as one: a
+    /// layout nested in another fills and takes its children's extents.
+    fn as_cell_layout(&self) -> Option<&crate::cell_layout::CellLayoutCore> {
+        None
     }
 }
 
@@ -164,6 +188,7 @@ pub struct ViewCore {
     cursor_shape: Cell<CursorShape>,
     needs_layout: Cell<bool>,
     descendant_needs_layout: Cell<bool>,
+    text_layout_mode: Cell<Option<crate::text::TextLayoutMode>>,
 }
 
 /// Makes a view: `make` gets the new view's core and builds the view
@@ -230,6 +255,7 @@ impl ViewCore {
             cursor_shape: Cell::new(CursorShape::Default),
             needs_layout: Cell::new(true),
             descendant_needs_layout: Cell::new(false),
+            text_layout_mode: Cell::new(None),
         }
     }
 
@@ -348,6 +374,12 @@ impl ViewCore {
         if self.visible.replace(visible) == visible {
             return;
         }
+        // Hidden, a view keeps neither the focus nor the pointer.
+        if !visible {
+            if let (Some(window), Some(view)) = (self.window_inner(), self.view()) {
+                window.view_removed(&view);
+            }
+        }
         if let Some(parent) = self.parent() {
             parent.core().request_layout();
             parent.core().request_paint();
@@ -369,6 +401,12 @@ impl ViewCore {
         if self.enabled.replace(enabled) == enabled {
             return;
         }
+        // Disabled, a view keeps neither the focus nor the pointer.
+        if !enabled {
+            if let (Some(window), Some(view)) = (self.window_inner(), self.view()) {
+                window.view_removed(&view);
+            }
+        }
         fn notify(view: &Rc<dyn View>) {
             view.enabled_changed();
             for child in view.core().children() {
@@ -379,6 +417,12 @@ impl ViewCore {
             notify(&view);
         }
         self.request_paint();
+        // Views may lay out by it, and a layout looks again at what is
+        // under the pointer.
+        self.request_layout();
+        if let Some(window) = self.window_inner() {
+            window.hover_maybe_changed();
+        }
     }
 
     pub fn opacity(&self) -> f64 {
@@ -481,6 +525,61 @@ impl ViewCore {
         if let (Some(window), Some(view)) = (self.window_inner(), self.view()) {
             window.set_focus_view(Some(view), reason);
         }
+    }
+
+    /// Focus that came from the keyboard, in an active window: what
+    /// controls draw a ring for.
+    pub fn has_visible_focus(&self) -> bool {
+        let Some(window) = self.window_inner() else { return false };
+        self.has_focus() && window.focus_reason() == FocusReason::Keyboard && window.is_active()
+    }
+
+    /// Tells the input method that the view's text input state changed.
+    pub fn update_text_input(&self) {
+        if self.has_focus() {
+            if let Some(window) = self.window_inner() {
+                window.update_text_input();
+            }
+        }
+    }
+
+    /// How the view's text lays out: as its window's, or out of a window as
+    /// the nearest [`ViewCore::set_text_layout_mode`] up the tree says, else
+    /// at scale 1, hinted.
+    pub fn text_layout_mode(&self) -> crate::text::TextLayoutMode {
+        if let Some(window) = self.window() {
+            return crate::text::TextLayoutMode { scale: window.scale(), hinted: window.hinted_text_layout() };
+        }
+        if let Some(mode) = self.text_layout_mode.get() {
+            return mode;
+        }
+        match self.parent() {
+            Some(parent) => parent.core().text_layout_mode(),
+            None => crate::text::TextLayoutMode { scale: 1.0, hinted: true },
+        }
+    }
+
+    /// Text in this tree, while it is in no window, lays out as in a window
+    /// of this mode, so content measures as drawn before its window exists.
+    pub fn set_text_layout_mode(&self, mode: crate::text::TextLayoutMode) {
+        self.text_layout_mode.set(Some(mode));
+        self.invalidate_tree();
+    }
+
+    /// The view and every view under it lay out again: what they measure
+    /// may have changed, as with the window's text layout.
+    pub fn invalidate_tree(&self) {
+        self.needs_layout.set(true);
+        self.descendant_needs_layout.set(true);
+        for child in self.children() {
+            child.core().invalidate_tree();
+        }
+        self.request_layout();
+    }
+
+    /// The view's own enabled flag, whatever its parents'.
+    pub fn is_enabled_itself(&self) -> bool {
+        self.enabled.get()
     }
 
     /// Asks for this view to be laid out again, and those above it to
