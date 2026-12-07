@@ -3,13 +3,20 @@
 
 //! Danphe's base: what every program needs, with or without a window.
 
+pub mod application_bundle;
+pub mod application_registry;
 pub mod desktop_entry;
 pub mod event_loop;
 pub mod file;
 pub mod i18n;
 pub mod idle;
+pub mod language;
 pub mod log;
+pub mod paths;
 pub mod polkit;
+pub mod property_list;
+pub mod secret;
+pub mod settings;
 pub mod signal;
 pub mod users;
 pub mod uuid;

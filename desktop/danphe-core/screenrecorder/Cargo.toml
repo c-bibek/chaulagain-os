@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: 2026 Chaulagain OS
+# SPDX-License-Identifier: BSD-3-Clause
+
+[package]
+name = "danphe-screenrecorder"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.85"
+license = "BSD-3-Clause"
+publish = false
+
+[dependencies]
+danphe-base = { path = "../../danphe-kit/base" }
+libc = "0.2"
+# The compositor's capture protocols: their code generated from the system's
+# protocol files (see build.rs), over the system's libwayland (client_system),
+# which makes and reads the connection and says what goes wrong with it, as
+# it always has. danphe-ui asks for client_system as well, and features are
+# shared in a workspace build, so the recorder states it rather than get it
+# only when built beside a program with a window.
+# With "log", the crates' own messages go to a logger this program does not
+# install: what the shell shows of a failure is the recorder's last line, or
+# libwayland's.
+wayland-client = { version = "0.31", features = ["log"] }
+wayland-backend = { version = "0.3", features = ["client_system", "log"] }
+wayland-scanner = "0.31"
+# The generated code names this; wayland-client has it already.
+bitflags = "2"
+
+[dev-dependencies]
+# A compositor of the test's own, offering the capture protocols the way
+# the real one does.
+wayland-server = "0.31"
+tempfile = "3"

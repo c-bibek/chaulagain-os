@@ -43,7 +43,7 @@ pub struct PointerEvent {
 }
 
 /// A key, by its keysym (see [`crate::keys`]) and the text it types.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 pub struct KeyEvent {
     pub key: u32,
     /// The hardware key, by its evdev code.
@@ -52,6 +52,96 @@ pub struct KeyEvent {
     pub modifiers: Modifiers,
     /// Sent again while held down.
     pub repeat: bool,
+}
+
+// A key typed into a password field is part of the password: its text is
+// left out of debug output and wiped when the event goes.
+impl std::fmt::Debug for KeyEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("KeyEvent")
+            .field("key", &self.key)
+            .field("keycode", &self.keycode)
+            .field("text", &format_args!("({} bytes)", self.text.len()))
+            .field("modifiers", &self.modifiers)
+            .field("repeat", &self.repeat)
+            .finish()
+    }
+}
+
+impl Drop for KeyEvent {
+    fn drop(&mut self) {
+        danphe_base::secret::wipe_string(&mut self.text);
+    }
+}
+
+/// What an input method may assume about a text field, for its
+/// suggestions.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum TextPurpose {
+    #[default]
+    Normal,
+    Password,
+    Number,
+    Email,
+    Url,
+    /// Digits only.
+    Digits,
+}
+
+/// text-input-v3's content hints, its values, as a mask.
+pub type TextHints = u32;
+pub const NO_TEXT_HINT: TextHints = 0;
+pub const COMPLETION_HINT: TextHints = 0x1;
+pub const SPELLCHECK_HINT: TextHints = 0x2;
+pub const AUTO_CAPITALIZATION_HINT: TextHints = 0x4;
+pub const LOWERCASE_HINT: TextHints = 0x8;
+pub const UPPERCASE_HINT: TextHints = 0x10;
+pub const TITLECASE_HINT: TextHints = 0x20;
+pub const HIDDEN_TEXT_HINT: TextHints = 0x40;
+pub const SENSITIVE_DATA_HINT: TextHints = 0x80;
+pub const LATIN_HINT: TextHints = 0x100;
+pub const MULTILINE_HINT: TextHints = 0x200;
+
+/// A text view's state as the input method sees it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TextInputState {
+    /// The text around the cursor; the offsets are UTF-8 bytes into it.
+    pub surrounding_text: String,
+    pub cursor: usize,
+    pub anchor: usize,
+    /// Where the cursor is, in window coordinates, so the candidates show
+    /// by it.
+    pub cursor_rectangle: crate::geometry::RectF,
+    pub purpose: TextPurpose,
+    /// A mask of the hints above.
+    pub hints: TextHints,
+}
+
+/// What an input method sends, applied in this order: the surrounding text
+/// is deleted, the commit inserted at the cursor, then the preedit shown.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextInputEvent {
+    /// UTF-8 bytes before and after the cursor.
+    pub delete_before: u32,
+    pub delete_after: u32,
+    pub commit: String,
+    pub preedit: String,
+    /// UTF-8 bytes into the preedit; negative hides the cursor.
+    pub preedit_cursor_begin: i32,
+    pub preedit_cursor_end: i32,
+}
+
+impl Default for TextInputEvent {
+    fn default() -> Self {
+        TextInputEvent {
+            delete_before: 0,
+            delete_after: 0,
+            commit: String::new(),
+            preedit: String::new(),
+            preedit_cursor_begin: -1,
+            preedit_cursor_end: -1,
+        }
+    }
 }
 
 /// Wheel or touchpad scrolling; positive deltas scroll content up or left.
@@ -73,6 +163,7 @@ pub struct ScrollEvent {
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub enum FocusReason {
     Mouse,
+    /// Tab or Shift+Tab: the focus is drawn.
     Keyboard,
     #[default]
     Other,

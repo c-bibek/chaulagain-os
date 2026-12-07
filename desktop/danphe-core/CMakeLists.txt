@@ -13,13 +13,10 @@ include(GNUInstallDirs)
 include_directories("${CMAKE_CURRENT_SOURCE_DIR}")
 
 add_subdirectory(common)
-add_subdirectory(appruntime)
 add_subdirectory(applicationsfolder)
 add_subdirectory(locales)
 add_subdirectory(privacy)
 add_subdirectory(session)
-add_subdirectory(screenrecorder)
-add_subdirectory(polkit-agent)
 add_subdirectory(danphe-services)
 
 danphe_add_translations(danphe-core SOURCES danphe-services session

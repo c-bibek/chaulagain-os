@@ -13,7 +13,7 @@
 mod block;
 mod context;
 mod fontconfig;
-mod icu;
+pub(crate) mod icu;
 pub mod line_breaks;
 pub mod lines;
 pub mod metrics;
@@ -24,3 +24,15 @@ pub use block::{Elide, FontFamily, LineGeometry, Span, TextAlignment, TextBlock,
 pub use context::{TextContext, TextLayoutMode, TextTarget, VerticalMetrics};
 pub use lines::{AdvanceRule, LineGlyphs, LineWrap, PositionedRun, TextGeometry, TextLineBox};
 pub use metrics::{FontFallback, FontFamilyInfo, FontMetrics, FontSpec, font_families};
+
+/// A POSIX locale name ("de_DE.UTF-8", "sr_RS@latin", "zh_CN") as Danphe
+/// names the locale: its language and territory, the territory filled in
+/// from ICU's likely subtags ("de" is "de_DE"); "C" for C and POSIX.
+pub fn locale_name(posix: &str) -> String {
+    let id: String = posix.split(['.', '@']).next().unwrap_or_default().replace('-', "_");
+    if id.is_empty() || id == "C" || id == "POSIX" {
+        return "C".into();
+    }
+    let name = icu::likely_language_and_territory(&id);
+    if name.is_empty() { "C".into() } else { name }
+}

@@ -1,0 +1,134 @@
+// SPDX-FileCopyrightText: 2026 Chaulagain OS
+// SPDX-License-Identifier: BSD-3-Clause
+
+//! Drives a window as the compositor would, so tests can work views
+//! without one: configures, keyboard focus, keys, the pointer, the input
+//! method, and the window drawn into an image. Positions are in window
+//! coordinates.
+
+use skia_safe as sk;
+
+use crate::event::{CursorShape, KeyEvent, Modifiers, MouseButton, NO_MODIFIER, TextInputEvent};
+use crate::geometry::{PointF, SizeF};
+use crate::painter::Painter;
+use crate::view;
+use crate::wayland::{SurfaceEvent, SurfaceHandler, WindowStates};
+use crate::window::Window;
+
+pub struct TestInput;
+
+impl TestInput {
+    fn send(window: &Window, event: SurfaceEvent) {
+        window.inner().surface_event(event);
+    }
+
+    /// A configure from the compositor; a zero size leaves the choice to
+    /// the window.
+    pub fn configure(window: &Window, width: i32, height: i32, states: WindowStates) {
+        Self::send(window, SurfaceEvent::Configure { width, height, states });
+    }
+
+    /// The compositor's preferred scale.
+    pub fn set_scale(window: &Window, scale: f64) {
+        Self::send(window, SurfaceEvent::Scale(scale));
+    }
+
+    pub fn set_keyboard_focus(window: &Window, focused: bool) {
+        Self::send(window, if focused { SurfaceEvent::KeyboardEnter } else { SurfaceEvent::KeyboardLeave });
+    }
+
+    /// The pointer coming in over the window.
+    pub fn enter_pointer(window: &Window, position: PointF) {
+        Self::send(window, SurfaceEvent::PointerEnter(position));
+    }
+
+    /// The pointer's look the window last asked for: none since the pointer
+    /// came in, until it asks.
+    pub fn cursor_shape(window: &Window) -> Option<CursorShape> {
+        window.inner().last_cursor_shape()
+    }
+
+    pub fn move_pointer(window: &Window, position: PointF) {
+        Self::send(window, SurfaceEvent::PointerMotion(position));
+    }
+
+    pub fn leave_pointer(window: &Window) {
+        Self::send(window, SurfaceEvent::PointerLeave);
+    }
+
+    pub fn press(window: &Window, position: PointF, button: MouseButton) {
+        Self::move_pointer(window, position);
+        Self::send(window, SurfaceEvent::PointerButton { button, pressed: true, serial: 1 });
+    }
+
+    pub fn release(window: &Window, position: PointF, button: MouseButton) {
+        Self::move_pointer(window, position);
+        Self::send(window, SurfaceEvent::PointerButton { button, pressed: false, serial: 1 });
+    }
+
+    pub fn click(window: &Window, position: PointF, button: MouseButton) {
+        Self::press(window, position, button);
+        Self::release(window, position, button);
+    }
+
+    pub fn press_key(window: &Window, event: KeyEvent) {
+        Self::send(window, SurfaceEvent::Key { event, pressed: true });
+    }
+
+    pub fn release_key(window: &Window, event: KeyEvent) {
+        Self::send(window, SurfaceEvent::Key { event, pressed: false });
+    }
+
+    /// A press and a release.
+    pub fn type_key(window: &Window, key: u32, modifiers: Modifiers, text: &str) {
+        let event = KeyEvent { key, keycode: 0, text: text.to_owned(), modifiers, repeat: false };
+        Self::press_key(window, event.clone());
+        Self::release_key(window, event);
+    }
+
+    /// Each character as a key that produces it.
+    pub fn type_text(window: &Window, text: &str) {
+        for c in text.chars() {
+            let key = if c.is_ascii() { c as u32 } else { 0 };
+            Self::type_key(window, key, NO_MODIFIER, &c.to_string());
+        }
+    }
+
+    /// As an input method sends it to the focused view.
+    pub fn input_method(window: &Window, event: TextInputEvent) {
+        Self::send(window, SurfaceEvent::TextInput(event));
+    }
+
+    /// The compositor asking the window to close, as its close control or
+    /// a shortcut does.
+    pub fn request_close(window: &Window) {
+        Self::send(window, SurfaceEvent::CloseRequested);
+    }
+
+    /// Lays the window out as a frame would.
+    pub fn layout(window: &Window) {
+        window.inner().layout_for_test();
+    }
+
+    /// The window's content drawn at `scale` into an image of its size,
+    /// over its background colour, as a frame draws it.
+    pub fn grab(window: &Window, scale: f64) -> sk::Image {
+        Self::layout(window);
+        let size: SizeF = window.size();
+        let width = (size.width * scale).round().max(1.0) as i32;
+        let height = (size.height * scale).round().max(1.0) as i32;
+        let mut surface = sk::surfaces::raster_n32_premul((width, height)).expect("a raster surface");
+        let background = window.background_color();
+        surface.canvas().clear(sk::Color::from_argb(background.a, background.r, background.g, background.b));
+        if let Some(content) = window.content_view() {
+            let mut painter = Painter::new(surface.canvas(), scale);
+            view::paint_tree(&content, &mut painter);
+        }
+        surface.image_snapshot()
+    }
+
+    /// The states of an active, focused window.
+    pub fn active_states() -> WindowStates {
+        WindowStates { activated: true, ..WindowStates::default() }
+    }
+}
