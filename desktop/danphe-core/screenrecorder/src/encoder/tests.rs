@@ -484,6 +484,49 @@ fn replaced_buffers_lose_their_imports() {
     assert_eq!(probe(&path).size, Size::new(320, 240));
 }
 
+// DMA-BUF frames come out as they look: converted on the GPU where its test
+// frame comes out as the video declares, else, once the encoder asks for
+// shared memory, from the same frames there. Never an empty frame.
+#[test]
+fn dmabuf_frames_keep_their_colours() {
+    let mut gpu = RenderNode::new();
+    if !gpu.is_valid() {
+        eprintln!("skipped: no render node to allocate DMA-BUFs on");
+        return;
+    }
+
+    let (_directory, folder) = directory();
+    let path = folder.join("white.mp4");
+    let mut encoder = Encoder::new();
+    let reports = watch(&mut encoder);
+    encoder.open(&path, false);
+
+    let size = Size::new(320, 240);
+    let buffers = [gpu.allocate(size), gpu.allocate(size), gpu.allocate(size)];
+    assert!(buffers.iter().all(|buffer| buffer.is_valid() && crate::gpu_pattern::fill(buffer, 0xffff_ffff)));
+    let mut white = Image::allocate(size.width, size.height);
+    fill(&mut white, 0xffff_ffff);
+    for i in 0..6 {
+        let presented_ns = ORIGIN_NS + i as i64 * FRAME_NS;
+        if reports.lock().unwrap().needs_shared_memory == 0 {
+            encoder.encode_dmabuf(&buffers[i % 3], RENDER_NODE, Rect::from_size(size), presented_ns, i as i32 % 3);
+        } else {
+            encoder.encode_video(&white, white.rect(), presented_ns, -1);
+        }
+    }
+    encoder.finish(ORIGIN_NS + 6 * FRAME_NS);
+
+    assert_finished_well(&reports);
+    let on_gpu = reports.lock().unwrap().needs_shared_memory == 0;
+    eprintln!("frames {}", if on_gpu { "converted on the GPU" } else { "in shared memory" });
+    let luma = last_luma(&path);
+    assert_eq!((luma.width, luma.height), (320, 240));
+    // White, in video range: 235.
+    for (x, y) in [(10, 10), (160, 120), (310, 230)] {
+        assert!((luma.at(x, y) as i32 - 235).abs() <= 8, "{} at {x},{y}", luma.at(x, y));
+    }
+}
+
 #[test]
 fn video_sizes_are_even_and_within_bounds() {
     assert_eq!(video_size(&Rect::new(0, 0, 201, 151)), Size::new(200, 150));

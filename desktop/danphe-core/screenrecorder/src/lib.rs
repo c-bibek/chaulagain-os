@@ -16,6 +16,7 @@ pub mod cli;
 pub mod encoder;
 pub mod ffi;
 pub mod geometry;
+pub mod gpu_pattern;
 pub mod image;
 pub mod options;
 pub mod recorder;

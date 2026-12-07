@@ -364,7 +364,7 @@ fn node_for(device: libc::dev_t) -> String {
 // for a buffer allocated linear by flag, as some kernel drivers do; only the
 // flag form makes one. Some backends also refuse the modifier form for LINEAR
 // itself.
-fn allocate_bo(gbm: *mut gbm_device, size: Size, format: u32, modifier: u64) -> *mut gbm_bo {
+pub(crate) fn allocate_bo(gbm: *mut gbm_device, size: Size, format: u32, modifier: u64) -> *mut gbm_bo {
     let (width, height) = (size.width as u32, size.height as u32);
     // SAFETY: an open GBM device; the modifier lives through the call.
     unsafe {

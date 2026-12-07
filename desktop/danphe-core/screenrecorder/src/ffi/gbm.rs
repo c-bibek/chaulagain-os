@@ -29,6 +29,12 @@ pub const DRM_FORMAT_ARGB8888: u32 = fourcc(b"AR24");
 pub const DRM_FORMAT_MOD_LINEAR: u64 = 0;
 pub const DRM_FORMAT_MOD_INVALID: u64 = 0x00ff_ffff_ffff_ffff;
 
+// <linux/dma-buf.h>: the CPU's access to a mapped DMA-BUF, begun and ended.
+pub const DMA_BUF_IOCTL_SYNC: libc::Ioctl = libc::_IOW::<u64>(b'b' as u32, 0);
+pub const DMA_BUF_SYNC_WRITE: u64 = 2;
+pub const DMA_BUF_SYNC_START: u64 = 0;
+pub const DMA_BUF_SYNC_END: u64 = 4;
+
 #[link(name = "gbm")]
 unsafe extern "C" {
     pub fn gbm_create_device(fd: c_int) -> *mut gbm_device;

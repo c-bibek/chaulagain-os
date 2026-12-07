@@ -72,6 +72,63 @@ pub struct VASurfaceAttrib {
     pub value: VAGenericValue,
 }
 
+impl VASurfaceAttrib {
+    /// Every field zero, for libva to fill.
+    pub fn zeroed() -> Self {
+        // SAFETY: integers and a union of integers and pointers, for all of
+        // which zero bytes are a valid value.
+        unsafe { std::mem::zeroed() }
+    }
+}
+
+/// An import of the older DRM PRIME kind: one descriptor per buffer.
+#[repr(C)]
+pub struct VASurfaceAttribExternalBuffers {
+    pub pixel_format: u32,
+    pub width: u32,
+    pub height: u32,
+    pub data_size: u32,
+    pub num_planes: u32,
+    pub pitches: [u32; 4],
+    pub offsets: [u32; 4],
+    pub buffers: *mut usize,
+    pub num_buffers: u32,
+    pub flags: u32,
+    pub private_data: *mut c_void,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct VAImageFormat {
+    pub fourcc: u32,
+    pub byte_order: u32,
+    pub bits_per_pixel: u32,
+    pub depth: u32,
+    pub red_mask: u32,
+    pub green_mask: u32,
+    pub blue_mask: u32,
+    pub alpha_mask: u32,
+    pub va_reserved: [u32; 4],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct VAImage {
+    pub image_id: VAGenericID,
+    pub format: VAImageFormat,
+    pub buf: VABufferID,
+    pub width: u16,
+    pub height: u16,
+    pub data_size: u32,
+    pub num_planes: u32,
+    pub pitches: [u32; 3],
+    pub offsets: [u32; 3],
+    pub num_palette_entries: i32,
+    pub entry_bytes: i32,
+    pub component_order: [i8; 4],
+    pub va_reserved: [u32; 4],
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub struct VARectangle {
@@ -137,11 +194,15 @@ const fn fourcc(code: &[u8; 4]) -> u32 {
 
 pub const VA_FOURCC_BGRA: u32 = fourcc(b"BGRA");
 pub const VA_FOURCC_BGRX: u32 = fourcc(b"BGRX");
+pub const VA_FOURCC_NV12: u32 = fourcc(b"NV12");
+pub const VA_LSB_FIRST: u32 = 1;
+pub const VASurfaceAttribPixelFormat: c_int = 1;
 pub const VASurfaceAttribMemoryType: c_int = 6;
 pub const VASurfaceAttribExternalBufferDescriptor: c_int = 7;
 pub const VA_SURFACE_ATTRIB_SETTABLE: u32 = 2;
 pub const VAGenericValueTypeInteger: c_int = 1;
 pub const VAGenericValueTypePointer: c_int = 3;
+pub const VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME: i32 = 0x2000_0000;
 pub const VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME_2: i32 = 0x4000_0000;
 pub const VA_RT_FORMAT_RGB32: c_uint = 0x0002_0000;
 pub const VAProfileNone: c_int = -1;
@@ -210,4 +271,30 @@ unsafe extern "C" {
     pub fn vaEndPicture(display: VADisplay, context: VAContextID) -> VAStatus;
     pub fn vaSyncSurface(display: VADisplay, target: VASurfaceID) -> VAStatus;
     pub fn vaQuerySurfaceStatus(display: VADisplay, target: VASurfaceID, status: *mut c_int) -> VAStatus;
+    pub fn vaQuerySurfaceAttributes(
+        display: VADisplay,
+        config: VAConfigID,
+        attributes: *mut VASurfaceAttrib,
+        attribute_count: *mut c_uint,
+    ) -> VAStatus;
+    pub fn vaDeriveImage(display: VADisplay, surface: VASurfaceID, image: *mut VAImage) -> VAStatus;
+    pub fn vaCreateImage(
+        display: VADisplay,
+        format: *mut VAImageFormat,
+        width: c_int,
+        height: c_int,
+        image: *mut VAImage,
+    ) -> VAStatus;
+    pub fn vaGetImage(
+        display: VADisplay,
+        surface: VASurfaceID,
+        x: c_int,
+        y: c_int,
+        width: c_uint,
+        height: c_uint,
+        image: VAGenericID,
+    ) -> VAStatus;
+    pub fn vaMapBuffer(display: VADisplay, buffer: VABufferID, data: *mut *mut c_void) -> VAStatus;
+    pub fn vaUnmapBuffer(display: VADisplay, buffer: VABufferID) -> VAStatus;
+    pub fn vaDestroyImage(display: VADisplay, image: VAGenericID) -> VAStatus;
 }
