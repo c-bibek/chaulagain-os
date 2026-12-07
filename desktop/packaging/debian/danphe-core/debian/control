@@ -2,11 +2,13 @@ Source: danphe-core
 Section: devel
 Priority: optional
 Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
-Build-Depends: cmake (>= 3.22),
+Build-Depends: cargo,
+               cmake (>= 3.22),
                debhelper-compat (= 13),
                danphe-toolkit,
                danphe-framework,
                pkg-config,
+               rustc,
                libwayland-bin,
                libwayland-dev,
                wayland-protocols (>= 1.39),

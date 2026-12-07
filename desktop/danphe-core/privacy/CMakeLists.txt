@@ -1,26 +1,12 @@
+# The privacy service is Rust (Cargo.toml here), built by cargo beside
+# CMake; CMake installs its bus, systemd, polkit and udev files.
+# org.danphe.Privacy.xml describes its interface for the programs that call
+# it.
 project(danphe-privacy)
-set(TARGET danphe-privacy)
-
-set(SOURCES
-    captureswitches.cpp
-    captureswitches.h
-    main.cpp
-    privacyservice.cpp
-    privacyservice.h
-    usbcameras.cpp
-    usbcameras.h
-)
-
-add_executable(${TARGET} ${SOURCES})
-target_link_libraries(${TARGET}
-    Danphe::ToolkitBase
-    danphe-core-common
-)
 
 configure_file(org.danphe.Privacy.service.in org.danphe.Privacy.service @ONLY)
 configure_file(danphe-privacy.service.in danphe-privacy.service @ONLY)
 
-install(TARGETS ${TARGET} DESTINATION ${CMAKE_INSTALL_LIBEXECDIR})
 install(FILES org.danphe.Privacy.conf DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/dbus-1/system.d)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/org.danphe.Privacy.service
         DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/dbus-1/system-services)
