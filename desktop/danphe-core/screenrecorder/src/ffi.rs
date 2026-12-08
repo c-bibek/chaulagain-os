@@ -153,6 +153,24 @@ mod tests {
         c!("VA_INVALID_ID", VA_INVALID_ID);
         c!("VA_STATUS_SUCCESS", VA_STATUS_SUCCESS);
         c!("VASurfaceReady", VASurfaceReady);
+        o!(
+            "VASurfaceAttribExternalBuffers",
+            VASurfaceAttribExternalBuffers,
+            pitches,
+            offsets,
+            buffers,
+            num_buffers,
+            flags,
+            private_data
+        );
+        s!("VASurfaceAttribExternalBuffers", VASurfaceAttribExternalBuffers);
+        o!("VAImage", VAImage, format, buf, width, height, data_size, num_planes, pitches, offsets, component_order);
+        s!("VAImage", VAImage);
+        s!("VAImageFormat", VAImageFormat);
+        c!("VASurfaceAttribPixelFormat", VASurfaceAttribPixelFormat);
+        c!("VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME", VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME);
+        c!("VA_FOURCC_NV12", VA_FOURCC_NV12);
+        c!("VA_LSB_FIRST", VA_LSB_FIRST);
 
         c!("GBM_BO_USE_RENDERING", GBM_BO_USE_RENDERING);
         c!("GBM_BO_USE_LINEAR", GBM_BO_USE_LINEAR);
@@ -160,6 +178,10 @@ mod tests {
         c!("DRM_FORMAT_ARGB8888", DRM_FORMAT_ARGB8888);
         c!("DRM_FORMAT_MOD_LINEAR", DRM_FORMAT_MOD_LINEAR);
         c!("DRM_FORMAT_MOD_INVALID", DRM_FORMAT_MOD_INVALID);
+        c!("DMA_BUF_IOCTL_SYNC", DMA_BUF_IOCTL_SYNC);
+        c!("DMA_BUF_SYNC_WRITE", DMA_BUF_SYNC_WRITE);
+        c!("DMA_BUF_SYNC_START", DMA_BUF_SYNC_START);
+        c!("DMA_BUF_SYNC_END", DMA_BUF_SYNC_END);
 
         o!("struct pw_stream_events", pw_stream_events, process);
         s!("struct pw_stream_events", pw_stream_events);

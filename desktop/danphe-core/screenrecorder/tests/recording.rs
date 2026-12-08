@@ -961,8 +961,10 @@ fn probe(path: &Path) -> Video {
     }
     if let Some(report) = std::env::var_os("DANPHE_TEST_REPORT") {
         let name = path.file_name().unwrap().to_string_lossy();
+        // Black, in video range, is 16: a mean near it says the frames are empty.
+        let luma = last_luma(path).map_or("none".to_owned(), |(_, mean)| format!("{mean:.0}"));
         let line = format!(
-            "{name}\t{}\tvideo {} {}x{} codec {} frames {} duration {:.2}\taudio {} codec {} rate {} duration {:.2}\tencoder {}\n",
+            "{name}\t{}\tvideo {} {}x{} codec {} frames {} duration {:.2}\taudio {} codec {} rate {} duration {:.2}\tencoder {}\tluma {luma}\n",
             video.container,
             video.video_streams,
             video.size.0,
@@ -1460,10 +1462,12 @@ fn last_luma(path: &Path) -> Option<(u8, f64)> {
 }
 
 // Frames on the GPU, where DANPHE_TEST_RENDER_NODE names a render node
-// whose driver converts and encodes with VA-API: the compositor's DMA-BUFs
-// go to the encoder without a copy.
+// whose driver encodes with VA-API: the compositor's DMA-BUFs go to the
+// encoder without a copy when the GPU converts them as the video declares,
+// and come in shared memory, still into VA-API, when it does not. Either
+// way the recording shows what was on the screen, never an empty frame.
 #[test]
-fn dmabufs_stay_on_the_gpu() {
+fn dmabufs_are_recorded_as_they_look() {
     let Some((_, device)) = render_node() else {
         eprintln!("skipped: DANPHE_TEST_RENDER_NODE names no render node");
         return;
@@ -1473,18 +1477,27 @@ fn dmabufs_stay_on_the_gpu() {
     let script = Script { dmabuf_device: Some(device), solid: Some(0xffff_ffff), ..Script::default() };
     let finished = record(&["--output", OUTPUT, file.to_str().unwrap()], script, 1.0);
     assert_eq!(finished.code, Some(0), "{}", finished.stderr);
-    assert_eq!(
-        finished.own_errors(),
-        "danphe.recorder: encoding with h264_vaapi at 640x400\ndanphe.recorder: converting frames on the GPU\n"
-    );
-    assert_eq!(finished.report.sessions, 1);
+    let errors = finished.own_errors();
+    let lines: Vec<&str> = errors.lines().collect();
+    assert_eq!(lines[0], "danphe.recorder: encoding with h264_vaapi at 640x400", "{errors}");
+    if finished.report.sessions == 1 {
+        assert_eq!(lines[1..], ["danphe.recorder: converting frames on the GPU"], "{errors}");
+    } else {
+        // The GPU's test frame came out wrong: frames in shared memory.
+        assert_eq!(finished.report.sessions, 2, "{errors}");
+        assert_eq!(lines.len(), 3, "{errors}");
+        assert!(lines[1].starts_with("danphe.recorder: warning: "), "{errors}");
+        assert!(lines[1].ends_with("capturing into shared memory"), "{errors}");
+        assert_eq!(format!("{}\n", lines[2]), encoding("640x400"));
+    }
     assert!(finished.report.frames >= 5, "{:?}", finished.report);
     let video = probe(&file);
     assert_eq!((video.codec, video.size), (AV_CODEC_ID_H264, (640, 400)));
     assert_eq!(video.encoder, "not libx264 (VA-API)");
-    // White, in video range.
-    let luma = last_middle_luma(&file).unwrap();
-    assert!(luma > 200, "{luma}");
+    // White, in video range: 235, all over.
+    let (middle, mean) = last_luma(&file).unwrap();
+    assert!((middle as i32 - 235).abs() <= 8, "{middle}");
+    assert!((mean - 235.0).abs() <= 8.0, "{mean}");
     assert_only(folder.path(), "gpu.mp4");
 }
 
@@ -1496,12 +1509,13 @@ fn a_region_of_dmabufs_is_cropped_on_the_gpu() {
     };
     let folder = folder();
     let file = folder.path().join("region.mp4");
-    let script = Script { dmabuf_device: Some(device), solid: Some(0xff20_2020), ..Script::default() };
+    let script = Script { dmabuf_device: Some(device), solid: Some(0xff80_8080), ..Script::default() };
     let finished = record(&["--output", OUTPUT, "--region", "11,21,201,151", file.to_str().unwrap()], script, 0.5);
     assert_eq!(finished.code, Some(0), "{}", finished.stderr);
     assert_eq!(probe(&file).size, (200, 150));
+    // Mid-grey, in video range: 126; an empty frame is 16 or less.
     let luma = last_middle_luma(&file).unwrap();
-    assert!(luma < 60, "{luma}");
+    assert!((luma as i32 - 126).abs() <= 8, "{luma}");
 }
 
 #[test]
@@ -1533,6 +1547,10 @@ fn resized_dmabufs_keep_the_first_size() {
     let finished = record(&["--output", OUTPUT, file.to_str().unwrap()], script, 0.8);
     assert_eq!(finished.code, Some(0), "{}", finished.stderr);
     assert!(finished.report.frames > 6, "{:?}", finished.report);
-    assert!(finished.own_errors().contains("converting frames on the GPU"), "{}", finished.stderr);
+    let errors = finished.own_errors();
+    assert!(
+        errors.contains("converting frames on the GPU") || errors.contains("capturing into shared memory"),
+        "{errors}"
+    );
     assert_eq!(probe(&file).size, (640, 400));
 }

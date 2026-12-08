@@ -4,7 +4,9 @@
 //! H.264 (VA-API, else x264) and AAC into an MP4. Every call runs on the
 //! caller's thread, and so do the callbacks. Frames keep the compositor's
 //! times; later sizes are letterboxed into the first one. DMA-BUF frames
-//! stay on the GPU: VA-API crops and converts them for the encoder.
+//! stay on the GPU, where VA-API crops and converts them for the encoder,
+//! once a test frame shows it converts them as the video declares; else
+//! they have to come in shared memory.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::ffi::{CStr, CString};
@@ -15,9 +17,10 @@ use std::ptr;
 use libc::{c_int, c_void};
 
 use crate::ffi::ffmpeg::*;
-use crate::ffi::gbm::DRM_FORMAT_ARGB8888;
+use crate::ffi::gbm::{DRM_FORMAT_ARGB8888, DRM_FORMAT_MOD_INVALID, DRM_FORMAT_MOD_LINEAR};
 use crate::ffi::va::*;
 use crate::geometry::{Rect, Size};
+use crate::gpu_pattern::{COLOURS, TestPattern};
 use crate::image::{DmaBuf, Image};
 
 pub const SAMPLE_RATE: i32 = 48000;
@@ -39,6 +42,10 @@ const X264_CRF: &CStr = c"18";
 // Enough surfaces for what the encoder holds on to, the frame waiting for its
 // duration and the one being converted.
 const SURFACE_POOL: c_int = 16;
+// The luma the video declares for the test pattern's white, red and black
+// (BT.709, video range), and how far the GPU's conversion may stray from it.
+const DECLARED_LUMA: [i32; 3] = [235, 63, 16];
+const LUMA_TOLERANCE: i32 = 8;
 
 static SILENCE: [f32; SILENCE_CHUNK as usize] = [0.0; SILENCE_CHUNK as usize];
 
@@ -82,6 +89,30 @@ fn video_size(crop: &Rect) -> Size {
     size
 }
 
+/// How DMA-BUFs are imported as VA-API surfaces: DRM PRIME 2 describes
+/// the buffer's layout with its modifier, the older DRM PRIME does not.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Import {
+    Prime2,
+    Prime,
+}
+
+fn attribute(kind: c_int, value: i32) -> VASurfaceAttrib {
+    VASurfaceAttrib {
+        kind,
+        flags: VA_SURFACE_ATTRIB_SETTABLE,
+        value: VAGenericValue { kind: VAGenericValueTypeInteger, value: VAGenericValueUnion { i: value } },
+    }
+}
+
+fn pointer_attribute(kind: c_int, pointer: *mut c_void) -> VASurfaceAttrib {
+    VASurfaceAttrib {
+        kind,
+        flags: VA_SURFACE_ATTRIB_SETTABLE,
+        value: VAGenericValue { kind: VAGenericValueTypePointer, value: VAGenericValueUnion { p: pointer } },
+    }
+}
+
 /// What the encoder reports; each is called on the encoder's thread.
 #[derive(Default)]
 pub struct Callbacks {
@@ -115,6 +146,10 @@ pub struct Encoder {
     display: VADisplay,
     vpp_config: VAConfigID,
     vpp_context: VAContextID,
+    /// How DMA-BUFs go into surfaces here.
+    import: Import,
+    /// The GPU path was tried, and did not open.
+    gpu_refused: bool,
     /// Capture buffer id -> the VA surface it was imported as.
     imported: BTreeMap<i32, VASurfaceID>,
     fit_changed: bool,
@@ -166,6 +201,8 @@ impl Encoder {
             display: ptr::null_mut(),
             vpp_config: 0,
             vpp_context: 0,
+            import: Import::Prime2,
+            gpu_refused: false,
             imported: BTreeMap::new(),
             fit_changed: false,
             fifo: ptr::null_mut(),
@@ -252,12 +289,18 @@ impl Encoder {
         }
 
         if self.origin_ns < 0 {
-            // The GPU path is only tried once, on the first frame; without it
-            // the frames have to come in shared memory.
-            let opened = self.open_video(video_size(&crop), node).is_ok()
+            // The GPU path is only tried once, on the first frame, and only
+            // taken when the GPU converts a test frame as the video declares;
+            // without it the frames have to come in shared memory, and those
+            // still on their way on the GPU are turned back as they come.
+            let opened = !self.gpu_refused
+                && self.open_video(video_size(&crop), node).is_ok()
                 && self.open_vpp()
+                && self.choose_import(dmabuf)
+                && self.gpu_converts_as_declared(dmabuf, node)
                 && self.convert_dmabuf(dmabuf, buffer, crop);
             if !opened {
+                self.gpu_refused = true;
                 self.close_video();
                 self.frame_done(buffer);
                 if let Some(callback) = self.callbacks.needs_shared_memory.as_mut() {
@@ -557,17 +600,217 @@ impl Encoder {
                 return false;
             }
         }
+        true
+    }
+
+    /// The memory types the video processing config takes surfaces in, as
+    /// the driver reports them; None when it reports none.
+    fn memory_types(&self) -> Option<i32> {
+        let mut count: libc::c_uint = 0;
+        // SAFETY: the encoder's display and config; the first call only
+        // counts, the second fills `count` attributes.
+        unsafe {
+            if vaQuerySurfaceAttributes(self.display, self.vpp_config, ptr::null_mut(), &mut count) != VA_STATUS_SUCCESS
+            {
+                return None;
+            }
+            let mut attributes = vec![VASurfaceAttrib::zeroed(); count as usize];
+            if vaQuerySurfaceAttributes(self.display, self.vpp_config, attributes.as_mut_ptr(), &mut count)
+                != VA_STATUS_SUCCESS
+            {
+                return None;
+            }
+            attributes.truncate(count as usize);
+            attributes
+                .iter()
+                .find(|attribute| attribute.kind == VASurfaceAttribMemoryType)
+                .map(|attribute| attribute.value.value.i)
+        }
+    }
+
+    /// How DMA-BUFs go into surfaces, by what the driver says it takes:
+    /// DRM PRIME 2, with the buffer's modifier, else the older DRM PRIME
+    /// for a buffer without one. A driver may accept a kind it does not
+    /// take, and make an empty surface of it.
+    fn choose_import(&mut self, dmabuf: &DmaBuf) -> bool {
+        let Some(kinds) = self.memory_types() else {
+            self.import = Import::Prime2;
+            return true;
+        };
+        let untiled = dmabuf.modifier == DRM_FORMAT_MOD_LINEAR || dmabuf.modifier == DRM_FORMAT_MOD_INVALID;
+        if kinds & VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME_2 != 0 {
+            self.import = Import::Prime2;
+        } else if kinds & VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME != 0 && untiled {
+            self.import = Import::Prime;
+        } else {
+            warning!("VA-API takes no DMA-BUFs of this kind here, capturing into shared memory");
+            return false;
+        }
+        true
+    }
+
+    /// Converts buffers of known colours, allocated and imported as frames
+    /// will be, and reads the results back: a driver may make an empty
+    /// surface of a buffer, or convert to other levels than the video
+    /// declares (BT.709, video range), and its frames would be wrong.
+    fn gpu_converts_as_declared(&mut self, dmabuf: &DmaBuf, node: &str) -> bool {
+        let Some(pattern) = TestPattern::new(node, self.size, dmabuf.format, dmabuf.modifier) else {
+            warning!("cannot check the GPU's conversion of frames, capturing into shared memory");
+            return false;
+        };
+        let mut source = self.import(&pattern.dmabuf);
+        if source == VA_INVALID_SURFACE {
+            warning!("VA-API cannot import a DMA-BUF here, capturing into shared memory");
+            return false;
+        }
+        // Painted after the import, as the compositor paints its buffers.
+        let mut luma = [0; 3];
+        let mut read = true;
+        for (found, colour) in luma.iter_mut().zip(COLOURS) {
+            match pattern.fill(colour).then(|| self.convert_and_read(source)).flatten() {
+                Some(value) => *found = value,
+                None => read = false,
+            }
+        }
+        // SAFETY: the surface imported above, no longer used.
+        unsafe { vaDestroySurfaces(self.display, &mut source, 1) };
+        drop(pattern);
+
+        if !read {
+            warning!("cannot read the GPU's conversion of frames back, capturing into shared memory");
+            return false;
+        }
+        if luma.iter().zip(DECLARED_LUMA).any(|(&found, declared)| (found - declared).abs() > LUMA_TOLERANCE) {
+            let [white, red, black] = luma;
+            let [declared_white, declared_red, declared_black] = DECLARED_LUMA;
+            warning!(
+                "the GPU converts white, red and black to luma {white}, {red} and {black}, not {declared_white}, \
+                 {declared_red} and {declared_black}: capturing into shared memory"
+            );
+            return false;
+        }
         info!("converting frames on the GPU");
         true
+    }
+
+    /// `source` converted into a frame of the video's pool, and the mean
+    /// luma of the frame's middle row.
+    fn convert_and_read(&self, source: VASurfaceID) -> Option<i32> {
+        let whole = Rect::from_size(self.size);
+        // SAFETY: the open VA-API video context and its frames; the image
+        // is mapped while it is read, within its luma plane.
+        unsafe {
+            let mut frame = av_frame_alloc();
+            if frame.is_null() {
+                return None;
+            }
+            let mut luma = None;
+            if av_hwframe_get_buffer((*self.video).hw_frames_ctx, frame, 0) >= 0 {
+                let target = (*frame).data[3] as usize as VASurfaceID;
+                let mut image = VAImage { image_id: VA_INVALID_ID, ..VAImage::default() };
+                if self.process(source, whole, whole, target) && self.image_of(target, &mut image) {
+                    let mut bits: *mut c_void = ptr::null_mut();
+                    if vaMapBuffer(self.display, image.buf, &mut bits) == VA_STATUS_SUCCESS && !bits.is_null() {
+                        let start =
+                            image.offsets[0] as usize + (self.size.height / 2) as usize * image.pitches[0] as usize;
+                        let row = std::slice::from_raw_parts(bits.cast::<u8>().add(start), self.size.width as usize);
+                        luma = Some(row.iter().map(|&value| value as i32).sum::<i32>() / self.size.width);
+                        vaUnmapBuffer(self.display, image.buf);
+                    }
+                }
+                if image.image_id != VA_INVALID_ID {
+                    vaDestroyImage(self.display, image.image_id);
+                }
+            }
+            av_frame_free(&mut frame);
+            luma
+        }
+    }
+
+    /// An image of `surface`'s pixels: the surface's own memory where the
+    /// driver lends it, else a copy.
+    fn image_of(&self, surface: VASurfaceID, image: &mut VAImage) -> bool {
+        // SAFETY: the encoder's display and a surface of its pool; the image
+        // is the caller's to destroy.
+        unsafe {
+            if vaDeriveImage(self.display, surface, image) == VA_STATUS_SUCCESS {
+                return true;
+            }
+            image.image_id = VA_INVALID_ID;
+            let mut format = VAImageFormat {
+                fourcc: VA_FOURCC_NV12,
+                byte_order: VA_LSB_FIRST,
+                bits_per_pixel: 12,
+                ..VAImageFormat::default()
+            };
+            if vaCreateImage(self.display, &mut format, self.size.width, self.size.height, image) != VA_STATUS_SUCCESS {
+                image.image_id = VA_INVALID_ID;
+                return false;
+            }
+            vaGetImage(self.display, surface, 0, 0, self.size.width as u32, self.size.height as u32, image.image_id)
+                == VA_STATUS_SUCCESS
+        }
     }
 
     fn import_surface(&mut self, dmabuf: &DmaBuf, buffer: i32) -> VASurfaceID {
         if let Some(&surface) = self.imported.get(&buffer) {
             return surface;
         }
+        let surface = self.import(dmabuf);
+        if surface != VA_INVALID_SURFACE {
+            self.imported.insert(buffer, surface);
+        }
+        surface
+    }
+
+    /// A surface of `dmabuf`'s pixels, imported the chosen way.
+    fn import(&self, dmabuf: &DmaBuf) -> VASurfaceID {
+        let fourcc = if dmabuf.format == DRM_FORMAT_ARGB8888 { VA_FOURCC_BGRA } else { VA_FOURCC_BGRX };
+        // SAFETY: the buffer's descriptor, open while it is imported.
+        let size = unsafe { libc::lseek(dmabuf.fd, 0, libc::SEEK_END) } as u32;
+        let mut surface = VA_INVALID_SURFACE;
+        if self.import == Import::Prime {
+            let mut handle = dmabuf.fd as usize;
+            let mut external = VASurfaceAttribExternalBuffers {
+                pixel_format: fourcc,
+                width: dmabuf.size.width as u32,
+                height: dmabuf.size.height as u32,
+                data_size: size,
+                num_planes: 1,
+                pitches: [dmabuf.stride, 0, 0, 0],
+                offsets: [dmabuf.offset, 0, 0, 0],
+                buffers: &mut handle,
+                num_buffers: 1,
+                flags: 0,
+                private_data: ptr::null_mut(),
+            };
+            let mut attributes = [
+                attribute(VASurfaceAttribMemoryType, VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME),
+                pointer_attribute(
+                    VASurfaceAttribExternalBufferDescriptor,
+                    (&mut external as *mut VASurfaceAttribExternalBuffers).cast(),
+                ),
+                attribute(VASurfaceAttribPixelFormat, fourcc as i32),
+            ];
+            // SAFETY: the attributes, the descriptor and the handle they
+            // point to live through the call; the surface id is ours to fill.
+            let status = unsafe {
+                vaCreateSurfaces(
+                    self.display,
+                    VA_RT_FORMAT_RGB32,
+                    external.width,
+                    external.height,
+                    &mut surface,
+                    1,
+                    attributes.as_mut_ptr(),
+                    attributes.len() as u32,
+                )
+            };
+            return if status == VA_STATUS_SUCCESS { surface } else { VA_INVALID_SURFACE };
+        }
 
         let mut descriptor = VADRMPRIMESurfaceDescriptor {
-            fourcc: if dmabuf.format == DRM_FORMAT_ARGB8888 { VA_FOURCC_BGRA } else { VA_FOURCC_BGRX },
+            fourcc,
             width: dmabuf.size.width as u32,
             height: dmabuf.size.height as u32,
             num_objects: 1,
@@ -575,8 +818,7 @@ impl Encoder {
             ..Default::default()
         };
         descriptor.objects[0].fd = dmabuf.fd;
-        // SAFETY: the session's descriptor, open while its frame is encoded.
-        descriptor.objects[0].size = unsafe { libc::lseek(dmabuf.fd, 0, libc::SEEK_END) } as u32;
+        descriptor.objects[0].size = size;
         descriptor.objects[0].drm_format_modifier = dmabuf.modifier;
         descriptor.layers[0].drm_format = dmabuf.format;
         descriptor.layers[0].num_planes = 1;
@@ -585,25 +827,12 @@ impl Encoder {
         descriptor.layers[0].pitch[0] = dmabuf.stride;
 
         let mut attributes = [
-            VASurfaceAttrib {
-                kind: VASurfaceAttribMemoryType,
-                flags: VA_SURFACE_ATTRIB_SETTABLE,
-                value: VAGenericValue {
-                    kind: VAGenericValueTypeInteger,
-                    value: VAGenericValueUnion { i: VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME_2 },
-                },
-            },
-            VASurfaceAttrib {
-                kind: VASurfaceAttribExternalBufferDescriptor,
-                flags: VA_SURFACE_ATTRIB_SETTABLE,
-                value: VAGenericValue {
-                    kind: VAGenericValueTypePointer,
-                    value: VAGenericValueUnion { p: (&mut descriptor as *mut VADRMPRIMESurfaceDescriptor).cast() },
-                },
-            },
+            attribute(VASurfaceAttribMemoryType, VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME_2),
+            pointer_attribute(
+                VASurfaceAttribExternalBufferDescriptor,
+                (&mut descriptor as *mut VADRMPRIMESurfaceDescriptor).cast(),
+            ),
         ];
-
-        let mut surface = VA_INVALID_SURFACE;
         // SAFETY: the attributes and the descriptor they point to live
         // through the call; the surface id is ours to fill.
         let status = unsafe {
@@ -621,7 +850,6 @@ impl Encoder {
         if status != VA_STATUS_SUCCESS {
             return VA_INVALID_SURFACE;
         }
-        self.imported.insert(buffer, surface);
         surface
     }
 
@@ -635,28 +863,36 @@ impl Encoder {
             return false;
         }
 
-        // SAFETY: the open VA-API video context, its frames and display;
-        // the parameters and rectangles live through the calls.
+        // SAFETY: the open VA-API video context and its frames.
         unsafe {
             self.pending_hw = av_frame_alloc();
             if self.pending_hw.is_null() || av_hwframe_get_buffer((*self.video).hw_frames_ctx, self.pending_hw, 0) < 0 {
                 return false;
             }
             let target = (*self.pending_hw).data[3] as usize as VASurfaceID;
+            // The capture buffer goes back to the compositor once the GPU has read it.
+            self.process(source, region, self.fit, target)
+        }
+    }
 
-            // The crop, scaled into the video's frame and converted to BT.709 video range.
-            let input = VARectangle {
-                x: region.x() as i16,
-                y: region.y() as i16,
-                width: region.width() as u16,
-                height: region.height() as u16,
-            };
-            let output = VARectangle {
-                x: self.fit.x() as i16,
-                y: self.fit.y() as i16,
-                width: self.fit.width() as u16,
-                height: self.fit.height() as u16,
-            };
+    /// `input` of `source`, scaled into `output` of `target` and converted
+    /// to BT.709 video range; waits for the GPU.
+    fn process(&self, source: VASurfaceID, input: Rect, output: Rect, target: VASurfaceID) -> bool {
+        let input = VARectangle {
+            x: input.x() as i16,
+            y: input.y() as i16,
+            width: input.width() as u16,
+            height: input.height() as u16,
+        };
+        let output = VARectangle {
+            x: output.x() as i16,
+            y: output.y() as i16,
+            width: output.width() as u16,
+            height: output.height() as u16,
+        };
+        // SAFETY: the open video processing context and display; the
+        // parameters and rectangles live through the calls.
+        unsafe {
             let mut parameters = VAProcPipelineParameterBuffer::zeroed();
             parameters.surface = source;
             parameters.surface_region = &input;

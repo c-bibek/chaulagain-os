@@ -23,6 +23,7 @@
 #include <va/va_vpp.h>
 #include <gbm.h>
 #include <drm_fourcc.h>
+#include <linux/dma-buf.h>
 #include <pipewire/pipewire.h>
 #include <spa/param/audio/format-utils.h>
 
@@ -81,9 +82,18 @@ int main(void)
     C(VA_PROGRESSIVE); C(VAProcPipelineParameterBufferType); C(VAProcColorStandardBT709);
     C(VA_SOURCE_RANGE_FULL); C(VA_SOURCE_RANGE_REDUCED); C(VA_FILTER_SCALING_HQ); C(VA_INVALID_SURFACE);
     C(VA_INVALID_ID); C(VA_STATUS_SUCCESS); C(VASurfaceReady);
+    O(VASurfaceAttribExternalBuffers, pitches); O(VASurfaceAttribExternalBuffers, offsets);
+    O(VASurfaceAttribExternalBuffers, buffers); O(VASurfaceAttribExternalBuffers, num_buffers);
+    O(VASurfaceAttribExternalBuffers, flags); O(VASurfaceAttribExternalBuffers, private_data);
+    S(VASurfaceAttribExternalBuffers);
+    O(VAImage, format); O(VAImage, buf); O(VAImage, width); O(VAImage, height); O(VAImage, data_size);
+    O(VAImage, num_planes); O(VAImage, pitches); O(VAImage, offsets); O(VAImage, component_order);
+    S(VAImage); S(VAImageFormat);
+    C(VASurfaceAttribPixelFormat); C(VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME); C(VA_FOURCC_NV12); C(VA_LSB_FIRST);
 
     C(GBM_BO_USE_RENDERING); C(GBM_BO_USE_LINEAR); C(DRM_FORMAT_XRGB8888); C(DRM_FORMAT_ARGB8888);
     C(DRM_FORMAT_MOD_LINEAR); C(DRM_FORMAT_MOD_INVALID);
+    C(DMA_BUF_IOCTL_SYNC); C(DMA_BUF_SYNC_WRITE); C(DMA_BUF_SYNC_START); C(DMA_BUF_SYNC_END);
 
     O(struct pw_stream_events, process); S(struct pw_stream_events); C(PW_VERSION_STREAM_EVENTS);
     O(struct pw_buffer, buffer); O(struct spa_buffer, n_datas); O(struct spa_buffer, datas);
