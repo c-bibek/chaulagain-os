@@ -114,6 +114,8 @@ struct Authority {
     record: Record,
 }
 
+// Its methods take exactly what polkitd's do, or a call the real one
+// refuses would pass here: `polkit_stand_in_takes_what_polkitd_takes`.
 #[interface(name = "org.freedesktop.PolicyKit1.Authority")]
 impl Authority {
     fn register_authentication_agent(
@@ -121,7 +123,7 @@ impl Authority {
         #[zbus(header)] header: Header<'_>,
         subject: (String, HashMap<String, OwnedValue>),
         locale: String,
-        object_path: OwnedObjectPath,
+        object_path: String,
     ) {
         let session_id =
             subject.1.get("session-id").and_then(|value| String::try_from(value.try_clone().ok()?).ok()).unwrap_or_default();
@@ -130,7 +132,7 @@ impl Authority {
             kind: subject.0,
             session_id,
             locale,
-            path: object_path.to_string(),
+            path: object_path,
         });
     }
 }
@@ -351,6 +353,49 @@ fn registers_with_polkit_for_its_login_session() {
     assert_eq!(registration.session_id, "c7");
     assert_eq!(registration.path, OBJECT_PATH);
     assert!(registration.locale.ends_with(".UTF-8"), "{}", registration.locale);
+}
+
+/// The types a method takes, in order, from an object's introspection.
+fn in_signature(xml: &str, method: &str) -> String {
+    let start = xml.find(&format!("<method name=\"{method}\"")).unwrap_or_else(|| panic!("no {method} in {xml}"));
+    let block = &xml[start..start + xml[start..].find("</method>").expect("the method's end")];
+    let mut signature = String::new();
+    for arg in block.split("<arg ").skip(1) {
+        let tag = &arg[..arg.find('>').expect("the arg's end")];
+        if tag.contains("direction=\"in\"") {
+            let kind = &tag[tag.find("type=\"").expect("a type") + 6..];
+            signature += &kind[..kind.find('"').unwrap()];
+        }
+    }
+    signature
+}
+
+fn introspect(fixture: &Fixture, service: &str, path: &str) -> String {
+    fixture
+        .caller
+        .call_method(Some(service), path, Some("org.freedesktop.DBus.Introspectable"), "Introspect", &())
+        .unwrap()
+        .body()
+        .deserialize()
+        .unwrap()
+}
+
+// polkitd (126) refuses a call whose types differ from its own; the
+// stand-in must too. Its types, as `busctl introspect` shows them on Danphe.
+#[test]
+fn polkit_stand_in_takes_what_polkitd_takes() {
+    let Some(fixture) = Fixture::new() else { return };
+    let authority = introspect(&fixture, "org.freedesktop.PolicyKit1", "/org/freedesktop/PolicyKit1/Authority");
+    assert_eq!(in_signature(&authority, "RegisterAuthenticationAgent"), "(sa{sv})ss");
+}
+
+// What polkitd calls on the agent, with the types it sends.
+#[test]
+fn the_agent_takes_what_polkitd_sends() {
+    let Some(fixture) = Fixture::new() else { return };
+    let agent = introspect(&fixture, &fixture.agent(), OBJECT_PATH);
+    assert_eq!(in_signature(&agent, "BeginAuthentication"), "sssa{ss}sa(sa{sv})");
+    assert_eq!(in_signature(&agent, "CancelAuthentication"), "s");
 }
 
 #[test]

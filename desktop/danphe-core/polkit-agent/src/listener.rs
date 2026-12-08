@@ -392,13 +392,16 @@ impl Inner {
         details.insert("session-id", Value::from(session_id.as_str()));
         let subject = ("unix-session", details);
         let object_path = self.object_path.borrow().clone();
-        let Ok(path) = zbus::zvariant::ObjectPath::try_from(object_path.as_str()) else { return false };
+        if zbus::zvariant::ObjectPath::try_from(object_path.as_str()).is_err() {
+            return false;
+        }
+        // polkitd takes the object path as a string: (sa{sv})ss.
         let result = async_io::block_on(connection.call_method(
             Some(POLKIT_SERVICE),
             "/org/freedesktop/PolicyKit1/Authority",
             Some("org.freedesktop.PolicyKit1.Authority"),
             "RegisterAuthenticationAgent",
-            &(subject, registration_locale(), path),
+            &(subject, registration_locale(), object_path.as_str()),
         ));
         if let Err(error) = result {
             warning!("Cannot register the authentication agent: {}", error_message(&error));
