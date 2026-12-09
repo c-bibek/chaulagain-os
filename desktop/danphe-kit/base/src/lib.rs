@@ -17,6 +17,7 @@ pub mod polkit;
 pub mod property_list;
 pub mod secret;
 pub mod settings;
+pub mod settings_file;
 pub mod signal;
 pub mod users;
 pub mod uuid;

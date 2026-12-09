@@ -123,8 +123,29 @@ impl TestInput {
         if let Some(content) = window.content_view() {
             let mut painter = Painter::new(surface.canvas(), scale);
             view::paint_tree(&content, &mut painter);
+            if let Some(tip) = window.inner().tool_tip_view() {
+                view::paint_tree(&tip, &mut painter);
+            }
         }
         surface.image_snapshot()
+    }
+
+    /// The window drawn as a frame draws it on screen: at the scale the
+    /// compositor gave it, with its surface's text settings, over its
+    /// background colour, into premultiplied BGRA.
+    pub fn frame(window: &Window) -> Option<sk::Image> {
+        window.inner().grab_frame()
+    }
+
+    /// How many times the window asked the compositor to let the person
+    /// move it.
+    pub fn move_requests(window: &Window) -> u32 {
+        window.inner().move_requests()
+    }
+
+    /// The text of the tool tip the window shows, if any.
+    pub fn tool_tip(window: &Window) -> Option<String> {
+        window.tool_tip_text()
     }
 
     /// The states of an active, focused window.

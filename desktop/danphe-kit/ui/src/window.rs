@@ -214,6 +214,20 @@ pub struct WindowInner {
     grabbing_popups: RefCell<Vec<Weak<WindowInner>>>,
     glass: Cell<Option<GlassMaterial>>,
     blur_shape: RefCell<Path>,
+    // The header's mode apart from the theme's, as over a dark picture.
+    header_dark_mode: Cell<Option<bool>>,
+    // Moves asked of the compositor, counted for tests.
+    move_requests: Cell<u32>,
+    // Another program's window this one is a dialog of, by the handle it
+    // exported, and whether it is modal to it.
+    foreign_parent: RefCell<Option<(String, bool)>>,
+    // The tool tip shown, the view it explains, the view whose tip a press
+    // dismissed until the pointer leaves it, and the tip's delay.
+    tool_tip: RefCell<Option<Rc<crate::tool_tip::ToolTipView>>>,
+    tool_tip_owner: RefCell<Option<Weak<dyn View>>>,
+    tool_tip_dismissed: RefCell<Option<Weak<dyn View>>>,
+    tool_tip_timer: Cell<Option<danphe_base::event_loop::TimerId>>,
+    tool_tip_pinned: Cell<bool>,
 }
 
 /// A toplevel window. Cheap to clone: clones are the same window.
@@ -286,6 +300,14 @@ impl Window {
             grabbing_popups: RefCell::new(Vec::new()),
             glass: Cell::new(None),
             blur_shape: RefCell::new(Path::new()),
+            header_dark_mode: Cell::new(None),
+            move_requests: Cell::new(0),
+            foreign_parent: RefCell::new(None),
+            tool_tip: RefCell::new(None),
+            tool_tip_owner: RefCell::new(None),
+            tool_tip_dismissed: RefCell::new(None),
+            tool_tip_timer: Cell::new(None),
+            tool_tip_pinned: Cell::new(false),
         });
         let weak = Rc::downgrade(&inner);
         *inner.theme_subscription.borrow_mut() = Some(crate::theme::Theme::changed().connect(move |_| {
@@ -529,6 +551,9 @@ impl Window {
                 toplevel.set_parent(&connection, parent.toplevel.borrow().as_ref(), modal);
             }
         }
+        if let Some((handle, modal)) = inner.foreign_parent.borrow().clone() {
+            toplevel.set_foreign_parent(&connection, &handle, modal);
+        }
         toplevel.map();
         *inner.toplevel.borrow_mut() = Some(toplevel);
         inner.attach_main_menu();
@@ -596,6 +621,81 @@ impl Window {
         if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
             app.connection().activate(toplevel.surface(), &app.application_id());
         }
+    }
+
+    /// As [`Window::activate`], with an xdg-activation token another
+    /// process was given for this, such as the one a program was started
+    /// with; an empty token is [`Window::activate`].
+    pub fn activate_with_token(&self, token: &str) {
+        if token.is_empty() {
+            self.activate();
+            return;
+        }
+        let Some(app) = Application::instance() else { return };
+        if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
+            app.connection().activate_with_token(toplevel.surface(), token);
+        }
+    }
+
+    /// Asks the compositor for an xdg-activation token for another process
+    /// to activate its window with, from the last input on this window;
+    /// `done` gets it, empty when there is none to be had.
+    pub fn request_activation_token(&self, done: impl FnOnce(String) + 'static) {
+        let Some(app) = Application::instance() else {
+            done(String::new());
+            return;
+        };
+        let surface = self.0.toplevel.borrow().as_ref().map(|toplevel| toplevel.surface().clone());
+        app.connection().request_activation_token(surface.as_ref(), Box::new(done));
+    }
+
+    /// Makes the window a dialog of another program's window, by the handle
+    /// that window exported ("wayland:<handle>", as portals pass it),
+    /// through xdg-foreign; an empty handle unsets it.
+    pub fn set_transient_for_foreign(&self, handle: &str, modal: bool) {
+        *self.0.foreign_parent.borrow_mut() = Some((handle.to_owned(), modal));
+        if let (Some(app), Some(toplevel)) = (Application::instance(), self.0.toplevel.borrow_mut().as_mut()) {
+            toplevel.set_foreign_parent(&app.connection(), handle, modal);
+            app.connection().flush();
+        }
+    }
+
+    /// The handle and modality [`Window::set_transient_for_foreign`] set.
+    pub fn foreign_parent(&self) -> Option<(String, bool)> {
+        self.0.foreign_parent.borrow().clone()
+    }
+
+    /// The header's controls in dark or light mode whatever the theme's;
+    /// `None` follows the theme.
+    pub fn set_header_dark_mode(&self, dark: Option<bool>) {
+        if self.0.header_dark_mode.replace(dark) != dark {
+            self.0.request_paint();
+        }
+    }
+
+    pub fn header_dark_mode(&self) -> bool {
+        self.0.header_dark_mode.get().unwrap_or_else(|| crate::theme::Theme::with(|theme| theme.dark_mode))
+    }
+
+    /// Shows `text` by `rect` of `view` (in its coordinates) until
+    /// [`Window::unpin_tool_tip`], whatever the pointer does.
+    pub fn pin_tool_tip(&self, view: &Rc<dyn View>, rect: RectF, text: &str) {
+        self.0.stop_tool_tip_timer();
+        self.0.tool_tip_pinned.set(true);
+        self.0.show_tool_tip(view, rect, text);
+    }
+
+    pub fn unpin_tool_tip(&self, view: &Rc<dyn View>) {
+        let owner = self.0.tool_tip_owner.borrow().as_ref().and_then(Weak::upgrade);
+        if self.0.tool_tip_pinned.get() && owner.is_some_and(|owner| Rc::ptr_eq(&owner, view)) {
+            self.0.hide_tool_tip();
+            *self.0.tool_tip_dismissed.borrow_mut() = Some(Rc::downgrade(view));
+        }
+    }
+
+    /// The text of the tool tip shown, if one is.
+    pub fn tool_tip_text(&self) -> Option<String> {
+        self.0.tool_tip.borrow().as_ref().map(|tip| tip.text())
     }
 
     /// Whether the compositor's keyboard is on the window.
@@ -808,6 +908,7 @@ impl WindowInner {
         if self.hidden.replace(true) {
             return;
         }
+        self.hide_tool_tip();
         let app = Application::instance();
         if let Some(toplevel) = self.toplevel.borrow_mut().take() {
             if let Some(app) = &app {
@@ -1102,6 +1203,7 @@ impl WindowInner {
         });
         let props = text.surface_props(true);
         let content = self.content.borrow().clone();
+        let tip: Option<Rc<dyn View>> = self.tool_tip.borrow().clone().map(|tip| tip as Rc<dyn View>);
         let mut surface = self.surface.borrow_mut();
         let Some(surface) = surface.as_mut() else { return };
         self.frame_pending.set(true);
@@ -1111,6 +1213,9 @@ impl WindowInner {
             if let Some(content) = &content {
                 let mut painter = Painter::new(canvas, scale);
                 view::paint_tree(content, &mut painter);
+                if let Some(tip) = &tip {
+                    view::paint_tree(tip, &mut painter);
+                }
             }
         });
         if let Err(error) = result {
@@ -1120,6 +1225,7 @@ impl WindowInner {
     }
 
     fn start_move(&self) {
+        self.move_requests.set(self.move_requests.get() + 1);
         // The compositor takes the pointer for the move and sends no release.
         self.pressed.borrow_mut().take();
         let Some(app) = Application::instance() else { return };
@@ -1137,6 +1243,15 @@ impl WindowInner {
     }
 
     pub(crate) fn view_removed(&self, view: &Rc<dyn View>) {
+        let contains_weak = |slot: &RefCell<Option<Weak<dyn View>>>| {
+            slot.borrow().as_ref().and_then(Weak::upgrade).is_some_and(|v| view.core().contains(&v))
+        };
+        if contains_weak(&self.tool_tip_owner) {
+            self.hide_tool_tip();
+        }
+        if contains_weak(&self.tool_tip_dismissed) {
+            self.tool_tip_dismissed.borrow_mut().take();
+        }
         let contains = |slot: &RefCell<Option<Rc<dyn View>>>| slot.borrow().as_ref().is_some_and(|v| view.core().contains(v));
         if contains(&self.gesture_target) {
             self.gesture_target.borrow_mut().take();
@@ -1252,6 +1367,130 @@ impl WindowInner {
             }
         }
         self.update_cursor();
+        if self.tool_tip_pinned.get() {
+            return;
+        }
+
+        // The innermost view with a tip under the pointer, while nothing is
+        // pressed.
+        let mut owner = match (&content, inside && self.pressed.borrow().is_none()) {
+            (Some(content), true) => view::view_at(content, point, false),
+            _ => None,
+        };
+        while let Some(view) = &owner {
+            if !view.core().tool_tip().is_empty() {
+                break;
+            }
+            owner = view.core().parent();
+        }
+        let same = |a: &Option<Rc<dyn View>>, b: &Option<Weak<dyn View>>| {
+            let b = b.as_ref().and_then(Weak::upgrade);
+            match (a, &b) {
+                (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+                (None, None) => true,
+                _ => false,
+            }
+        };
+        if !same(&owner, &self.tool_tip_dismissed.borrow()) {
+            self.tool_tip_dismissed.borrow_mut().take();
+        }
+        let dismissed = owner.is_some() && same(&owner, &self.tool_tip_dismissed.borrow());
+        if !same(&owner, &self.tool_tip_owner.borrow()) && !dismissed {
+            self.schedule_tool_tip(owner);
+        }
+    }
+
+    fn stop_tool_tip_timer(&self) {
+        if let (Some(timer), Some(event_loop)) = (self.tool_tip_timer.take(), danphe_base::EventLoop::current()) {
+            event_loop.stop_timer(timer);
+        }
+    }
+
+    // The tip of `view` after the delay, the shown one gone.
+    fn schedule_tool_tip(&self, view: Option<Rc<dyn View>>) {
+        self.hide_tool_tip();
+        let Some(view) = view else { return };
+        *self.tool_tip_owner.borrow_mut() = Some(Rc::downgrade(&view));
+        let Some(event_loop) = danphe_base::EventLoop::current() else { return };
+        let weak = self.this.clone();
+        let timer = event_loop.start_timer(crate::tool_tip::DELAY, false, move || {
+            let Some(inner) = weak.upgrade() else { return };
+            inner.tool_tip_timer.set(None);
+            let owner = inner.tool_tip_owner.borrow().as_ref().and_then(Weak::upgrade);
+            if let Some(owner) = owner {
+                let text = owner.core().tool_tip();
+                inner.show_tool_tip(&owner, owner.core().local_rect(), &text);
+            }
+        });
+        self.tool_tip_timer.set(Some(timer));
+    }
+
+    pub(crate) fn show_tool_tip(&self, view: &Rc<dyn View>, rect: RectF, text: &str) {
+        let tip = crate::tool_tip::ToolTipView::new(text);
+        let as_view: Rc<dyn View> = tip.clone();
+        as_view.core().set_window(&self.this);
+        let size = as_view.size_hint();
+        let top_left = view.core().map_to_window(PointF::new(rect.x, rect.y));
+        as_view.core().set_geometry(crate::tool_tip::place(size, top_left, rect, self.size.get()));
+        for _ in 0..8 {
+            if !view::tree_needs_layout(&as_view) {
+                break;
+            }
+            view::layout_tree(&as_view);
+        }
+        *self.tool_tip.borrow_mut() = Some(tip);
+        *self.tool_tip_owner.borrow_mut() = Some(Rc::downgrade(view));
+        self.request_paint();
+    }
+
+    pub(crate) fn hide_tool_tip(&self) {
+        self.stop_tool_tip_timer();
+        self.tool_tip_owner.borrow_mut().take();
+        self.tool_tip_pinned.set(false);
+        if self.tool_tip.borrow_mut().take().is_some() {
+            self.request_paint();
+        }
+    }
+
+    /// The window drawn off screen as a frame draws it: at its scale, with
+    /// its surface's text settings, into premultiplied BGRA.
+    pub(crate) fn grab_frame(&self) -> Option<skia_safe::Image> {
+        self.layout_if_needed();
+        let size = self.size.get();
+        let scale = self.scale.get();
+        let (width, height) = ((size.width * scale).round() as i32, (size.height * scale).round() as i32);
+        let background = self.background_color();
+        let text = crate::text::TextContext::current();
+        text.set_target(crate::text::TextTarget {
+            transparent_window: self.background.get().is_some() && background.a == 0,
+            translucent_subpixel: self.translucent_subpixel.get(),
+        });
+        let props = text.surface_props(true);
+        let info = skia_safe::ImageInfo::new(
+            (width.max(1), height.max(1)),
+            skia_safe::ColorType::BGRA8888,
+            skia_safe::AlphaType::Premul,
+            None,
+        );
+        let mut surface = skia_safe::surfaces::raster(&info, None, Some(&props))?;
+        let canvas = surface.canvas();
+        canvas.clear(skia_safe::Color::from_argb(background.a, background.r, background.g, background.b));
+        if let Some(content) = self.content.borrow().clone() {
+            let mut painter = Painter::new(canvas, scale);
+            view::paint_tree(&content, &mut painter);
+            if let Some(tip) = self.tool_tip_view() {
+                view::paint_tree(&tip, &mut painter);
+            }
+        }
+        Some(surface.image_snapshot())
+    }
+
+    pub(crate) fn tool_tip_view(&self) -> Option<Rc<dyn View>> {
+        self.tool_tip.borrow().clone().map(|tip| tip as Rc<dyn View>)
+    }
+
+    pub(crate) fn move_requests(&self) -> u32 {
+        self.move_requests.get()
     }
 
     pub(crate) fn last_cursor_shape(&self) -> Option<CursorShape> {
@@ -1315,6 +1554,9 @@ impl WindowInner {
         }
         self.press_serial.set(serial);
         self.interrupt(crate::animation::Interruption::Input);
+        let owner = self.tool_tip_owner.borrow().clone();
+        *self.tool_tip_dismissed.borrow_mut() = owner;
+        self.hide_tool_tip();
         let now = Instant::now();
         let point = self.pointer.get();
         let repeated = self.last_press.get().is_some_and(|(time, position, last)| {
@@ -1370,6 +1612,7 @@ impl WindowInner {
     }
 
     fn scroll(&self, event: &ScrollEvent) {
+        self.hide_tool_tip();
         let Some(content) = self.content.borrow().clone() else { return };
         // A touchpad gesture stays with the view that took its first
         // event, until the fingers lift.
@@ -1427,6 +1670,7 @@ impl WindowInner {
             return;
         }
         self.interrupt(crate::animation::Interruption::Input);
+        self.hide_tool_tip();
         // A text field claims unmodified and Shift keys and its editing
         // sequences, and leaves the window's shortcuts with Control, Alt or
         // Super to run first.
@@ -1521,6 +1765,7 @@ impl SurfaceHandler for WindowInner {
             }
             SurfaceEvent::PointerLeave => {
                 self.pointer_inside.set(false);
+                self.hide_tool_tip();
                 // A press doesn't outlive the pointer leaving: the release
                 // may never come (a drag taken by the compositor, say).
                 self.pressed.borrow_mut().take();

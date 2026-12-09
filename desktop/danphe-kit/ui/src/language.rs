@@ -42,9 +42,11 @@ pub(crate) fn apply(variables: &HashMap<String, String>) -> bool {
             }
         }
     }
-    // SAFETY: as above; the locale is read again from the variables.
+    // SAFETY: as above; the locale is read again from the variables, and
+    // numbers keep the "C" decimal point, as at the start.
     unsafe {
         libc::setlocale(libc::LC_ALL, c"".as_ptr());
+        libc::setlocale(libc::LC_NUMERIC, c"C".as_ptr());
     }
     true
 }

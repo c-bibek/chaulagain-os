@@ -10,6 +10,7 @@ use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_v1::WpFractionalScaleV1;
 use wayland_protocols::wp::viewporter::client::wp_viewport::WpViewport;
 use wayland_protocols::xdg::dialog::v1::client::xdg_dialog_v1::XdgDialogV1;
+use wayland_protocols::xdg::foreign::zv2::client::zxdg_imported_v2::ZxdgImportedV2;
 use wayland_protocols::xdg::shell::client::{
     xdg_popup::XdgPopup,
     xdg_positioner::{self, XdgPositioner},
@@ -36,6 +37,8 @@ pub struct Toplevel {
     fractional_scale: Option<WpFractionalScaleV1>,
     blur: Option<(RectF, f64)>,
     dialog: Option<XdgDialogV1>,
+    // Another program's window this is a dialog of.
+    imported: Option<ZxdgImportedV2>,
 }
 
 fn wire_anchor(anchor: PopupAnchor) -> xdg_positioner::Anchor {
@@ -143,6 +146,7 @@ impl Toplevel {
             fractional_scale,
             blur: None,
             dialog: None,
+            imported: None,
         }
     }
 
@@ -175,6 +179,7 @@ impl Toplevel {
             fractional_scale,
             blur: None,
             dialog: None,
+            imported: None,
         }
     }
 
@@ -230,6 +235,31 @@ impl Toplevel {
         if parent.is_none() {
             return;
         }
+        let Some(manager) = &connection.globals().dialog else { return };
+        let dialog = self.dialog.get_or_insert_with(|| manager.get_xdg_dialog(&toplevel, connection.qh(), ()));
+        if modal {
+            dialog.set_modal();
+        } else {
+            dialog.unset_modal();
+        }
+    }
+
+    /// A dialog of another program's window, from the handle it exported
+    /// ("wayland:<handle>" or the bare handle); none for an empty handle or
+    /// without xdg-foreign. Modal when asked.
+    pub fn set_foreign_parent(&mut self, connection: &Connection, handle: &str, modal: bool) {
+        let Some(toplevel) = self.toplevel().cloned() else { return };
+        if let Some(imported) = self.imported.take() {
+            imported.destroy();
+        }
+        let name = handle.strip_prefix("wayland:").unwrap_or(handle);
+        let Some(importer) = connection.globals().importer.as_ref().filter(|_| !name.is_empty()) else {
+            toplevel.set_parent(None);
+            return;
+        };
+        let imported = importer.import_toplevel(name.to_owned(), connection.qh(), ());
+        imported.set_parent_of(&self.surface);
+        self.imported = Some(imported);
         let Some(manager) = &connection.globals().dialog else { return };
         let dialog = self.dialog.get_or_insert_with(|| manager.get_xdg_dialog(&toplevel, connection.qh(), ()));
         if modal {
@@ -401,6 +431,9 @@ impl Drop for Toplevel {
     fn drop(&mut self) {
         if let Some(dialog) = &self.dialog {
             dialog.destroy();
+        }
+        if let Some(imported) = &self.imported {
+            imported.destroy();
         }
         if let Some(scale) = &self.fractional_scale {
             scale.destroy();

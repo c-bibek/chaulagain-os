@@ -57,10 +57,13 @@ impl Application {
         let activation_token = take_activation_token_from_environment();
         // The kit's own text, in its own catalog.
         danphe_base::i18n::bind_domain(crate::TRANSLATION_DOMAIN);
-        // The C library's locale, for translations and character classes.
+        // The C library's locale, for translations and character classes;
+        // numbers keep the "C" decimal point, which the SVG parser reading
+        // icons expects.
         // SAFETY: called on the main thread before any other thread starts.
         unsafe {
             libc::setlocale(libc::LC_ALL, c"".as_ptr());
+            libc::setlocale(libc::LC_NUMERIC, c"C".as_ptr());
         }
         let event_loop = EventLoop::new().map_err(|e| format!("no event loop: {e}"))?;
         let connection = Connection::connect(&event_loop)?;

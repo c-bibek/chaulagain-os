@@ -56,6 +56,9 @@ use wayland_protocols::xdg::activation::v1::client::{
 };
 use wayland_protocols::wp::viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter};
 use wayland_protocols::xdg::dialog::v1::client::{xdg_dialog_v1::XdgDialogV1, xdg_wm_dialog_v1::XdgWmDialogV1};
+use wayland_protocols::xdg::foreign::zv2::client::{
+    zxdg_imported_v2::ZxdgImportedV2, zxdg_importer_v2::ZxdgImporterV2,
+};
 use wayland_protocols::xdg::shell::client::{
     xdg_popup::{self, XdgPopup},
     xdg_positioner::XdgPositioner,
@@ -150,10 +153,12 @@ struct TextInputTracker {
     input_method_cause: bool,
 }
 
-// What an activation token is for: the surface to activate once it comes.
+// What an activation token is for: the surface to activate once it comes,
+// or the request of the program's that waits for it.
 pub struct ActivationData {
     activation: XdgActivationV1,
     surface: Option<WlSurface>,
+    request: Option<u64>,
 }
 
 /// A mirrored menu item: its menu's key and its row.
@@ -195,6 +200,7 @@ pub struct Globals {
     pub dialog: Option<XdgWmDialogV1>,
     pub seat: Option<WlSeat>,
     pub activation: Option<XdgActivationV1>,
+    pub importer: Option<ZxdgImporterV2>,
     pub text_input_manager: Option<ZwpTextInputManagerV3>,
     pub primary_selection_manager: Option<ZwpPrimarySelectionDeviceManagerV1>,
     pub output_manager: Option<ZxdgOutputManagerV1>,
@@ -252,6 +258,8 @@ pub struct State {
     // The clipboard's current offer, and the offers announced for it.
     selection: Option<WlDataOffer>,
     syncs_done: Vec<u64>,
+    // Activation tokens that came for requests, with their names.
+    tokens_done: Vec<(u64, String)>,
 }
 
 /// The connection: one per program, owned by the application.
@@ -266,6 +274,7 @@ pub struct Connection {
     lost: Cell<bool>,
     repeat: RefCell<Option<(u32, TimerId)>>,
     syncs: RefCell<HashMap<u64, Box<dyn FnOnce()>>>,
+    token_requests: RefCell<HashMap<u64, Box<dyn FnOnce(String)>>>,
     text_input: RefCell<TextInputTracker>,
     event_loop: EventLoop,
     this: Weak<Connection>,
@@ -310,6 +319,7 @@ impl Connection {
                 data_device: None,
                 selection: None,
                 syncs_done: Vec::new(),
+                tokens_done: Vec::new(),
             }),
             qh,
             globals,
@@ -318,6 +328,7 @@ impl Connection {
             lost: Cell::new(false),
             repeat: RefCell::new(None),
             syncs: RefCell::new(HashMap::new()),
+            token_requests: RefCell::new(HashMap::new()),
             text_input: RefCell::new(TextInputTracker::default()),
             event_loop: event_loop.clone(),
         });
@@ -554,7 +565,7 @@ impl Connection {
             let state = self.state.borrow();
             (state.input_serial, state.keyboard_focus_surface.clone())
         };
-        let data = ActivationData { activation: activation.clone(), surface: Some(surface.clone()) };
+        let data = ActivationData { activation: activation.clone(), surface: Some(surface.clone()), request: None };
         let token = activation.get_activation_token(&self.qh, data);
         if let (true, Some(seat)) = (serial != 0, &self.globals.seat) {
             token.set_serial(serial, seat);
@@ -564,6 +575,37 @@ impl Connection {
         }
         if !app_id.is_empty() {
             token.set_app_id(app_id.to_owned());
+        }
+        token.commit();
+        self.flush();
+    }
+
+    /// Focuses and raises the surface with a token another process was
+    /// given for it.
+    pub fn activate_with_token(&self, surface: &WlSurface, token: &str) {
+        let Some(activation) = &self.globals.activation else { return };
+        activation.activate(token.to_owned(), surface);
+        self.flush();
+    }
+
+    /// A token for another process to activate its window with, from the
+    /// last input on `surface`; `done` gets it, empty without xdg-activation.
+    pub fn request_activation_token(&self, surface: Option<&WlSurface>, done: Box<dyn FnOnce(String)>) {
+        let Some(activation) = &self.globals.activation else {
+            done(String::new());
+            return;
+        };
+        let id = self.next_key.get();
+        self.next_key.set(id + 1);
+        self.token_requests.borrow_mut().insert(id, done);
+        let serial = self.state.borrow().input_serial;
+        let data = ActivationData { activation: activation.clone(), surface: None, request: Some(id) };
+        let token = activation.get_activation_token(&self.qh, data);
+        if let (true, Some(seat)) = (serial != 0, &self.globals.seat) {
+            token.set_serial(serial, seat);
+        }
+        if let Some(surface) = surface {
+            token.set_surface(surface);
         }
         token.commit();
         self.flush();
@@ -767,6 +809,7 @@ impl Connection {
             (std::mem::take(&mut state.events), std::mem::take(&mut state.key_changes))
         };
         let syncs_done = std::mem::take(&mut self.state.borrow_mut().syncs_done);
+        let tokens_done = std::mem::take(&mut self.state.borrow_mut().tokens_done);
         for (evdev, pressed) in key_changes {
             if pressed {
                 self.start_repeat(evdev);
@@ -834,6 +877,12 @@ impl Connection {
             let done = self.syncs.borrow_mut().remove(&id);
             if let Some(done) = done {
                 done();
+            }
+        }
+        for (id, token) in tokens_done {
+            let done = self.token_requests.borrow_mut().remove(&id);
+            if let Some(done) = done {
+                done(token);
             }
         }
     }
@@ -908,6 +957,7 @@ fn bind_globals(list: &GlobalList, qh: &QueueHandle<State>) -> Result<Globals, S
         dialog: list.bind(qh, 1..=1, ()).ok(),
         seat: list.bind(qh, 1..=8, ()).ok(),
         activation: list.bind(qh, 1..=1, ()).ok(),
+        importer: list.bind(qh, 1..=1, ()).ok(),
         text_input_manager: list.bind(qh, 1..=1, ()).ok(),
         primary_selection_manager: list.bind(qh, 1..=1, ()).ok(),
         output_manager: list.bind(qh, 1..=3, ()).ok(),
@@ -1304,6 +1354,8 @@ delegate_noop!(State: WlDataDeviceManager);
 delegate_noop!(State: XdgWmDialogV1);
 delegate_noop!(State: XdgDialogV1);
 delegate_noop!(State: XdgActivationV1);
+delegate_noop!(State: ZxdgImporterV2);
+delegate_noop!(State: ignore ZxdgImportedV2);
 delegate_noop!(State: XdgPositioner);
 delegate_noop!(State: ZxdgOutputManagerV1);
 delegate_noop!(State: ZwpTextInputManagerV3);
@@ -1311,7 +1363,7 @@ delegate_noop!(State: ZwpPrimarySelectionDeviceManagerV1);
 
 impl Dispatch<XdgActivationTokenV1, ActivationData> for State {
     fn event(
-        _: &mut Self,
+        state: &mut Self,
         token: &XdgActivationTokenV1,
         event: xdg_activation_token_v1::Event,
         data: &ActivationData,
@@ -1320,7 +1372,10 @@ impl Dispatch<XdgActivationTokenV1, ActivationData> for State {
     ) {
         if let xdg_activation_token_v1::Event::Done { token: name } = event {
             if let Some(surface) = &data.surface {
-                data.activation.activate(name, surface);
+                data.activation.activate(name.clone(), surface);
+            }
+            if let Some(request) = data.request {
+                state.tokens_done.push((request, name));
             }
             token.destroy();
         }

@@ -22,7 +22,7 @@ pub struct Settings {
 
 // A value as read: a string, a list, or one of the @ forms.
 #[derive(Debug, PartialEq)]
-enum Value {
+pub(crate) enum Value {
     Missing,
     Invalid,
     String(String),
@@ -79,7 +79,7 @@ impl Settings {
 
 // One character from UTF-8 at `*at`, which moves past it; a malformed byte
 // stands for itself.
-fn decode_utf8(text: &[u8], at: &mut usize) -> u32 {
+pub(crate) fn decode_utf8(text: &[u8], at: &mut usize) -> u32 {
     let first = text[*at];
     let length = if first < 0x80 {
         1
@@ -127,7 +127,7 @@ fn append_utf8(out: &mut Vec<u8>, c: u32) {
 }
 
 // UTF-16 units, the units keys and values are escaped by.
-fn utf16(text: &[u8]) -> Vec<u16> {
+pub(crate) fn utf16(text: &[u8]) -> Vec<u16> {
     let mut units = Vec::with_capacity(text.len());
     let mut at = 0;
     while at < text.len() {
@@ -161,7 +161,7 @@ fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
-fn hex_value(c: u8) -> Option<u32> {
+pub(crate) fn hex_value(c: u8) -> Option<u32> {
     (c as char).to_digit(16)
 }
 
@@ -374,7 +374,7 @@ fn parse_string(units: &[u16]) -> Value {
     Value::String(text(if bytes.starts_with(b"@@") { &bytes[1..] } else { &bytes }))
 }
 
-fn parse_raw(raw: &[u8]) -> Value {
+pub(crate) fn parse_raw(raw: &[u8]) -> Value {
     match unescape_value(raw) {
         Err(string) => parse_string(&string),
         Ok(list) => Value::List(
@@ -398,7 +398,7 @@ fn find(text: &[u8], byte: u8, from: usize) -> Option<usize> {
     text.get(from..)?.iter().position(|&c| c == byte).map(|at| at + from)
 }
 
-fn parse_file(contents: &[u8], values: &mut BTreeMap<String, Vec<u8>>) {
+pub(crate) fn parse_file(contents: &[u8], values: &mut BTreeMap<String, Vec<u8>>) {
     let mut section = String::new();
     let mut position = 0;
     while position < contents.len() {

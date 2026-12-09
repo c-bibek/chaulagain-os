@@ -2,20 +2,35 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 //! What dialogs are made of: [`DialogButton`], the flat pill their buttons
-//! are, and [`AlertView`], an alert's title, text and two buttons.
+//! are, [`AlertView`], an alert's title, text and two buttons, and
+//! [`DialogWindow`], a window with its title on the line of its close
+//! control and the height of its content.
 
 use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 use crate::colors::{ColorId, ColorProvider};
 use crate::event::{KeyEvent, MouseButton, NO_MODIFIER, PointerEvent};
 use crate::geometry::{Color, RectF, SizeF};
+use crate::header_button::HeaderButton;
 use crate::keys;
 use crate::label::Label;
 use crate::painter::{Corners, Painter, RoundedShape};
 use crate::text::TextAlignment;
 use crate::theme::Theme;
 use crate::view::{View, ViewCore, ViewRc, new_view};
+use crate::window::Window;
+use crate::window_controls;
+use crate::window_header::WindowHeader;
+
+// The dialog's metrics.
+const HEADER_HEIGHT: f64 = 44.0;
+const BUTTON_MARGIN: f64 = 8.0;
+const BUTTON: f64 = 32.0;
+const CONTROLS_HEADER_HEIGHT: f64 = window_controls::DIALOG_HEADER_HEIGHT;
+const CONTROLS_END: f64 = window_controls::DIALOG_CLOSE_INSET + window_controls::BUTTON;
+const CONTENT_PADDING: f64 = 16.0;
+const TITLE_SIZE: f64 = 12.0;
 
 const BUTTON_TEXT_SIZE: f64 = 13.0;
 // The keyboard focus ring outside a dialog button.
@@ -386,6 +401,266 @@ impl View for AlertView {
     }
 }
 
+type Callback = RefCell<Option<Rc<dyn Fn()>>>;
+
+fn call(callback: &Callback) {
+    let callback = callback.borrow().clone();
+    if let Some(callback) = callback {
+        callback();
+    }
+}
+
+// The dialog's view: the header line with the title and buttons, the
+// content below with the dialog's padding. The empty parts of the window
+// move it.
+struct DialogRoot {
+    core: ViewCore,
+    header: Rc<WindowHeader>,
+    back: Rc<HeaderButton>,
+    title: Rc<Label>,
+    content: RefCell<Option<Rc<dyn View>>>,
+    controls_visible: Cell<bool>,
+    height: Cell<f64>,
+    edge_to_edge: Cell<bool>,
+    on_back: Callback,
+}
+
+impl DialogRoot {
+    fn new(title: &str) -> Rc<DialogRoot> {
+        let header = WindowHeader::new(HEADER_HEIGHT);
+        header.set_close_only(true);
+        let back = HeaderButton::new("", BUTTON);
+        back.set_glyph("chevron-left", 16.0);
+        back.core().set_visible(false);
+        let label = Label::new(title);
+        label.set_font_size(TITLE_SIZE);
+        label.set_text_alignment(TextAlignment::Center);
+        label.set_vertically_centered(true);
+        let root = new_view(|core| DialogRoot {
+            core,
+            header: header.clone(),
+            back: back.clone(),
+            title: label.clone(),
+            content: RefCell::new(None),
+            controls_visible: Cell::new(true),
+            height: Cell::new(0.0),
+            edge_to_edge: Cell::new(false),
+            on_back: RefCell::new(None),
+        });
+        root.core.add_child(header.as_view());
+        root.core.add_child(back.as_view());
+        root.core.add_child(label.as_view());
+        let weak = Rc::downgrade(&root);
+        back.set_on_clicked(move || {
+            if let Some(root) = weak.upgrade() {
+                call(&root.on_back);
+            }
+        });
+        root
+    }
+
+    fn set_controls_visible(&self, visible: bool) {
+        self.header.set_close_visible(visible);
+        self.controls_visible.set(visible);
+        self.core.request_layout();
+    }
+
+    fn set_content(&self, view: Rc<dyn View>) {
+        let old = self.content.replace(Some(view.clone()));
+        if let Some(old) = old {
+            self.core.take_child(&old);
+        }
+        self.core.add_child(view);
+    }
+
+    fn header_height(&self) -> f64 {
+        if self.controls_visible.get() { CONTROLS_HEADER_HEIGHT } else { HEADER_HEIGHT }
+    }
+
+    fn content_padding(&self) -> f64 {
+        if self.edge_to_edge.get() { 0.0 } else { CONTENT_PADDING }
+    }
+}
+
+impl View for DialogRoot {
+    fn core(&self) -> &ViewCore {
+        &self.core
+    }
+
+    fn height_for_width(&self, width: f64) -> f64 {
+        if self.height.get() > 0.0 {
+            return self.height.get();
+        }
+        let padding = self.content_padding();
+        let content = self.content.borrow().as_ref().map_or(0.0, |content| content.height_for_width(width - 2.0 * padding));
+        self.header_height() + content + padding
+    }
+
+    fn accepts_pointer(&self) -> bool {
+        true
+    }
+
+    fn layout(&self) {
+        let geometry = self.core.geometry();
+        let width = geometry.width;
+        let header = self.header_height();
+        let line = (header - BUTTON) / 2.0;
+        let small_spacing = Theme::with(|theme| theme.small_spacing);
+        let mut x = BUTTON_MARGIN;
+        let mut left = CONTENT_PADDING;
+        self.header.core().set_geometry(RectF::new(0.0, 0.0, width, header));
+        if self.controls_visible.get() {
+            x = CONTROLS_END + small_spacing;
+            left = x;
+        }
+        if self.back.core().is_visible() {
+            self.back.core().set_geometry(RectF::new(x, line, BUTTON, BUTTON));
+            x += BUTTON + small_spacing;
+            left = x;
+        }
+        // Centred on the window: as far from the end as the buttons take at
+        // the start.
+        self.title.core().set_geometry(RectF::new(left, line, (width - 2.0 * left).max(0.0), BUTTON));
+        if let Some(content) = self.content.borrow().as_ref() {
+            let padding = self.content_padding();
+            content.core().set_geometry(RectF::new(
+                padding,
+                header,
+                width - 2.0 * padding,
+                (geometry.height - header - padding).max(0.0),
+            ));
+        }
+    }
+
+    fn pointer_press(&self, event: &PointerEvent) {
+        if event.button == MouseButton::Left {
+            if let Some(window) = self.core.window() {
+                window.start_move();
+            }
+        }
+    }
+}
+
+struct DialogInner {
+    width: f64,
+    window: RefCell<Option<Window>>,
+    root: Rc<DialogRoot>,
+    on_closed: Callback,
+}
+
+/// A dialog: a window over its parent, modal to it, its title on the line
+/// of its close control and its height that of its content. Cheap to
+/// clone: clones are the same dialog.
+#[derive(Clone)]
+pub struct DialogWindow(Rc<DialogInner>);
+
+impl DialogWindow {
+    /// A dialog of `parent`, `width` logical pixels wide (400 in most).
+    pub fn new(parent: Option<&Window>, title: &str, width: f64) -> DialogWindow {
+        let root = DialogRoot::new(title);
+        let window = Window::new();
+        window.set_content_view(root.as_view());
+        window.set_transient_parent(parent, true);
+        let dialog = DialogWindow(Rc::new(DialogInner {
+            width,
+            window: RefCell::new(Some(window.clone())),
+            root,
+            on_closed: RefCell::new(None),
+        }));
+        let weak: Weak<DialogInner> = Rc::downgrade(&dialog.0);
+        window.set_on_close_requested(move || {
+            if let Some(inner) = weak.upgrade() {
+                DialogWindow(inner).close();
+            }
+        });
+        dialog
+    }
+
+    pub fn set_title(&self, title: &str) {
+        self.0.root.title.set_text(title);
+        if let Some(window) = self.window() {
+            window.set_title(title);
+        }
+    }
+
+    pub fn title(&self) -> String {
+        self.0.root.title.text()
+    }
+
+    /// The view below the header, in the dialog's padding.
+    pub fn set_content_view(&self, view: Rc<dyn View>) {
+        self.0.root.set_content(view);
+    }
+
+    pub fn content_view(&self) -> Option<Rc<dyn View>> {
+        self.0.root.content.borrow().clone()
+    }
+
+    /// A back button, before the title, for pages that replace each other.
+    pub fn set_back_visible(&self, visible: bool) {
+        self.0.root.back.core().set_visible(visible);
+    }
+
+    /// The close control; hidden for dialogs whose own Cancel or Close
+    /// button closes them.
+    pub fn set_close_visible(&self, visible: bool) {
+        self.0.root.set_controls_visible(visible);
+    }
+
+    /// The whole window's height, the content taking what the header and
+    /// the padding leave; 0, the default, takes the content's own height.
+    pub fn set_height(&self, height: f64) {
+        self.0.root.height.set(height);
+        self.0.root.core.request_layout();
+    }
+
+    /// The content reaching the window's sides and bottom, for a scroll
+    /// view whose bar runs at the dialog's edge; the content then keeps its
+    /// own margins.
+    pub fn set_edge_to_edge(&self, edge_to_edge: bool) {
+        self.0.root.edge_to_edge.set(edge_to_edge);
+        self.0.root.core.request_layout();
+    }
+
+    pub fn set_on_back(&self, handler: impl Fn() + 'static) {
+        *self.0.root.on_back.borrow_mut() = Some(Rc::new(handler));
+    }
+
+    /// Closed, whichever way.
+    pub fn set_on_closed(&self, handler: impl Fn() + 'static) {
+        *self.0.on_closed.borrow_mut() = Some(Rc::new(handler));
+    }
+
+    pub fn show(&self) {
+        let Some(window) = self.window() else { return };
+        window.set_title(&self.0.root.title.text());
+        window.resize(SizeF::new(self.0.width, 0.0));
+        window.set_fits_content_height(true);
+        window.show();
+    }
+
+    /// The window goes once the event being handled is over.
+    pub fn close(&self) {
+        let window = self.0.window.borrow_mut().take();
+        if let Some(window) = window {
+            danphe_base::event_loop::post(move || {
+                window.hide();
+                drop(window);
+            });
+        }
+        call(&self.0.on_closed);
+    }
+
+    /// The window, until the dialog is closed.
+    pub fn window(&self) -> Option<Window> {
+        self.0.window.borrow().clone()
+    }
+
+    pub fn same(&self, other: &DialogWindow) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -452,5 +727,49 @@ mod tests {
         alert.set_cancel_visible(false);
         alert.layout();
         assert_eq!(alert.confirm().core().geometry().width, AlertView::WIDTH - 2.0 * ALERT_INSET);
+    }
+
+    #[test]
+    fn a_dialog_is_as_tall_as_its_content_under_its_title_line() {
+        let dialog = DialogWindow::new(None, "Install", 400.0);
+        let content = CellLayout::column();
+        let button = DialogButton::new("OK", true);
+        content.core().add_child(button.as_view());
+        dialog.set_content_view(content.as_view());
+        dialog.set_close_visible(false);
+        let window = dialog.window().unwrap();
+        window.resize(SizeF::new(400.0, 0.0));
+        window.set_fits_content_height(true);
+        TestInput::layout(&window);
+        // The title line, 44 high without the close control, the content
+        // and the padding under it.
+        assert_eq!(window.size().height, HEADER_HEIGHT + 32.0 + CONTENT_PADDING);
+        assert_eq!(content.core().geometry(), RectF::new(16.0, 44.0, 368.0, 32.0));
+        let title = dialog.0.root.title.core().geometry();
+        assert_eq!(title, RectF::new(16.0, 6.0, 368.0, 32.0));
+        // With the close control the line is the control's.
+        dialog.set_close_visible(true);
+        TestInput::layout(&window);
+        assert_eq!(content.core().geometry().y, CONTROLS_HEADER_HEIGHT);
+        assert_eq!(dialog.0.root.title.core().geometry().x, CONTROLS_END + 6.0);
+    }
+
+    #[test]
+    fn closing_lets_go_of_the_window_and_tells() {
+        let dialog = DialogWindow::new(None, "Install", 400.0);
+        let closed = Rc::new(Cell::new(0));
+        let count = closed.clone();
+        dialog.set_on_closed(move || count.set(count.get() + 1));
+        let window = dialog.window().unwrap();
+        TestInput::request_close(&window);
+        assert_eq!(closed.get(), 1);
+        assert!(dialog.window().is_none());
+        // The empty parts move it.
+        let other = DialogWindow::new(None, "Install", 400.0);
+        let window = other.window().unwrap();
+        window.resize(SizeF::new(400.0, 200.0));
+        TestInput::layout(&window);
+        TestInput::press(&window, crate::geometry::PointF::new(200.0, 100.0), MouseButton::Left);
+        assert_eq!(TestInput::move_requests(&window), 1);
     }
 }

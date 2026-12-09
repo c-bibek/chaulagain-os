@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::CString;
 use std::future::Future;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
 
 use async_io::{Async, Timer};
@@ -54,6 +54,26 @@ struct Shared {
     arrivals: Mutex<Vec<Arrival>>,
     // Rung for run() when something arrived or a timer moved.
     wake: Event,
+    // Told after each reading is taken in, and when a bundle outside the
+    // Applications folders reads differently.
+    listeners: Mutex<Vec<(u64, Listener)>>,
+}
+
+type Listener = Arc<dyn Fn() + Send + Sync>;
+
+/// Keeps a listener [`ApplicationRegistry::subscribe`] added; dropped, it
+/// stops it.
+pub struct ChangeListener {
+    shared: Weak<Shared>,
+    id: u64,
+}
+
+impl Drop for ChangeListener {
+    fn drop(&mut self) {
+        if let Some(shared) = self.shared.upgrade() {
+            shared.listeners.lock().unwrap_or_else(|error| error.into_inner()).retain(|(id, _)| *id != self.id);
+        }
+    }
 }
 
 enum Arrival {
@@ -287,6 +307,7 @@ impl ApplicationRegistry {
                 state: Mutex::new(State { watch_retry_delay: WATCH_RETRY, ..Default::default() }),
                 arrivals: Mutex::new(Vec::new()),
                 wake: Event::new(),
+                listeners: Mutex::new(Vec::new()),
             }),
         };
         {
@@ -371,6 +392,17 @@ impl ApplicationRegistry {
         let mut entry = application_bundle::read(&bundle, &handler)?;
         entry.no_display = true;
         Some(Arc::new(entry))
+    }
+
+    /// Calls `listener` after each reading is taken in, and when a bundle
+    /// outside the Applications folders reads differently: on the thread
+    /// [`ApplicationRegistry::run`] runs on, while the returned value is
+    /// kept.
+    pub fn subscribe(&self, listener: impl Fn() + Send + Sync + 'static) -> ChangeListener {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.shared.listeners.lock().unwrap_or_else(|error| error.into_inner()).push((id, Arc::new(listener)));
+        ChangeListener { shared: Arc::downgrade(&self.shared), id }
     }
 
     /// Reads the folders again shortly, once changes have settled.
@@ -472,7 +504,8 @@ impl Shared {
         other.entry.clone()
     }
 
-    fn other_bundle_read(&self, state: &mut State, path: String, mut entry: Option<DesktopEntry>) {
+    // True when the bundle reads differently than before.
+    fn other_bundle_read(&self, state: &mut State, path: String, mut entry: Option<DesktopEntry>) -> bool {
         // Kept out of menus: only the Applications folders hold installed
         // applications.
         if let Some(entry) = &mut entry {
@@ -499,6 +532,7 @@ impl Shared {
         if !same {
             other.entry = entry.map(Arc::new);
         }
+        !same
     }
 
     fn watch(&self, state: &mut State, directory: &str, purpose: Purpose) -> Option<u64> {
@@ -656,11 +690,36 @@ impl Shared {
     fn take_in(self: &Arc<Self>) {
         let arrivals = std::mem::take(&mut *self.arrivals.lock().unwrap_or_else(|error| error.into_inner()));
         let mut state = self.lock();
+        let mut changes = 0;
         for arrival in arrivals {
             match arrival {
-                Arrival::Scanned(results) => self.apply_scan(&mut state, results),
-                Arrival::OtherBundle(path, entry) => self.other_bundle_read(&mut state, path, entry),
+                Arrival::Scanned(results) => {
+                    self.apply_scan(&mut state, results);
+                    changes += 1;
+                }
+                Arrival::OtherBundle(path, entry) => {
+                    if self.other_bundle_read(&mut state, path, entry) {
+                        changes += 1;
+                    }
+                }
             }
+        }
+        if changes > 0 {
+            // Told outside the lock, so a listener may ask the registry.
+            drop(state);
+            let listeners: Vec<Listener> = self
+                .listeners
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .iter()
+                .map(|(_, listener)| listener.clone())
+                .collect();
+            for _ in 0..changes {
+                for listener in &listeners {
+                    listener();
+                }
+            }
+            state = self.lock();
         }
         let now = Instant::now();
         if state.debounce.is_some_and(|at| at <= now) {
@@ -876,5 +935,27 @@ mod tests {
         assert!(registry.by_id(&other).is_none());
         assert!(settle(&registry, |r| r.by_id(&other).is_some()));
         assert!(registry.by_path(&other).unwrap().no_display);
+    }
+
+    #[test]
+    fn tells_its_listeners_of_each_reading() {
+        let f = folders();
+        let registry = ApplicationRegistry::new(vec![f.applications.clone()], vec![f.bundles.clone()]);
+        let told = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = told.clone();
+        let listener = registry.subscribe(move || {
+            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        });
+        assert!(settle(&registry, |_| told.load(std::sync::atomic::Ordering::SeqCst) == 1));
+        assert!(!registry.is_loading());
+        std::fs::write(format!("{}/runner.desktop", f.applications), handler()).unwrap();
+        assert!(settle(&registry, |r| r.runs_bundles()));
+        assert!(settle(&registry, |_| told.load(std::sync::atomic::Ordering::SeqCst) >= 2));
+        // Dropped, the listener hears no more.
+        drop(listener);
+        let before = told.load(std::sync::atomic::Ordering::SeqCst);
+        std::fs::write(format!("{}/later.desktop", f.applications), entry("Later", "later")).unwrap();
+        assert!(settle(&registry, |r| r.by_id("later").is_some()));
+        assert_eq!(told.load(std::sync::atomic::Ordering::SeqCst), before);
     }
 }
