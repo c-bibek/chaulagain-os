@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: 2026 Chaulagain OS
+# SPDX-License-Identifier: BSD-3-Clause
+
+[package]
+name = "danphe-session"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.85"
+license = "BSD-3-Clause"
+publish = false
+
+[[bin]]
+name = "danphe-session"
+path = "src/main.rs"
+
+[dependencies]
+danphe-base = { path = "../../danphe-kit/base" }
+danphe-core-common = { path = "../common" }
+zbus = "5"
+async-io = "2"
+futures-lite = "2"
+libc = "0.2"
+# These come with zbus already: a method call's answer, from the event
+# loop, and the trait its object server takes an interface through,
+# written out here to answer as the session always has.
+async-channel = "2"
+async-trait = "0.1"
+# zbus has it already: the bodies of calls.
+serde = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+# These start the test binary itself as the compositor or the file manager,
+# as the program's own tests always have, so they have a main of their own.
+[[test]]
+name = "lifecycle"
+harness = false
+
+[[test]]
+name = "shell_lifecycle"
+harness = false

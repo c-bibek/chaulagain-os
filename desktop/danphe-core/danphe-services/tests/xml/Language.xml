@@ -1,0 +1,42 @@
+<!-- org.danphe.Services.Language as the installed program served it, introspected on a
+     Danphe machine: what programs call. -->
+<node>
+ <interface name="org.danphe.Services.Language">
+  <method name="setFirstWeekday">
+   <arg type="i" name="value" direction="in"/>
+  </method>
+  <method name="setLanguage">
+   <arg type="s" name="value" direction="in"/>
+  </method>
+  <method name="setMeasurementSystem">
+   <arg type="s" name="value" direction="in"/>
+  </method>
+  <method name="setPreferredLanguages">
+   <arg type="as" name="value" direction="in"/>
+  </method>
+  <method name="setPreferredLanguagesQuietly">
+   <arg type="as" name="value" direction="in"/>
+  </method>
+  <method name="setRegion">
+   <arg type="s" name="value" direction="in"/>
+  </method>
+  <method name="setTemperatureUnit">
+   <arg type="s" name="value" direction="in"/>
+  </method>
+  <method name="setTwentyFourHour">
+   <arg type="i" name="value" direction="in"/>
+  </method>
+  <property name="environment" type="a{ss}" access="read">
+  </property>
+  <property name="languageCode" type="s" access="read">
+  </property>
+  <property name="preferredLanguages" type="as" access="read">
+  </property>
+  <property name="region" type="s" access="read">
+  </property>
+  <property name="regionalPreferences" type="a{ss}" access="read">
+  </property>
+  <signal name="languageChanged">
+  </signal>
+ </interface>
+</node>

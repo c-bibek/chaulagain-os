@@ -316,6 +316,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "danphe-core-common"
+version = "1.0.0"
+dependencies = [
+ "async-io",
+ "danphe-base",
+ "futures-lite",
+ "libc",
+ "serde",
+ "tempfile",
+ "zbus",
+]
+
+[[package]]
 name = "danphe-locales"
 version = "1.0.0"
 dependencies = [
@@ -370,6 +383,42 @@ dependencies = [
  "wayland-client",
  "wayland-scanner",
  "wayland-server",
+]
+
+[[package]]
+name = "danphe-services"
+version = "1.0.0"
+dependencies = [
+ "async-channel",
+ "async-io",
+ "danphe-base",
+ "danphe-core-common",
+ "danphe-ui",
+ "futures-lite",
+ "libc",
+ "serde",
+ "tempfile",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-server",
+ "zbus",
+]
+
+[[package]]
+name = "danphe-session"
+version = "1.0.0"
+dependencies = [
+ "async-channel",
+ "async-io",
+ "async-trait",
+ "danphe-base",
+ "danphe-core-common",
+ "futures-lite",
+ "libc",
+ "serde",
+ "tempfile",
+ "zbus",
 ]
 
 [[package]]
@@ -1285,6 +1334,7 @@ dependencies = [
  "wayland-backend",
  "wayland-client",
  "wayland-scanner",
+ "wayland-server",
 ]
 
 [[package]]

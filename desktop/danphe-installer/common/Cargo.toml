@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 Chaulagain OS
+# SPDX-License-Identifier: BSD-3-Clause
+
+# What the installer's window and its service agree on: the options of an
+# installation, the disk as it is, the partitions it will have, and the
+# rules for names. The window still takes the C++ copy beside this crate
+# (installer.cpp, partitioning.cpp); tests/dbus-contract.txt pins the two
+# to the same D-Bus values.
+[package]
+name = "danphe-installer-common"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.85"
+license = "BSD-3-Clause"
+publish = false
+
+[dependencies]
+danphe-base = { path = "../../danphe-kit/base" }
+zbus = "5"

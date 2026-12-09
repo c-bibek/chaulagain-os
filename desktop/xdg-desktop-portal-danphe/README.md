@@ -3,33 +3,38 @@
 The `xdg-desktop-portal` backend for Danphe: Settings, FileChooser, Inhibit
 and ScreenCast.
 
+The program is written in Rust (`Cargo.toml` here); CMake installs its portal
+file, its frontend configuration and its bus and systemd files.
+
 ## Dependencies
 
-It is built on the base library of
-[danphe-toolkit](https://github.com/c-bibek/chaulagain-os); install it
-first.
+Rust 1.85 or newer with cargo, and the danphe-kit crates beside this folder
+(`../danphe-kit`):
 
 ```sh
-sudo apt install cmake ninja-build pkg-config libsystemd-dev libpipewire-0.3-dev \
+sudo apt install cargo rustc cmake pkg-config libpipewire-0.3-dev \
     libwayland-dev wayland-protocols libgbm-dev libdrm-dev
 ```
 
-At runtime it needs `xdg-desktop-portal`, `xdg-desktop-portal-gtk`, PipeWire,
-danphe-services and the File Manager daemon (file dialogs). Tests also need
-`dbus-run-session` and GoogleTest (`libgtest-dev`).
+At runtime it needs `xdg-desktop-portal`, PipeWire, danphe-services and the
+File Manager daemon (file dialogs); `danphe-portals.conf` names the backends
+that serve the other portals. The tests need `dbus-daemon`; with
+`xdg-desktop-portal`, `pipewire` and `pipewire-bin` installed they also run
+through the real frontend and a private PipeWire.
 
 ## Build
 
 ```sh
-cmake -S . -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr
-cmake --build build
+cargo build --release --locked
+cmake -S . -B build -DCMAKE_INSTALL_PREFIX=/usr
 sudo cmake --install build
+sudo install -m 755 target/release/xdg-desktop-portal-danphe /usr/libexec/
 ```
 
 ## Tests
 
 ```sh
-ctest --test-dir build --output-on-failure
+cargo test --release --locked
 ```
 
 ## License

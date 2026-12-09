@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Chaulagain OS
+# SPDX-License-Identifier: BSD-3-Clause
+
+# What the session and the services share: the environment applications are
+# started with (languages, proxy), the application runtime's client, and
+# starting a program on its own.
+[package]
+name = "danphe-core-common"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.85"
+license = "BSD-3-Clause"
+publish = false
+
+[dependencies]
+danphe-base = { path = "../../danphe-kit/base" }
+zbus = "5"
+async-io = "2"
+futures-lite = "2"
+libc = "0.2"
+# zbus has it already: the bodies of the runtime's calls.
+serde = "1"
+
+[dev-dependencies]
+tempfile = "3"

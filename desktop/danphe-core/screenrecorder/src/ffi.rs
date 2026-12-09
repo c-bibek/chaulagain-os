@@ -244,9 +244,13 @@ mod tests {
         let program = directory.path().join("headers");
         let flags = String::from_utf8(flags.stdout).unwrap();
         let compiled = Command::new("cc").arg("-o").arg(&program).arg(&source).args(flags.split_whitespace()).status();
-        if !compiled.is_ok_and(|status| status.success()) {
-            eprintln!("skipped: no C compiler for the headers");
-            return;
+        match compiled {
+            Err(_) => {
+                eprintln!("skipped: no C compiler for the headers");
+                return;
+            }
+            // With a compiler and the headers at hand, the program must build.
+            Ok(status) => assert!(status.success(), "the header check program does not build"),
         }
         let output = Command::new(&program).output().unwrap();
         let printed = String::from_utf8(output.stdout).unwrap();

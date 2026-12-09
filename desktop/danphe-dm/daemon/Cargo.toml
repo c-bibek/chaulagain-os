@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: 2026 Chaulagain OS
+# SPDX-License-Identifier: BSD-3-Clause
+
+[package]
+name = "danphe-dm"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.85"
+license = "BSD-3-Clause"
+description = "The Danphe display manager"
+publish = false
+
+[dependencies]
+danphe-base = { path = "../../danphe-kit/base" }
+danphe-dm-wire = { path = "../common/wire" }
+libc = "0.2"
+zbus = "5"
+# zbus has these already: its futures run to their end on the daemon's own
+# loop, and the trait its object server takes the interface through.
+async-io = "2"
+futures-lite = "2"
+async-trait = "0.1"
+
+[[test]]
+# The test binary is also the fake helper the daemon starts, so it has a
+# main of its own, as the tests always had.
+name = "daemon"
+harness = false

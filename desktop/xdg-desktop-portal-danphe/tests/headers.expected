@@ -1,0 +1,124 @@
+sizeof.struct spa_list 16
+struct spa_hook.link 0
+struct spa_hook.cb 16
+struct spa_hook.removed 32
+struct spa_hook.priv 40
+sizeof.struct spa_hook 48
+struct pw_core_events.error 32
+sizeof.struct pw_core_events 80
+const.PW_VERSION_CORE_EVENTS 1
+struct pw_stream_events.state_changed 16
+struct pw_stream_events.param_changed 40
+struct pw_stream_events.add_buffer 48
+struct pw_stream_events.remove_buffer 56
+struct pw_stream_events.process 64
+sizeof.struct pw_stream_events 96
+const.PW_VERSION_STREAM_EVENTS 2
+struct pw_buffer.buffer 0
+struct pw_buffer.user_data 8
+struct spa_buffer.n_metas 0
+struct spa_buffer.n_datas 4
+struct spa_buffer.metas 8
+struct spa_buffer.datas 16
+struct spa_meta.type 0
+struct spa_meta.size 4
+struct spa_meta.data 8
+sizeof.struct spa_meta 16
+struct spa_data.type 0
+struct spa_data.flags 4
+struct spa_data.fd 8
+struct spa_data.mapoffset 16
+struct spa_data.maxsize 20
+struct spa_data.data 24
+struct spa_data.chunk 32
+sizeof.struct spa_data 40
+struct spa_chunk.offset 0
+struct spa_chunk.size 4
+struct spa_chunk.stride 8
+struct spa_chunk.flags 12
+struct spa_meta_header.flags 0
+struct spa_meta_header.offset 4
+struct spa_meta_header.pts 8
+struct spa_meta_header.dts_offset 16
+struct spa_meta_header.seq 24
+sizeof.struct spa_meta_header 32
+sizeof.struct spa_meta_videotransform 4
+sizeof.struct spa_meta_region 16
+struct spa_region.position 0
+struct spa_region.size 8
+const.PW_DIRECTION_OUTPUT 1
+const.PW_ID_ANY 4294967295
+const.PW_ID_CORE 0
+const.PW_STREAM_FLAG_DRIVER 8
+const.PW_STREAM_FLAG_ALLOC_BUFFERS 256
+const.PW_STREAM_STATE_ERROR -1
+const.PW_STREAM_STATE_UNCONNECTED 0
+const.PW_STREAM_STATE_CONNECTING 1
+const.PW_STREAM_STATE_PAUSED 2
+const.PW_STREAM_STATE_STREAMING 3
+const.SPA_ID_INVALID 4294967295
+const.SPA_PARAM_Format 4
+const.SPA_DATA_MemFd 2
+const.SPA_DATA_DmaBuf 3
+const.SPA_DATA_FLAG_READABLE 1
+const.SPA_DATA_FLAG_MAPPABLE 8
+const.SPA_DATA_FLAG_READWRITE 3
+const.SPA_CHUNK_FLAG_NONE 0
+const.SPA_META_Header 1
+const.SPA_META_VideoDamage 3
+const.SPA_META_VideoTransform 8
+const.SPA_TYPE_Choice 19
+const.SPA_VIDEO_FORMAT_UNKNOWN 0
+const.SPA_VIDEO_FORMAT_BGRA 12
+const.SPA_VIDEO_FORMAT_BGRx 8
+const.SPA_FORMAT_VIDEO_modifier 131074
+const.SPA_POD_PROP_FLAG_DONT_FIXATE 16
+key.PW_KEY_MEDIA_CLASS media.class
+key.PW_KEY_MEDIA_ROLE media.role
+key.PW_KEY_NODE_NAME node.name
+key.PW_KEY_NODE_DESCRIPTION node.description
+const.GBM_BO_USE_RENDERING 4
+const.GBM_BO_USE_LINEAR 16
+const.DRM_FORMAT_ARGB8888 875713089
+const.DRM_FORMAT_XRGB8888 875713112
+const.DRM_FORMAT_INVALID 0
+const.DRM_FORMAT_MOD_LINEAR 0
+const.DRM_FORMAT_MOD_INVALID 72057594037927935
+const.MFD_CLOEXEC 1
+const.MFD_ALLOW_SEALING 2
+const.F_ADD_SEALS 1033
+const.F_SEAL_SHRINK 2
+const.F_SEAL_SEAL 1
+formats fixate=0 dmabuf=0
+pod.format 208 15 262147 3 1 0 4 3 2 0 2 0 4 3 1 0 131073 0 28 19 3 0 4 3 12 12 8 0 131075 0 8 10 1366 768 131076 0 8 11 0 1 131077 0 40 19 1 0 8 11 60 1 1 1 60 1
+formats fixate=0 dmabuf=1
+pod.format 240 15 262147 3 1 0 4 3 2 0 2 0 4 3 1 0 131073 0 4 3 12 0 131074 24 40 19 3 0 8 5 1 16777216 1 16777216 0 0 131075 0 8 10 1366 768 131076 0 8 11 0 1 131077 0 40 19 1 0 8 11 60 1 1 1 60 1
+pod.format 232 15 262147 3 1 0 4 3 2 0 2 0 4 3 1 0 131073 0 4 3 8 0 131074 24 32 19 3 0 8 5 0 0 0 0 131075 0 8 10 1366 768 131076 0 8 11 0 1 131077 0 40 19 1 0 8 11 60 1 1 1 60 1
+pod.format 208 15 262147 3 1 0 4 3 2 0 2 0 4 3 1 0 131073 0 28 19 3 0 4 3 12 12 8 0 131075 0 8 10 1366 768 131076 0 8 11 0 1 131077 0 40 19 1 0 8 11 60 1 1 1 60 1
+formats fixate=1 dmabuf=1
+pod.format 208 15 262147 3 1 0 4 3 2 0 2 0 4 3 1 0 131073 0 4 3 8 0 131074 8 8 5 2 16777216 131075 0 8 10 1366 768 131076 0 8 11 0 1 131077 0 40 19 1 0 8 11 60 1 1 1 60 1
+pod.format 240 15 262147 3 1 0 4 3 2 0 2 0 4 3 1 0 131073 0 4 3 12 0 131074 24 40 19 3 0 8 5 1 16777216 1 16777216 0 0 131075 0 8 10 1366 768 131076 0 8 11 0 1 131077 0 40 19 1 0 8 11 60 1 1 1 60 1
+pod.format 232 15 262147 3 1 0 4 3 2 0 2 0 4 3 1 0 131073 0 4 3 8 0 131074 24 32 19 3 0 8 5 0 0 0 0 131075 0 8 10 1366 768 131076 0 8 11 0 1 131077 0 40 19 1 0 8 11 60 1 1 1 60 1
+pod.format 208 15 262147 3 1 0 4 3 2 0 2 0 4 3 1 0 131073 0 28 19 3 0 4 3 12 12 8 0 131075 0 8 10 1366 768 131076 0 8 11 0 1 131077 0 40 19 1 0 8 11 60 1 1 1 60 1
+buffers dmabuf=0 blocks=1 size=1366x768
+pod.buffers 192 15 262148 5 1 0 28 19 1 0 4 4 4 2 8 0 2 0 4 4 1 0 3 0 4 4 4196352 0 4 0 4 4 5464 0 5 0 4 4 16 0 6 0 20 19 4 0 4 4 4 0
+pod.meta 56 15 262149 6 1 0 4 3 1 0 2 0 4 4 32 0
+pod.meta 56 15 262149 6 1 0 4 3 8 0 2 0 4 4 4 0
+pod.meta 80 15 262149 6 1 0 4 3 3 0 2 0 28 19 1 0 4 4 256 16 256 0
+buffers dmabuf=1 blocks=2 size=1920x1080
+pod.buffers 144 15 262148 5 1 0 28 19 1 0 4 4 4 2 8 0 2 0 4 4 2 0 5 0 4 4 16 0 6 0 20 19 4 0 4 4 8 0
+pod.meta 56 15 262149 6 1 0 4 3 1 0 2 0 4 4 32 0
+pod.meta 56 15 262149 6 1 0 4 3 8 0 2 0 4 4 4 0
+pod.meta 80 15 262149 6 1 0 4 3 3 0 2 0 28 19 1 0 4 4 256 16 256 0
+pod.shm 152 15 262147 4 1 0 4 3 2 0 2 0 4 3 1 0 131073 0 4 3 8 0 131075 0 8 10 1920 1080 131076 0 8 11 0 1 131077 0 8 11 30 1
+parse.shm 0 format=8 modifier=0 size=1920x1080 framerate=0/1 max=30/1
+modifier.shm none
+pod.fixed 184 15 262147 4 1 0 4 3 2 0 2 0 4 3 1 0 131073 0 4 3 12 0 131074 8 8 5 1 16777216 131075 0 8 10 1920 1080 131077 0 40 19 1 0 8 11 60 1 30 1 60 1
+parse.fixed 0 format=12 modifier=72057594037927937 size=1920x1080 framerate=0/0 max=0/0
+modifier.fixed flags=8
+pod.choose 208 15 262147 4 1 0 4 3 2 0 2 0 4 3 1 0 131073 0 4 3 8 0 131074 24 48 19 3 0 8 5 2 16777216 2 16777216 1 16777216 0 0 131075 0 24 19 0 0 8 10 1280 720 131077 0 8 11 60 1
+parse.choose 0 format=8 modifier=0 size=1280x720 framerate=0/0 max=60/1
+modifier.choose flags=24 choice=3 count=4 72057594037927938 72057594037927938 72057594037927937 0
+pod.other 32 15 262149 6 1 0 4 3 1 0
+parse.other -1 format=0 modifier=0 size=0x0 framerate=0/0 max=0/0
+modifier.other none

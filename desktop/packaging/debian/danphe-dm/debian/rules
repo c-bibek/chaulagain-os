@@ -1,7 +1,30 @@
 #!/usr/bin/make -f
 
+# The tree holds danphe-dm and, beside it, the danphe-kit crates its programs
+# take by path (see the crates file). Cargo builds the daemon and its helper,
+# each fetched crate pinned by danphe-dm/Cargo.lock, into a folder of its own;
+# CMake installs the data files and translations.
+export CARGO_HOME = $(CURDIR)/debian/cargo-home
+export CARGO_TARGET_DIR = $(CURDIR)/target
+
 %:
-	dh $@
+	dh $@ --sourcedirectory=danphe-dm
+
+override_dh_auto_build:
+	dh_auto_build
+	cd danphe-dm && cargo build --release --locked
+
+override_dh_auto_test:
+	cd danphe-dm && cargo test --release --locked --workspace
+
+override_dh_auto_install:
+	dh_auto_install
+	install -D -m 755 target/release/danphe-dm debian/danphe-dm/usr/bin/danphe-dm
+	install -D -m 755 target/release/danphe-dm-helper debian/danphe-dm/usr/libexec/danphe-dm-helper
+
+override_dh_auto_clean:
+	dh_auto_clean
+	rm -rf target debian/cargo-home
 
 # Installing must not take over tty1, and upgrading must not stop the running
 # sessions; the user enables the display manager with systemctl.

@@ -1,0 +1,39 @@
+<!-- org.danphe.Services.Battery as the installed program served it, introspected on a
+     Danphe machine: what programs call. -->
+<node>
+ <interface name="org.danphe.Services.Battery">
+  <method name="refresh">
+  </method>
+  <property name="batteries" type="ao" access="read">
+  </property>
+  <property name="chargePercent" type="i" access="read">
+  </property>
+  <property name="chargeState" type="i" access="read">
+  </property>
+  <property name="lastChargedPercent" type="i" access="read">
+  </property>
+  <property name="lastChargedSecs" type="x" access="read">
+  </property>
+  <property name="lastChargedTime" type="s" access="read">
+  </property>
+  <property name="remainingTime" type="x" access="read">
+  </property>
+  <property name="statusString" type="s" access="read">
+  </property>
+  <signal name="batteriesChanged">
+  </signal>
+  <signal name="chargePercentChanged">
+   <arg type="i" name="value"/>
+  </signal>
+  <signal name="chargeStateChanged">
+   <arg type="i" name="value"/>
+  </signal>
+  <signal name="lastChargedPercentChanged">
+  </signal>
+  <signal name="lastChargedSecsChanged">
+  </signal>
+  <signal name="remainingTimeChanged">
+   <arg type="x" name="value"/>
+  </signal>
+ </interface>
+</node>

@@ -1,0 +1,18 @@
+<!-- org.danphe.Services.Power as the installed program served it, introspected on a
+     Danphe machine: what programs call. -->
+<node>
+ <interface name="org.danphe.Services.Power">
+  <method name="setACPreventSleep">
+   <arg type="b" name="value" direction="in"/>
+  </method>
+  <method name="setACScreenOff">
+   <arg type="i" name="value" direction="in"/>
+  </method>
+  <method name="setBatteryScreenOff">
+   <arg type="i" name="value" direction="in"/>
+  </method>
+  <method name="setDimDisplayTimeout">
+   <arg type="i" name="value" direction="in"/>
+  </method>
+ </interface>
+</node>

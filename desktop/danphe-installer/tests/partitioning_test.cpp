@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "common/partitioning.h"
-#include "layout.h"
 
 #include <gtest/gtest.h>
 
@@ -151,38 +150,4 @@ TEST(Partitioning, roundTrip)
     ASSERT_TRUE(layout);
     EXPECT_EQ(layout->partitions.size(), 2u);
     EXPECT_EQ(layout->partitions[1].label, "Windows");
-}
-
-TEST(Layout, parse)
-{
-    const std::string sfdisk = R"({
-   "partitiontable": {
-      "label": "gpt", "id": "X", "device": "/dev/nvme0n1", "unit": "sectors",
-      "firstlba": 2048, "lastlba": 1000215182, "sectorsize": 512,
-      "partitions": [
-         {"node": "/dev/nvme0n1p1", "start": 2048, "size": 1048576, "type": "C12A7328-F81F-11D2-BA4B-00A0C93EC93B", "uuid": "A"},
-         {"node": "/dev/nvme0n1p2", "start": 1050624, "size": 999161856, "type": "0FC63DAF-8483-4772-8E79-3D69D8477DE4", "uuid": "B"}
-      ]
-   }
-})";
-    std::optional<DiskLayout> layout = parseSfdisk(sfdisk);
-    ASSERT_TRUE(layout);
-    EXPECT_EQ(layout->table, "gpt");
-    ASSERT_EQ(layout->partitions.size(), 2u);
-    EXPECT_EQ(layout->partitions[1].number, 2);
-    EXPECT_EQ(layout->partitions[1].start, 1050624ull * 512);
-    EXPECT_EQ(layout->partitions[0].type, "c12a7328-f81f-11d2-ba4b-00a0c93ec93b");
-
-    addFileSystems(*layout, R"({"blockdevices": [{"path": "/dev/nvme0n1", "fstype": null, "label": null,
-        "children": [{"path": "/dev/nvme0n1p1", "fstype": "vfat", "label": null},
-                     {"path": "/dev/nvme0n1p2", "fstype": "ext4", "label": "root"}]}]})");
-    EXPECT_EQ(layout->partitions[0].fsType, "vfat");
-    EXPECT_EQ(layout->partitions[1].label, "root");
-
-    // Partitions beside the disk rather than under it.
-    layout->partitions[1].fsType.clear();
-    addFileSystems(*layout, R"({"blockdevices": [{"path": "/dev/nvme0n1", "fstype": null, "label": null},
-        {"path": "/dev/nvme0n1p2", "fstype": "btrfs", "label": null}]})");
-    EXPECT_EQ(layout->partitions[1].fsType, "btrfs");
-    EXPECT_FALSE(parseSfdisk("sfdisk: failed"));
 }

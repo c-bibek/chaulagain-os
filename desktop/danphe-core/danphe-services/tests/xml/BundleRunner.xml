@@ -1,0 +1,13 @@
+<!-- org.danphe.Services.BundleRunner as the installed program served it, introspected on a
+     Danphe machine: what programs call. -->
+<node>
+ <interface name="org.danphe.Services.BundleRunner">
+  <method name="offer">
+   <arg type="s" name="path" direction="in"/>
+   <arg type="s" name="activationToken" direction="in"/>
+   <arg type="b" name="offered" direction="out"/>
+  </method>
+  <property name="installable" type="b" access="read">
+  </property>
+ </interface>
+</node>

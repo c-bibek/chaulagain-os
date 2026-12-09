@@ -1,0 +1,13 @@
+const.KDSETMODE 19258
+const.KDGETMODE 19259
+const.KD_TEXT 0
+const.KD_GRAPHICS 1
+const.VT_GETMODE 22017
+const.VT_AUTO 0
+const.VT_PROCESS 1
+vt_mode.mode 0
+vt_mode.waitv 1
+vt_mode.relsig 2
+vt_mode.acqsig 4
+vt_mode.frsig 6
+sizeof.vt_mode 8

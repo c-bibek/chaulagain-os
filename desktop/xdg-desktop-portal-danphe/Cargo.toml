@@ -1,0 +1,69 @@
+# SPDX-FileCopyrightText: 2026 Chaulagain OS
+# SPDX-License-Identifier: BSD-3-Clause
+
+# The portal backend is a project of its own, with its own lock file; it
+# takes the danphe-kit crates from beside it.
+[workspace]
+resolver = "3"
+
+[package]
+name = "xdg-desktop-portal-danphe"
+version = "1.0.0"
+edition = "2024"
+# Debian 13's compiler; the lock file keeps to crates that build with it.
+rust-version = "1.85"
+license = "BSD-3-Clause"
+description = "The xdg-desktop-portal backend for Danphe: Settings, FileChooser, Inhibit and ScreenCast"
+publish = false
+
+[lib]
+name = "danphe_portal"
+path = "src/lib.rs"
+
+[[bin]]
+name = "xdg-desktop-portal-danphe"
+path = "src/main.rs"
+
+[dependencies]
+danphe-base = { path = "../danphe-kit/base" }
+libc = "0.2"
+# The session bus: the connection and its messages. Calls are answered and
+# made on the portal's own loop, in the order they arrive.
+zbus = "5"
+async-io = "2"
+futures-lite = "2"
+# zbus has these already: the messages to send, in order, to the
+# connection, and the bodies of those messages.
+async-channel = "2"
+serde = "1"
+# The compositor's capture protocols, generated from the system's protocol
+# files (see build.rs), over the system's libwayland (client_system), as
+# the screen recorder speaks them. With "log", the crates' own messages go
+# to a logger this program does not install; libwayland's still reach
+# standard error, as they always have.
+wayland-client = { version = "0.31", features = ["log"] }
+wayland-backend = { version = "0.3", features = ["client_system", "log"] }
+wayland-scanner = "0.31"
+# The generated code names this; wayland-client has it already.
+bitflags = "2"
+
+[dev-dependencies]
+# A compositor of the screen cast tests' own, offering the capture protocols
+# the way the real one does.
+wayland-server = "0.31"
+tempfile = "3"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+# The tests run as a session of their own, as the program does: private XDG
+# folders set before any thread starts, so they bring their own main.
+[[test]]
+name = "portal"
+harness = false
+
+[[test]]
+name = "screencast"
+harness = false

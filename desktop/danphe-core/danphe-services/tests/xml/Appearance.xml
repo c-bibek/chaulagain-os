@@ -1,0 +1,146 @@
+<!-- org.danphe.Services.Appearance as the installed program served it, introspected on a
+     Danphe machine: what programs call. -->
+<node>
+ <interface name="org.danphe.Services.Appearance">
+  <method name="addWallpaperFolder">
+   <arg type="s" name="path" direction="in"/>
+  </method>
+  <method name="removeUserWallpaper">
+   <arg type="s" name="path" direction="in"/>
+  </method>
+  <method name="removeWallpaperFolder">
+   <arg type="s" name="path" direction="in"/>
+  </method>
+  <method name="setAccentColor">
+   <arg type="i" name="accentColor" direction="in"/>
+  </method>
+  <method name="setBackgroundColor">
+   <arg type="s" name="color" direction="in"/>
+  </method>
+  <method name="setBackgroundType">
+   <arg type="i" name="type" direction="in"/>
+  </method>
+  <method name="setColoredWindowControls">
+   <arg type="b" name="coloredWindowControls" direction="in"/>
+  </method>
+  <method name="setContinuousCorners">
+   <arg type="b" name="continuousCorners" direction="in"/>
+  </method>
+  <method name="setCursorSize">
+   <arg type="i" name="type" direction="in"/>
+  </method>
+  <method name="setCursorTheme">
+   <arg type="s" name="type" direction="in"/>
+  </method>
+  <method name="setDarkMode">
+   <arg type="b" name="darkMode" direction="in"/>
+  </method>
+  <method name="setDarkModeSchedule">
+   <arg type="i" name="schedule" direction="in"/>
+  </method>
+  <method name="setFontRendering">
+   <arg type="b" name="antialias" direction="in"/>
+   <arg type="s" name="hintStyle" direction="in"/>
+  </method>
+  <method name="setIconTheme">
+   <arg type="s" name="type" direction="in"/>
+  </method>
+  <method name="setReduceTransparency">
+   <arg type="b" name="reduceTransparency" direction="in"/>
+  </method>
+  <method name="setSystemFixedFont">
+   <arg type="s" name="fontFamily" direction="in"/>
+  </method>
+  <method name="setSystemFont">
+   <arg type="s" name="fontFamily" direction="in"/>
+  </method>
+  <method name="setSystemFontPointSize">
+   <arg type="d" name="fontSize" direction="in"/>
+  </method>
+  <method name="setWallpaper">
+   <arg type="s" name="path" direction="in"/>
+  </method>
+  <method name="updateFontConfig">
+  </method>
+  <method name="wallpaperFolderImages">
+   <arg type="s" name="path" direction="in"/>
+   <arg type="as" name="images" direction="out"/>
+  </method>
+  <property name="accentColor" type="i" access="read">
+  </property>
+  <property name="backgroundColor" type="s" access="read">
+  </property>
+  <property name="backgroundType" type="i" access="read">
+  </property>
+  <property name="coloredWindowControls" type="b" access="read">
+  </property>
+  <property name="continuousCorners" type="b" access="read">
+  </property>
+  <property name="cursorSize" type="i" access="read">
+  </property>
+  <property name="cursorTheme" type="s" access="read">
+  </property>
+  <property name="darkModeSchedule" type="i" access="read">
+  </property>
+  <property name="iconTheme" type="s" access="read">
+  </property>
+  <property name="isDarkMode" type="b" access="read">
+  </property>
+  <property name="reduceTransparency" type="b" access="read">
+  </property>
+  <property name="systemFixedFont" type="s" access="read">
+  </property>
+  <property name="systemFont" type="s" access="read">
+  </property>
+  <property name="systemFontPointSize" type="d" access="read">
+  </property>
+  <property name="userWallpapers" type="as" access="read">
+  </property>
+  <property name="wallpaper" type="s" access="read">
+  </property>
+  <property name="wallpaperFolders" type="as" access="read">
+  </property>
+  <signal name="accentColorChanged">
+   <arg type="i"/>
+  </signal>
+  <signal name="backgroundColorChanged">
+  </signal>
+  <signal name="backgroundTypeChanged">
+  </signal>
+  <signal name="coloredWindowControlsChanged">
+   <arg type="b"/>
+  </signal>
+  <signal name="continuousCornersChanged">
+   <arg type="b"/>
+  </signal>
+  <signal name="cursorSizeChanged">
+  </signal>
+  <signal name="cursorThemeChanged">
+  </signal>
+  <signal name="darkModeChanged">
+   <arg type="b"/>
+  </signal>
+  <signal name="darkModeScheduleChanged">
+   <arg type="i"/>
+  </signal>
+  <signal name="iconThemeChanged">
+  </signal>
+  <signal name="reduceTransparencyChanged">
+   <arg type="b"/>
+  </signal>
+  <signal name="systemFontChanged">
+  </signal>
+  <signal name="systemFontPointSizeChanged">
+  </signal>
+  <signal name="userWallpapersChanged">
+  </signal>
+  <signal name="wallpaperChanged">
+   <arg type="s"/>
+  </signal>
+  <signal name="wallpaperFolderImagesChanged">
+   <arg type="s"/>
+  </signal>
+  <signal name="wallpaperFoldersChanged">
+  </signal>
+ </interface>
+</node>

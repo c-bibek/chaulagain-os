@@ -2,11 +2,13 @@ Source: danphe-dm
 Section: x11
 Priority: optional
 Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
-Build-Depends: cmake (>= 3.22),
+Build-Depends: cargo,
+               cmake (>= 3.22),
+               dbus-daemon,
                debhelper-compat (= 13),
-               danphe-toolkit,
+               gettext,
                libpam0g-dev,
-               libsystemd-dev
+               rustc (>= 1.85)
 Standards-Version: 4.7.2
 Homepage: https://github.com/c-bibek/chaulagain-os
 

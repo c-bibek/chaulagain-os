@@ -1,0 +1,64 @@
+<!-- org.danphe.Services.NightLight as the installed program served it, introspected on a
+     Danphe machine: what programs call. -->
+<node>
+ <interface name="org.danphe.Services.NightLight">
+  <method name="setCustomEnd">
+   <arg type="i" name="minutes" direction="in"/>
+  </method>
+  <method name="setCustomStart">
+   <arg type="i" name="minutes" direction="in"/>
+  </method>
+  <method name="setEnabled">
+   <arg type="b" name="enabled" direction="in"/>
+  </method>
+  <method name="setPreview">
+   <arg type="b" name="preview" direction="in"/>
+  </method>
+  <method name="setSchedule">
+   <arg type="i" name="schedule" direction="in"/>
+  </method>
+  <method name="setTemperature">
+   <arg type="d" name="temperature" direction="in"/>
+  </method>
+  <property name="available" type="b" access="read">
+  </property>
+  <property name="customEnd" type="i" access="read">
+  </property>
+  <property name="customStart" type="i" access="read">
+  </property>
+  <property name="enabled" type="b" access="read">
+  </property>
+  <property name="schedule" type="i" access="read">
+  </property>
+  <property name="sunrise" type="i" access="read">
+  </property>
+  <property name="sunset" type="i" access="read">
+  </property>
+  <property name="temperature" type="d" access="read">
+  </property>
+  <signal name="availableChanged">
+   <arg type="b" name="available"/>
+  </signal>
+  <signal name="customEndChanged">
+   <arg type="i" name="minutes"/>
+  </signal>
+  <signal name="customStartChanged">
+   <arg type="i" name="minutes"/>
+  </signal>
+  <signal name="enabledChanged">
+   <arg type="b" name="enabled"/>
+  </signal>
+  <signal name="scheduleChanged">
+   <arg type="i" name="schedule"/>
+  </signal>
+  <signal name="sunriseChanged">
+   <arg type="i" name="minutes"/>
+  </signal>
+  <signal name="sunsetChanged">
+   <arg type="i" name="minutes"/>
+  </signal>
+  <signal name="temperatureChanged">
+   <arg type="d" name="temperature"/>
+  </signal>
+ </interface>
+</node>

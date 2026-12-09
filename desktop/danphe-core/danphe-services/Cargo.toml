@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026 Chaulagain OS
+# SPDX-License-Identifier: BSD-3-Clause
+
+[package]
+name = "danphe-services"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.85"
+license = "BSD-3-Clause"
+publish = false
+
+[dependencies]
+danphe-base = { path = "../../danphe-kit/base" }
+danphe-ui = { path = "../../danphe-kit/ui" }
+danphe-core-common = { path = "../common" }
+zbus = "5"
+async-io = "2"
+futures-lite = "2"
+libc = "0.2"
+# These come with zbus already: the answers the bus thread waits for from
+# the main loop, and the bodies of calls.
+async-channel = "2"
+serde = "1"
+# The compositor's idle notifications and clipboard, on connections of
+# their own; the kit has them already.
+wayland-client = "0.31"
+wayland-backend = { version = "0.3", features = ["client_system"] }
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+
+[dev-dependencies]
+tempfile = "3"
+# The tests' stand-ins pass a pipe as the lid inhibitor.
+libc = "0.2"
+# A compositor of the tests' own, for the idle notifications and the clipboard.
+wayland-server = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "server", "staging"] }

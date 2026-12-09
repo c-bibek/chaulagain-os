@@ -1,2 +1,0 @@
-// Generated from fontconfig.conf.
-static const char kFontConfigTemplate[] = R"danphe(@FONTCONFIG_TEMPLATE@)danphe";

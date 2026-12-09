@@ -2,7 +2,7 @@
 Description=Danphe Display Manager
 Conflicts=getty@tty1.service
 After=getty@tty1.service systemd-user-sessions.service systemd-logind.service
-# The login screen takes over plymouth's splash, as GDM does.
+# The login screen takes over plymouth's splash.
 Conflicts=plymouth-quit.service
 After=plymouth-quit.service plymouth-start.service
 OnFailure=plymouth-quit.service

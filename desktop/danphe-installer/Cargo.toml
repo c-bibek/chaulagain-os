@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 Chaulagain OS
+# SPDX-License-Identifier: BSD-3-Clause
+
+# The parts of danphe-installer written in Rust: the system service and the
+# rules it shares with the window. The window is still C++ and builds with
+# CMake beside them, with the C++ copy of those rules in common/.
+[workspace]
+resolver = "3"
+members = ["common", "daemon"]
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

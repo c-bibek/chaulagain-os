@@ -1,9 +1,9 @@
 #!/usr/bin/make -f
 
-# The tree holds danphe-core and, beside it, the danphe-kit crates its Rust
-# programs take by path (see the crates file). CMake builds the C++ parts;
-# cargo builds the Rust ones, each fetched crate pinned by
-# danphe-core/Cargo.lock, into a folder of its own.
+# The tree holds danphe-core and, beside it, the danphe-kit crates its
+# programs take by path (see the crates file). Cargo builds the programs,
+# each fetched crate pinned by danphe-core/Cargo.lock, into a folder of its
+# own; CMake installs their data files and the translations.
 
 # Skia comes prebuilt from danphe-kit-skia; the password window draws with it.
 include /usr/share/danphe-kit/rust.mk
@@ -16,9 +16,11 @@ export CARGO_TARGET_DIR = $(CURDIR)/target
 RUST_PROGRAMS = danphe-applications-folder danphe-applications-sync danphe-locales danphe-privacy \
 	danphe-screenrecorder
 
-# The ones in /usr/bin: the session starts the application runtime by name,
-# and the compositor knows the password window by its path.
-RUST_BIN_PROGRAMS = danphe-appruntime danphe-polkit-agent
+# The ones in /usr/bin: the login screen's session file and the
+# x-session-manager alternative name the session by its path, the session
+# starts the services and the application runtime by name, and the
+# compositor knows the password window by its path.
+RUST_BIN_PROGRAMS = danphe-appruntime danphe-polkit-agent danphe-services danphe-session
 
 %:
 	dh $@ --sourcedirectory=danphe-core

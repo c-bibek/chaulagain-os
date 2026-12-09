@@ -5,7 +5,7 @@
 # build with CMake beside them, until each moves.
 [workspace]
 resolver = "3"
-members = ["applicationssync", "applicationsfolder", "appruntime", "locales", "polkit-agent", "privacy", "screenrecorder"]
+members = ["applicationsfolder", "applicationssync", "appruntime", "common", "danphe-services", "locales", "polkit-agent", "privacy", "screenrecorder", "session"]
 
 [profile.release]
 lto = true

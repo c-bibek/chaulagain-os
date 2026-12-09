@@ -1,0 +1,26 @@
+<!-- org.danphe.Services.SoftwareUpdate as the installed program served it, introspected on a
+     Danphe machine: what programs call. -->
+<node>
+ <interface name="org.danphe.Services.SoftwareUpdate">
+  <method name="cancel">
+  </method>
+  <method name="check">
+  </method>
+  <method name="restart">
+  </method>
+  <method name="update">
+  </method>
+  <property name="canCancel" type="b" access="read">
+  </property>
+  <property name="error" type="s" access="read">
+  </property>
+  <property name="phase" type="s" access="read">
+  </property>
+  <property name="progress" type="i" access="read">
+  </property>
+  <property name="state" type="s" access="read">
+  </property>
+  <property name="updates" type="a(sss)" access="read">
+  </property>
+ </interface>
+</node>

@@ -1,0 +1,34 @@
+<!-- org.danphe.Services.Brightness as the installed program served it, introspected on a
+     Danphe machine: what programs call. -->
+<node>
+ <interface name="org.danphe.Services.Brightness">
+  <method name="displayBrightness">
+   <arg type="s" name="display" direction="in"/>
+   <arg type="i" name="value" direction="out"/>
+  </method>
+  <method name="displays">
+   <arg type="as" direction="out"/>
+  </method>
+  <method name="setDisplayBrightness">
+   <arg type="s" name="display" direction="in"/>
+   <arg type="i" name="value" direction="in"/>
+  </method>
+  <method name="setValue">
+   <arg type="i" name="value" direction="in"/>
+  </method>
+  <property name="brightness" type="i" access="read">
+  </property>
+  <property name="brightnessEnabled" type="b" access="read">
+  </property>
+  <property name="maxBrightness" type="i" access="read">
+  </property>
+  <signal name="brightnessChanged">
+  </signal>
+  <signal name="displayBrightnessChanged">
+   <arg type="s" name="display"/>
+   <arg type="i" name="value"/>
+  </signal>
+  <signal name="displaysChanged">
+  </signal>
+ </interface>
+</node>
