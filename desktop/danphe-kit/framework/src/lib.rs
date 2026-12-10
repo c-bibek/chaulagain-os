@@ -8,6 +8,7 @@
 
 pub mod bus;
 mod i18n;
+pub mod timer;
 pub mod variant;
 
 #[cfg(feature = "accounts")]

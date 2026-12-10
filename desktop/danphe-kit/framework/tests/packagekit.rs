@@ -423,9 +423,10 @@ fn a_stopped_update_is_available_again() {
     assert!(settles_in(&event_loop, &updates, UpdatesState::Available));
     updates.update(true);
     assert!(wait_for(&event_loop, || calls(&service).len() == 2));
-    // The stand-in answers on a thread of its own: its progress may come a
-    // moment after the call is seen.
-    assert!(wait_for(&event_loop, || updates.can_cancel()));
+    // The stand-in answers on a thread of its own: its progress (0 %, from
+    // -1 before) may come a moment after the call is seen.
+    assert!(wait_for(&event_loop, || updates.progress() == 0));
+    assert!(updates.can_cancel());
 
     let states = Rc::new(RefCell::new(Vec::new()));
     let (s, u) = (states.clone(), Rc::downgrade(&updates));

@@ -6,17 +6,20 @@
 //!
 //! Each connection reads its socket on a thread of its own; what arrives
 //! for the clients (replies, signals) is handed to the loop the connection
-//! was made on, and their callbacks run there, one at a time. A call the
-//! client waits for blocks the loop until its answer; signals and calls
-//! that come meanwhile wait their turn.
+//! was made on in the order it arrived, and their callbacks run there, one
+//! at a time: a signal the service sent before its reply is seen before the
+//! reply. A call the client waits for blocks the loop until its answer;
+//! signals and replies that come meanwhile wait their turn.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use danphe_base::{EventLoop, LoopHandle};
-use futures_lite::{FutureExt, StreamExt, future};
+use futures_lite::{FutureExt, StreamExt};
 use zbus::message::{Flags, Message, Type};
 use zbus::zvariant::{DynamicType, OwnedValue, Value};
 use zbus::{MatchRule as ZMatchRule, MessageStream};
@@ -96,9 +99,27 @@ pub type PropertyMap = VariantMap;
 type ReplyCallback = Box<dyn FnOnce(Reply)>;
 type MessageCallback = Rc<RefCell<dyn FnMut(&Message)>>;
 
+// A call waiting for its answer: the connection and serial it went with.
+struct PendingReply {
+    callback: ReplyCallback,
+    connection: u64,
+    serial: u32,
+}
+
+// A subscription: the connection, the rule and what it calls.
+struct Subscribed {
+    connection: u64,
+    rule: ZMatchRule<'static>,
+    callback: MessageCallback,
+}
+
+static NEXT_CONNECTION: AtomicU64 = AtomicU64::new(1);
+
 thread_local! {
-    static REPLIES: RefCell<HashMap<u64, ReplyCallback>> = RefCell::new(HashMap::new());
-    static MATCHES: RefCell<HashMap<u64, MessageCallback>> = RefCell::new(HashMap::new());
+    static REPLIES: RefCell<HashMap<u64, PendingReply>> = RefCell::new(HashMap::new());
+    static SERIALS: RefCell<HashMap<(u64, u32), u64>> = RefCell::new(HashMap::new());
+    // In the order they were made, as they are called.
+    static MATCHES: RefCell<BTreeMap<u64, Subscribed>> = RefCell::new(BTreeMap::new());
     static SERVED: RefCell<HashMap<u64, Box<dyn FnOnce(bool)>>> = RefCell::new(HashMap::new());
     static NEXT_ID: Cell<u64> = const { Cell::new(1) };
     static SESSION: RefCell<Option<Bus>> = const { RefCell::new(None) };
@@ -112,17 +133,52 @@ fn next_id() -> u64 {
     NEXT_ID.with(|next| next.replace(next.get() + 1))
 }
 
+// Forgets a pending call; its callback, if it was still waiting.
+fn take_reply(id: u64) -> Option<ReplyCallback> {
+    let pending = REPLIES.with(|replies| replies.borrow_mut().remove(&id))?;
+    SERIALS.with(|serials| serials.borrow_mut().remove(&(pending.connection, pending.serial)));
+    Some(pending.callback)
+}
+
 fn deliver_reply(id: u64, reply: Reply) {
-    let callback = REPLIES.with(|replies| replies.borrow_mut().remove(&id));
-    if let Some(callback) = callback {
+    if let Some(callback) = take_reply(id) {
         callback(reply);
     }
 }
 
-fn deliver_message(id: u64, message: Message) {
-    let callback = MATCHES.with(|matches| matches.borrow().get(&id).cloned());
-    if let Some(callback) = callback {
-        (callback.borrow_mut())(&message);
+// What the connection `connection` received, on the loop, in order.
+fn dispatch(connection: u64, message: Message) {
+    match message.message_type() {
+        Type::MethodReturn | Type::Error => {
+            let Some(serial) = message.header().reply_serial() else { return };
+            let id = SERIALS.with(|serials| serials.borrow().get(&(connection, serial.get())).copied());
+            let Some(id) = id else { return };
+            let reply = match message.message_type() {
+                Type::Error => Err(error_of(&message)),
+                _ => Ok(message),
+            };
+            deliver_reply(id, reply);
+        }
+        Type::Signal => {
+            let targets: Vec<u64> = MATCHES.with(|matches| {
+                matches
+                    .borrow()
+                    .iter()
+                    .filter(|(_, subscribed)| {
+                        subscribed.connection == connection && subscribed.rule.matches(&message).unwrap_or(false)
+                    })
+                    .map(|(id, _)| *id)
+                    .collect()
+            });
+            for id in targets {
+                // One called before may have ended this one.
+                let callback = MATCHES.with(|matches| matches.borrow().get(&id).map(|s| s.callback.clone()));
+                if let Some(callback) = callback {
+                    (callback.borrow_mut())(&message);
+                }
+            }
+        }
+        _ => {}
     }
 }
 
@@ -149,7 +205,7 @@ impl PendingCall {
 
     pub fn reset(&mut self) {
         if let Some(id) = self.id.take() {
-            REPLIES.with(|replies| replies.borrow_mut().remove(&id));
+            take_reply(id);
         }
     }
 }
@@ -165,7 +221,8 @@ impl Drop for PendingCall {
 #[must_use = "dropping the match unsubscribes"]
 pub struct Match {
     id: Option<u64>,
-    task: Option<zbus::Task<()>>,
+    // The connection and the rule to take back from the bus.
+    remove: Option<(zbus::Connection, String)>,
     // A watch of the sender's owner, for a well-known sender.
     owner: Option<Box<NameWatch>>,
 }
@@ -179,8 +236,18 @@ impl Match {
         if let Some(id) = self.id.take() {
             MATCHES.with(|matches| matches.borrow_mut().remove(&id));
         }
-        // Dropping the task drops its stream, which removes the rule.
-        self.task.take();
+        if let Some((connection, rule)) = self.remove.take() {
+            // Nobody waits for the bus to forget the rule.
+            let message = Message::method_call(DBUS_PATH, "RemoveMatch")
+                .and_then(|builder| builder.destination(DBUS_SERVICE))
+                .and_then(|builder| builder.interface(DBUS_SERVICE))
+                .and_then(|builder| builder.with_flags(Flags::NoReplyExpected))
+                .and_then(|builder| builder.build(&(rule.as_str(),)));
+            if let Ok(message) = message {
+                let sender = connection.clone();
+                connection.executor().spawn(async move { let _ = sender.send(&message).await; }, "remove match").detach();
+            }
+        }
         self.owner.take();
     }
 }
@@ -292,9 +359,13 @@ type ServerChange = std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Sen
 pub struct Bus {
     connection: zbus::Connection,
     handle: LoopHandle,
+    // Tells this connection's replies and signals apart on the loop.
+    id: u64,
     // Objects added and removed later go one at a time, in order, on the
     // connection's thread.
     server_changes: async_channel::Sender<ServerChange>,
+    // Ends the reading of the connection with the last clone.
+    _reader: Arc<async_channel::Sender<()>>,
 }
 
 impl Bus {
@@ -313,7 +384,35 @@ impl Bus {
                 "object changes",
             )
             .detach();
-        Bus { connection, handle, server_changes }
+        let id = NEXT_CONNECTION.fetch_add(1, Ordering::Relaxed);
+        // Everything the connection receives, handed to the loop in order.
+        let (reader, stop) = async_channel::bounded::<()>(1);
+        let mut messages = MessageStream::from(&connection);
+        let loop_handle = handle.clone();
+        connection
+            .executor()
+            .spawn(
+                async move {
+                    loop {
+                        let next = async { Some(messages.next().await) };
+                        let stopped = async {
+                            let _ = stop.recv().await;
+                            None
+                        };
+                        let Some(Some(message)) = next.or(stopped).await else { break };
+                        let Ok(message) = message else { continue };
+                        if message.message_type() == Type::MethodCall {
+                            continue;
+                        }
+                        if !loop_handle.post(move || dispatch(id, message)) {
+                            break;
+                        }
+                    }
+                },
+                "dispatch",
+            )
+            .detach();
+        Bus { connection, handle, id, server_changes, _reader: Arc::new(reader) }
     }
 
     /// A connection of its own to the session or system bus, for the
@@ -528,18 +627,41 @@ impl Bus {
 
     fn wait_async(&self, message: zbus::Result<Message>, timeout: Duration, done: impl FnOnce(Reply) + 'static) -> PendingCall {
         let id = next_id();
-        REPLIES.with(|replies| replies.borrow_mut().insert(id, Box::new(done)));
         let handle = self.handle.clone();
-        let call = self.send_future(message, timeout);
-        let mut task = Box::pin(async move {
-            let reply = call.await;
-            handle.post(move || deliver_reply(id, reply));
+        let message = match message {
+            Ok(message) => message,
+            Err(error) => {
+                // Answered on a later turn, as a reply would be.
+                let error = Error::from(error);
+                REPLIES.with(|replies| {
+                    replies.borrow_mut().insert(id, PendingReply { callback: Box::new(done), connection: self.id, serial: 0 })
+                });
+                handle.post(move || deliver_reply(id, Err(error)));
+                return PendingCall { id: Some(id) };
+            }
+        };
+        let serial = message.primary_header().serial_num().get();
+        REPLIES.with(|replies| {
+            replies.borrow_mut().insert(id, PendingReply { callback: Box::new(done), connection: self.id, serial })
         });
-        // Polled once here, which sends it in order with what this thread
-        // sends next; the answer is awaited on the connection's thread.
-        if async_io::block_on(future::poll_once(&mut task)).is_none() {
-            self.connection.executor().spawn(task, "call").detach();
+        SERIALS.with(|serials| serials.borrow_mut().insert((self.id, serial), id));
+        // Sent now, in order with what this thread sends next; the answer
+        // comes through the connection's reader, in order with its signals.
+        if let Err(error) = async_io::block_on(self.connection.send(&message)) {
+            let error = Error::from(error);
+            handle.post(move || deliver_reply(id, Err(error)));
+            return PendingCall { id: Some(id) };
         }
+        self.connection
+            .executor()
+            .spawn(
+                async move {
+                    async_io::Timer::after(timeout).await;
+                    handle.post(move || deliver_reply(id, Err(Error::new(NO_REPLY, "Method call timed out"))));
+                },
+                "call timeout",
+            )
+            .detach();
         PendingCall { id: Some(id) }
     }
 
@@ -611,24 +733,16 @@ impl Bus {
     }
 
     fn subscribe_rule(&self, rule: ZMatchRule<'static>, callback: impl FnMut(&Message) + 'static) -> Match {
-        let stream = async_io::block_on(MessageStream::for_match_rule(rule, &self.connection, None));
-        let Ok(mut stream) = stream else { return Match::default() };
+        // The bus sends what matches from the moment it answers.
+        let text = rule.to_string();
+        let target = Target::new(DBUS_SERVICE, DBUS_PATH, DBUS_SERVICE);
+        if self.call(&target, "AddMatch", &(text.as_str(),), CallOptions::default()).is_err() {
+            return Match::default();
+        }
         let id = next_id();
         let callback: MessageCallback = Rc::new(RefCell::new(callback));
-        MATCHES.with(|matches| matches.borrow_mut().insert(id, callback));
-        let handle = self.handle.clone();
-        let task = self.connection.executor().spawn(
-            async move {
-                while let Some(message) = stream.next().await {
-                    let Ok(message) = message else { continue };
-                    if !handle.post(move || deliver_message(id, message)) {
-                        break;
-                    }
-                }
-            },
-            "match",
-        );
-        Match { id: Some(id), task: Some(task), owner: None }
+        MATCHES.with(|matches| matches.borrow_mut().insert(id, Subscribed { connection: self.id, rule, callback }));
+        Match { id: Some(id), remove: Some((self.connection.clone(), text)), owner: None }
     }
 
     /// Calls back with the name's owner at once (from the bus's answer) and
