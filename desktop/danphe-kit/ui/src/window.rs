@@ -884,6 +884,8 @@ impl Window {
         }
         self.0.pressed.borrow_mut().take();
         view.core().set_window(&Rc::downgrade(&self.0));
+        // Placed at once (the toolkit places it at the next layout, so
+        // input before a window's first frame finds nothing there).
         view.core().set_geometry(RectF::from_size(self.0.size.get()));
         view.core().request_layout();
         *self.0.content.borrow_mut() = Some(view);
@@ -2171,7 +2173,10 @@ impl WindowInner {
         if let Some(handler) = handler {
             handler();
         }
-        self.layout_if_needed();
+        // What moved under the pointer as the views laid out is hovered now.
+        if self.layout_if_needed() {
+            self.update_hover();
+        }
         true
     }
 
