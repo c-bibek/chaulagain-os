@@ -805,6 +805,23 @@ mod tests {
         FontSpec::new("DejaVu Sans Mono", points)
     }
 
+    /// Whether some installed font draws the character, as fallback finds
+    /// fonts.
+    fn some_font_has(c: char) -> bool {
+        FontFallback::new("DejaVu Sans Mono", FontStyle::default()).typeface_for(c).is_some()
+    }
+
+    /// Whether a colour emoji font draws the character, as the renderer
+    /// finds it.
+    fn colour_emoji_has(c: char) -> bool {
+        let context = TextContext::current();
+        let fonts = context.font_manager();
+        fonts
+            .match_family_style("emoji", FontStyle::default())
+            .or_else(|| fonts.match_family_style("Noto Color Emoji", FontStyle::default()))
+            .is_some_and(|emoji| has_color_glyphs(&emoji) && emoji.unichar_to_glyph(c as i32) != 0)
+    }
+
     fn one(renderer: &GlyphRenderer, painter: &mut Painter, text: &[char], x: f64, baseline: f64) {
         let cluster = GlyphCluster { text, x };
         renderer.draw(painter, Color::rgb(0x000000), baseline, &[cluster], SizeF::new(1.0, 1.0), PointF::default());
@@ -838,13 +855,13 @@ mod tests {
             crate::text::skip_test("the font");
             return;
         }
+        if !some_font_has('\u{4E2D}') {
+            crate::text::skip_test("a font with Han characters, such as Noto Sans CJK");
+            return;
+        }
         let renderer = GlyphRenderer::new(&font, 1.0);
         let han = ['\u{4E2D}'];
         let ink = render(|painter| one(&renderer, painter, &han, 10.0, 40.0), 1.0, small()).ink_bounds();
-        if ink.width == 0 {
-            crate::text::skip_test("a font for the character");
-            return;
-        }
         // A full-width ideograph, about twice a cell wide.
         assert!(ink.width > 10);
         assert!(renderer.advance(&han) > 12.0);
@@ -917,13 +934,14 @@ mod tests {
 
     #[test]
     fn colour_glyphs_keep_their_colours() {
+        if !colour_emoji_has('\u{1F600}') {
+            crate::text::skip_test("a colour emoji font, such as Noto Color Emoji");
+            return;
+        }
         let renderer = GlyphRenderer::new(&dejavu(14.0), 1.0);
         let image = render(|painter| one(&renderer, painter, &['\u{1F600}'], 10.0, 40.0), 1.0, small());
         let ink = image.ink_bounds();
-        if ink.width == 0 {
-            crate::text::skip_test("a font for the character");
-            return;
-        }
+        assert!(ink.width > 0);
         let mut coloured = false;
         for y in ink.y..ink.y + ink.height {
             for x in ink.x..ink.x + ink.width {

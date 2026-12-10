@@ -184,3 +184,100 @@ impl View for BlurredCopy {
         painter.canvas().draw_image(image, (x, y), Some(&paint));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::colors::ColorRecipe;
+    use crate::geometry::Color;
+    use crate::label::Label;
+    use crate::test_input::TestInput;
+    use crate::view::Container;
+    use crate::window::Window;
+
+    struct Block {
+        core: ViewCore,
+    }
+
+    impl View for Block {
+        fn core(&self) -> &ViewCore {
+            &self.core
+        }
+        fn paint(&self, painter: &mut Painter) {
+            painter.fill_rect(self.core.local_rect(), Color::new(0, 0, 0, 255));
+        }
+    }
+
+    /// The window's frame as premultiplied BGRA rows, and their length.
+    fn frame(window: &Window) -> (Vec<u8>, usize) {
+        let image = TestInput::frame(window).expect("a frame");
+        let pixmap = image.peek_pixels().expect("raster pixels");
+        (pixmap.bytes().unwrap().to_vec(), pixmap.row_bytes())
+    }
+
+    #[test]
+    fn shows_a_soft_shadow() {
+        let window = Window::new();
+        window.set_background_color(Some(ColorRecipe::Fixed(Color::TRANSPARENT)));
+        let content = Container::new();
+        let shadow = BlurredCopy::new(6.0, 0.5);
+        content.core().add_child(shadow.clone());
+        shadow.core().set_geometry(RectF::new(20.0, 20.0, 40.0, 32.0));
+        let inner = shadow.set_content(Container::new());
+        let block = new_view(|core| Block { core });
+        inner.core().add_child(block.clone());
+        block.core().set_geometry(RectF::new(16.0, 16.0, 8.0, 8.0));
+        shadow.core().set_opacity(0.25);
+        window.set_content_view(content);
+        window.resize(SizeF::new(100.0, 80.0));
+        let (pixels, stride) = frame(&window);
+        let alpha = |x: usize, y: usize| pixels[y * stride + x * 4 + 3];
+        // Soft: weaker in the middle than the block, reaching past it.
+        assert!(alpha(40, 40) > 0);
+        assert!(alpha(40, 40) < 64);
+        assert!(alpha(46, 40) > 0);
+        assert_eq!(alpha(5, 5), 0);
+    }
+
+    // A shadow's text lays out as the window's text does, and follows the
+    // text: changed, it is the shadow a label of that text gets.
+    #[test]
+    fn text_follows_the_window() {
+        struct Shadowed {
+            window: Window,
+            visible: Rc<Label>,
+            shadow: Rc<BlurredCopy>,
+            copy: Rc<Label>,
+        }
+        let shadowed = |text: &str| {
+            let window = Window::new();
+            let content = Container::new();
+            let visible = Label::new(text);
+            content.core().add_child(visible.clone());
+            visible.core().set_geometry(RectF::new(10.0, 4.0, 200.0, 20.0));
+            let shadow = BlurredCopy::new(6.0, 0.5);
+            content.core().add_child(shadow.clone());
+            shadow.core().set_geometry(RectF::new(10.0, 4.0, 200.0, 20.0));
+            let inner = shadow.set_content(Container::new());
+            let copy = Label::new(text);
+            copy.set_color(Some(ColorRecipe::Fixed(Color::rgb(0x000000))));
+            inner.core().add_child(copy.clone());
+            copy.core().set_geometry(RectF::new(0.0, 0.0, 200.0, 20.0));
+            window.set_content_view(content);
+            TestInput::set_scale(&window, 1.5);
+            window.resize(SizeF::new(220.0, 28.0));
+            Shadowed { window, visible, shadow, copy }
+        };
+        let changed = shadowed("Fri Oct 16 9:43 PM");
+        frame(&changed.window);
+        assert_eq!(changed.copy.size_hint().width, changed.visible.size_hint().width);
+
+        changed.visible.set_text("Fri Oct 16 9:48 PM");
+        changed.copy.set_text("Fri Oct 16 9:48 PM");
+        changed.shadow.content_changed();
+        let after = frame(&changed.window);
+
+        let fresh = shadowed("Fri Oct 16 9:48 PM");
+        assert!(after == frame(&fresh.window));
+    }
+}

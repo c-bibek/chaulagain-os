@@ -157,8 +157,10 @@ mod tests {
         assert_eq!(read(&stand_in("pc")), Some(false));
     }
 
-    // The types as the real service declares them (busctl introspect
-    // org.danphe.Keyboard1 /org/danphe/Keyboard1 on the session bus).
+    // The types as the real service declares them, read on the test laptop
+    // with busctl --user introspect org.danphe.Keyboard1 /org/danphe/Keyboard1:
+    // shortcutConvention property "s" (emits-change), shortcutConventionChanged
+    // signal without arguments.
     #[test]
     fn the_stand_in_has_the_real_types() {
         let connection = stand_in("command");
