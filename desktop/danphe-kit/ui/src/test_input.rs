@@ -183,12 +183,57 @@ impl TestInput {
         window.inner().grab_frame()
     }
 
-    /// A frame at `frame_time_ns` as the window prepares one on screen (its
-    /// clients ticked, laid out, the hover taken again), then drawn as
-    /// [`TestInput::frame`] draws it.
+    /// Renders a frame as on screen into a chain of three buffers, repainting
+    /// only what changed since each buffer's last frame; returns the buffer.
     pub fn present_frame(window: &Window, frame_time_ns: u64) -> Option<sk::Image> {
-        window.inner().prepare_frame(frame_time_ns);
-        window.inner().grab_frame()
+        let time = if frame_time_ns != 0 { frame_time_ns } else { crate::animation::monotonic_ns() };
+        if !window.inner().render_frame(time) {
+            return None;
+        }
+        window.inner().headless_presented_image()
+    }
+
+    /// The whole window composed into a buffer at another scale than its
+    /// own, as for an output of a fractional scale.
+    pub fn compose_frame(window: &Window, buffer_scale: f64) -> Option<sk::Image> {
+        window.inner().compose_frame(buffer_scale)
+    }
+
+    /// The device pixels the view's own paint inks at the scale, without its
+    /// children, relative to its top left.
+    pub fn ink_rect(view: &std::rc::Rc<dyn crate::view::View>, scale: f64) -> crate::geometry::Rect {
+        const MARGIN: i32 = 64;
+        let geometry = view.core().geometry();
+        let width = (geometry.width * scale).ceil() as i32 + 2 * MARGIN;
+        let height = (geometry.height * scale).ceil() as i32 + 2 * MARGIN;
+        let info = sk::ImageInfo::new((width, height), sk::ColorType::BGRA8888, sk::AlphaType::Premul, None);
+        let mut surface = sk::surfaces::raster(&info, None, None).expect("a raster surface");
+        surface.canvas().clear(sk::Color::TRANSPARENT);
+        {
+            let mut painter = Painter::new(surface.canvas(), scale);
+            painter.translate(PointF::new(f64::from(MARGIN) / scale, f64::from(MARGIN) / scale));
+            view.paint(&mut painter);
+        }
+        let pixmap = surface.peek_pixels().expect("raster pixels");
+        let mut left = i32::MAX;
+        let mut top = i32::MAX;
+        let mut right = i32::MIN;
+        let mut bottom = i32::MIN;
+        for y in 0..height {
+            for x in 0..width {
+                if pixmap.get_color((x, y)).a() == 0 {
+                    continue;
+                }
+                left = left.min(x);
+                top = top.min(y);
+                right = right.max(x + 1);
+                bottom = bottom.max(y + 1);
+            }
+        }
+        if left > right {
+            return crate::geometry::Rect::default();
+        }
+        crate::geometry::Rect::new(left - MARGIN, top - MARGIN, right - left, bottom - top)
     }
 
     /// How many times the window asked the compositor to let the person

@@ -60,12 +60,19 @@ pub struct Painter<'a> {
     offset: PointF,
     opacity: f64,
     saved: Vec<State>,
+    damage: Option<&'a sk::Region>,
 }
 
 impl<'a> Painter<'a> {
     /// `scale` device pixels to a logical one.
     pub fn new(canvas: &'a Canvas, scale: f64) -> Self {
-        Painter { canvas, scale, offset: PointF::default(), opacity: 1.0, saved: Vec::new() }
+        Painter { canvas, scale, offset: PointF::default(), opacity: 1.0, saved: Vec::new(), damage: None }
+    }
+
+    /// The device pixels this frame repaints, untransformed, which
+    /// [`clip_rects`](Painter::clip_rects) splits the clip by.
+    pub(crate) fn set_damage(&mut self, damage: Option<&'a sk::Region>) {
+        self.damage = damage;
     }
 
     pub fn canvas(&self) -> &'a Canvas {
@@ -187,10 +194,42 @@ impl<'a> Painter<'a> {
         )
     }
 
-    /// The separate parts of the clip, in the same coordinates as
-    /// [`clip_bounds`](Painter::clip_bounds): its bounds, as one part.
+    /// The separate parts of the clip a frame repaints, in the same
+    /// coordinates as [`clip_bounds`](Painter::clip_bounds): the clip's
+    /// bounds when it is one part.
     pub fn clip_rects(&self) -> Vec<RectF> {
-        vec![self.clip_bounds()]
+        let Some(damage) = self.damage else {
+            return vec![self.clip_bounds()];
+        };
+        let mut parts = damage.clone();
+        parts.op_rect(self.untransformed_clip(), sk::region::RegionOp::Intersect);
+        // A region keeps its rects in horizontal bands, cutting a column at every
+        // band another part starts or ends; the columns are joined again.
+        let mut columns: Vec<sk::IRect> = Vec::new();
+        let mut it = sk::region::Iterator::new(&parts);
+        while !it.is_done() {
+            let rect = *it.rect();
+            if let Some(above) = columns
+                .iter_mut()
+                .find(|column| column.left == rect.left && column.right == rect.right && column.bottom == rect.top)
+            {
+                above.bottom = rect.bottom;
+            } else {
+                columns.push(rect);
+            }
+            it.next();
+        }
+        columns
+            .into_iter()
+            .map(|device| {
+                RectF::new(
+                    device.left as f64 / self.scale - self.offset.x,
+                    device.top as f64 / self.scale - self.offset.y,
+                    device.width() as f64 / self.scale,
+                    device.height() as f64 / self.scale,
+                )
+            })
+            .collect()
     }
 
     /// The clip in the painter's device pixels, before any matrix the
