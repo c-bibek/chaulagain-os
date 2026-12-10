@@ -43,6 +43,7 @@ pub struct ScrollView {
     vertical_policy: Cell<BarPolicy>,
     on_scrolled: RefCell<Option<Rc<dyn Fn()>>>,
     on_laid_out: RefCell<Option<Rc<dyn Fn()>>>,
+    scroll_filter: RefCell<Option<Rc<dyn Fn(&ScrollEvent) -> bool>>>,
     scrolled: Signal<()>,
 }
 
@@ -88,6 +89,7 @@ impl ScrollView {
             vertical_policy: Cell::new(BarPolicy::AsNeeded),
             on_scrolled: RefCell::new(None),
             on_laid_out: RefCell::new(None),
+            scroll_filter: RefCell::new(None),
             scrolled: Signal::new(),
         });
         let weak = Rc::downgrade(&view);
@@ -256,6 +258,14 @@ impl ScrollView {
         &self.scrolled
     }
 
+    /// Sees every scroll event over the view, its bars included, before the
+    /// view scrolls; true takes it. For views built on a scroll view that
+    /// handle some steps themselves, as a picture viewer zooms on Ctrl and
+    /// the wheel.
+    pub fn set_scroll_filter(&self, filter: impl Fn(&ScrollEvent) -> bool + 'static) {
+        *self.scroll_filter.borrow_mut() = Some(Rc::new(filter));
+    }
+
     /// Called at the end of every layout, the content's size known, for
     /// views built on a scroll view, e.g. to keep its end in sight.
     pub fn set_on_laid_out(&self, callback: impl Fn() + 'static) {
@@ -389,6 +399,10 @@ impl View for ScrollView {
     }
 
     fn scroll(&self, event: &ScrollEvent) -> bool {
+        let filter = self.scroll_filter.borrow().clone();
+        if filter.is_some_and(|filter| filter(event)) {
+            return true;
+        }
         self.scroller().is_some_and(|scroller| scroller.handle_scroll(event))
     }
 }

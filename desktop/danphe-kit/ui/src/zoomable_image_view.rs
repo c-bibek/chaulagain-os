@@ -9,8 +9,9 @@
 //! past fit, and decoded again when the view grows; an SVG is drawn again
 //! at the zoom it comes to rest at, and an animated picture plays.
 //!
-//! The view holds a scroll view, whose content draws the picture; wheel
-//! steps with Ctrl and pinches reach that content first.
+//! The view holds a scroll view, whose content draws the picture; it sees
+//! that scroll view's wheel steps first, and pinches and the pointer over
+//! all of it.
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -190,19 +191,6 @@ impl View for Canvas {
         self.update_cursor();
     }
 
-    fn hover_move(&self, event: &PointerEvent) {
-        if let Some(view) = self.view() {
-            view.pointer.set(self.view_point(event.position));
-        }
-    }
-
-    fn scroll(&self, event: &ScrollEvent) -> bool {
-        self.view().is_some_and(|view| view.zoom_scroll(event))
-    }
-
-    fn gesture(&self, event: &GestureEvent) -> bool {
-        self.view().is_some_and(|view| view.zoom_gesture(event))
-    }
 }
 
 /// A picture to look at closely.
@@ -261,7 +249,6 @@ impl ZoomableImageView {
         *canvas.this.borrow_mut() = Rc::downgrade(&canvas);
         canvas.core.add_child(fit.clone());
         canvas.core.add_child(detail.clone());
-        canvas.core.set_tracks_hover(true);
         let scroll = ScrollView::new();
         scroll.set_scroll_directions(true, true);
         scroll.core().set_clips_children(true);
@@ -296,6 +283,12 @@ impl ZoomableImageView {
             scroll_handler: RefCell::new(None),
         });
         *view.this.borrow_mut() = Rc::downgrade(&view);
+        // The pointer over the picture and over the scroll bars alike, and
+        // every scroll step over either, as the scroll view the C++ toolkit's
+        // view was saw them.
+        view.core.set_tracks_hover(true);
+        let weak = Rc::downgrade(&view);
+        scroll.set_scroll_filter(move |event| weak.upgrade().is_some_and(|view| view.zoom_scroll(event)));
         view.core.add_child(scroll);
         *canvas.view.borrow_mut() = Rc::downgrade(&view);
 
@@ -744,6 +737,14 @@ impl View for ZoomableImageView {
         &self.core
     }
 
+    fn hover_move(&self, event: &PointerEvent) {
+        self.pointer.set(event.position);
+    }
+
+    fn gesture(&self, event: &GestureEvent) -> bool {
+        self.zoom_gesture(event)
+    }
+
     fn layout(&self) {
         let size = self.core.geometry().size();
         if size != self.last_size.get() {
@@ -867,6 +868,36 @@ mod tests {
         fixture.gesture(GestureType::PinchBegin, 1.0);
         fixture.gesture(GestureType::PinchUpdate, 0.1);
         assert_eq!(view.zoom(), 0.25);
+    }
+
+    // The pointer over a scroll bar is where Ctrl and the wheel zoom about,
+    // as over the picture.
+    #[test]
+    fn the_wheel_over_the_scroll_bars_zooms_about_the_pointer() {
+        let fixture = Fixture::new("bars");
+        fixture.show(&fixture.write_png("bars.png", 400, 400));
+        let view = &fixture.view;
+        view.zoom_to(1.0, view.center(), false);
+        Grab::of(&fixture.window);
+        // The vertical bar is the right 8 pixels.
+        let pointer = PointF::new(96.0, 50.0);
+        TestInput::move_pointer(&fixture.window, pointer);
+        let before = view.image_point(pointer);
+        let position = view.scroll_position();
+        let event = ScrollEvent { delta_y: -40.0, precise: true, modifiers: CONTROL, ..ScrollEvent::default() };
+        TestInput::scroll(&fixture.window, pointer, event);
+        // Zoomed, not paged as Ctrl and the wheel page a scroll view.
+        assert!((view.zoom() - 1.006f64.powf(40.0)).abs() < 1e-9, "{}", view.zoom());
+        assert_ne!(view.scroll_position(), position);
+        let after = view.image_point(pointer);
+        assert!((after.x - before.x).abs() <= 0.5 && (after.y - before.y).abs() <= 0.5, "{after:?} {before:?}");
+        // A step without Ctrl scrolls.
+        let position = view.scroll_position();
+        let zoom = view.zoom();
+        let event = ScrollEvent { delta_y: 10.0, value120_y: 120, ..ScrollEvent::default() };
+        TestInput::scroll(&fixture.window, PointF::new(50.0, 50.0), event);
+        assert_eq!(view.zoom(), zoom);
+        assert!(view.scroll_position().y > position.y);
     }
 
     #[test]
