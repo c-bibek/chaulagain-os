@@ -14,7 +14,7 @@ libc = "0.2"
 # Skia draws everything, on the GPU through EGL. Its build is shared: the
 # danphe-kit-skia package holds it prebuilt for exactly these features, and
 # programs link it from there (SKIA_BINARIES_URL); see the README.
-skia-safe = { version = "=0.153.3", default-features = false, features = ["binary-cache", "gl", "egl", "wayland", "textlayout", "svg"] }
+skia-safe = { version = "=0.153.3", default-features = false, features = ["binary-cache", "gl", "egl", "wayland", "textlayout", "svg", "jpeg"] }
 # The compositor. client_system talks through the system's libwayland, which
 # EGL needs to share the connection.
 wayland-client = "0.31"

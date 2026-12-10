@@ -14,7 +14,7 @@ use skia_safe::{
     Paint, Pixmap, Rect as SkRect, SamplingOptions, images,
 };
 
-use crate::geometry::{Rect, Size};
+use danphe_base::geometry::{Rect, Size};
 use crate::image_decoder::{ImageRequest, decode_image};
 
 /// No bitmap past 256 MiB, as the decoders' limit.
@@ -360,17 +360,17 @@ impl Bitmap {
 
     /// The part inside `rect`; what lies outside the bitmap is transparent.
     pub fn copy(&self, rect: Rect) -> Bitmap {
-        if self.is_null() || rect.width == 0 || rect.height == 0 {
+        if self.is_null() || rect.width() == 0 || rect.height() == 0 {
             return Bitmap::default();
         }
-        let mut result = Bitmap::new(rect.width, rect.height, self.format);
+        let mut result = Bitmap::new(rect.width(), rect.height(), self.format);
         if result.is_null() {
             return Bitmap::default();
         }
-        let left = rect.x.max(0);
-        let top = rect.y.max(0);
-        let right = (rect.x + rect.width).min(self.width);
-        let bottom = (rect.y + rect.height).min(self.height);
+        let left = rect.x().max(0);
+        let top = rect.y().max(0);
+        let right = (rect.x() + rect.width()).min(self.width);
+        let bottom = (rect.y() + rect.height()).min(self.height);
         if right <= left || bottom <= top {
             return result;
         }
@@ -378,7 +378,7 @@ impl Bitmap {
         let length = (right - left) as usize * bytes;
         for y in top..bottom {
             let source = &self.scan_line(y)[left as usize * bytes..][..length];
-            result.scan_line_mut(y - rect.y)[(left - rect.x) as usize * bytes..][..length].copy_from_slice(source);
+            result.scan_line_mut(y - rect.y())[(left - rect.x()) as usize * bytes..][..length].copy_from_slice(source);
         }
         result
     }

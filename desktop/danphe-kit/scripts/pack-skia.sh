@@ -14,7 +14,7 @@ TARGET_DIR="${1:?the cargo target directory}"
 OUTPUT="${2:?the output directory}"
 VERSION=0.153.3
 # Sorted as the bindings sort them; gl brings ganesh.
-FEATURES=egl-ganesh-gl-svg-textlayout-wayland
+FEATURES=egl-ganesh-gl-jpegd-jpege-svg-textlayout-wayland
 
 shopt -s nullglob
 outs=("$TARGET_DIR"/release/build/skia-bindings-*/out/skia)
