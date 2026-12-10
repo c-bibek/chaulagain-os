@@ -232,6 +232,10 @@ mod tests {
         // Not with a modifier.
         TestInput::type_key(&window, keys::RETURN, crate::event::CONTROL, "");
         assert_eq!(clicks.get(), 4);
+        // Nor disabled.
+        button.core().set_enabled(false);
+        TestInput::click(&window, PointF::new(50.0, 20.0), MouseButton::Left);
+        assert_eq!(clicks.get(), 4);
     }
 
     #[test]
