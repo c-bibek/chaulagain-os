@@ -20,6 +20,7 @@ use danphe_base::EventLoop;
 
 use crate::animation;
 use crate::check_box::CheckBox;
+use crate::drag::{COPY_ACTION, DropOffer, MOVE_ACTION, NO_ACTION};
 use crate::event::{KeyEvent, Modifiers, MouseButton, ScrollEvent};
 use crate::geometry::{PointF, RectF};
 use crate::label::Label;
@@ -173,6 +174,29 @@ fn labels_with_text(view: &Rc<dyn View>, text: &str, found: &mut Vec<Rc<Label>>)
     }
     for child in view.core().children() {
         labels_with_text(&child, text, found);
+    }
+}
+
+// Hands each read its data later on the loop, as a pipe from the source
+// does.
+struct DataOffer {
+    data: Vec<(String, Vec<u8>)>,
+    mime_types: Vec<String>,
+}
+
+impl DropOffer for DataOffer {
+    fn mime_types(&self) -> &[String] {
+        &self.mime_types
+    }
+
+    fn source_actions(&self) -> u32 {
+        COPY_ACTION | MOVE_ACTION
+    }
+
+    fn read(&self, mime_type: &str, done: Box<dyn FnOnce(Vec<u8>)>) {
+        let bytes = self.data.iter().filter(|(kind, _)| kind == mime_type).map(|(_, bytes)| bytes.clone()).last();
+        let bytes = bytes.unwrap_or_default();
+        danphe_base::event_loop::post(move || done(bytes));
     }
 }
 
@@ -395,6 +419,32 @@ impl TestDriver {
         let Some((_, point)) = self.reach(name) else { return false };
         TestInput::scroll(&self.window, point, event);
         self.layout();
+        true
+    }
+
+    /// Another client's drag of the data, by MIME type, over the middle of
+    /// what shows of the view, reached as for a click: it rests there until
+    /// the loop has answered what the window read of the data on its entry,
+    /// then is let go. The dropped data is read on the next pass of the
+    /// loop; something under the pointer must take the drop.
+    pub fn drop<D: AsRef<[u8]>>(&self, name: &str, data: &[(&str, D)]) -> bool {
+        let Some((_, point)) = self.reach(name) else { return false };
+        let data: Vec<(String, Vec<u8>)> =
+            data.iter().map(|(kind, bytes)| ((*kind).to_owned(), bytes.as_ref().to_vec())).collect();
+        let mime_types = data.iter().map(|(kind, _)| kind.clone()).collect();
+        let offer: Rc<dyn DropOffer> = Rc::new(DataOffer { data, mime_types });
+        TestInput::drag_enter(&self.window, point, offer);
+        // What the entry read arrives before the pointer moves on.
+        if let Some(event_loop) = EventLoop::current() {
+            event_loop.turn(Some(Duration::ZERO));
+        }
+        TestInput::drag_move(&self.window, point);
+        let action = TestInput::drop(&self.window);
+        self.layout();
+        if action == NO_ACTION {
+            self.fail(&format!("nothing at the middle of \"{name}\" takes the drop"));
+            return false;
+        }
         true
     }
 
@@ -628,6 +678,7 @@ mod tests {
     use super::*;
     use crate::button::Button;
     use crate::dialog_window::DialogWindow;
+    use crate::drag::DragEvent;
     use crate::event::NO_MODIFIER;
     use crate::geometry::SizeF;
     use crate::keys;
@@ -664,6 +715,7 @@ mod tests {
         turns: Cell<i32>,
         presses: Cell<i32>,
         button: Cell<MouseButton>,
+        dropped: Rc<RefCell<Vec<String>>>,
     }
 
     impl View for Well {
@@ -684,10 +736,72 @@ mod tests {
             self.presses.set(self.presses.get() + 1);
             self.button.set(event.button);
         }
+        // Takes plain text dropped on it.
+        fn can_drop(&self, offer: &dyn DropOffer) -> bool {
+            offer.has_mime_type("text/plain")
+        }
+        fn drag_update(&self, _event: &DragEvent) -> u32 {
+            COPY_ACTION
+        }
+        fn drop(&self, event: &DragEvent) -> u32 {
+            let dropped = self.dropped.clone();
+            if let Some(offer) = &event.offer {
+                offer.read(
+                    "text/plain",
+                    Box::new(move |data| dropped.borrow_mut().push(String::from_utf8_lossy(&data).into_owned())),
+                );
+            }
+            COPY_ACTION
+        }
     }
 
     fn well() -> Rc<Well> {
-        new_view(|core| Well { core, turns: Cell::new(0), presses: Cell::new(0), button: Cell::new(MouseButton::Left) })
+        new_view(|core| Well {
+            core,
+            turns: Cell::new(0),
+            presses: Cell::new(0),
+            button: Cell::new(MouseButton::Left),
+            dropped: Rc::new(RefCell::new(Vec::new())),
+        })
+    }
+
+    /// Reads plain text when a drag enters, as a window does to tell
+    /// whether it takes it, and takes the drop only once the text came.
+    struct Tray {
+        core: ViewCore,
+        entered: Rc<RefCell<String>>,
+        dropped: RefCell<String>,
+    }
+
+    impl View for Tray {
+        fn core(&self) -> &ViewCore {
+            &self.core
+        }
+        fn size_hint(&self) -> SizeF {
+            SizeF::new(100.0, 40.0)
+        }
+        fn accepts_pointer(&self) -> bool {
+            true
+        }
+        fn can_drop(&self, offer: &dyn DropOffer) -> bool {
+            offer.has_mime_type("text/plain")
+        }
+        fn drag_enter(&self, event: &DragEvent) {
+            let entered = self.entered.clone();
+            if let Some(offer) = &event.offer {
+                offer.read("text/plain", Box::new(move |data| *entered.borrow_mut() = String::from_utf8_lossy(&data).into_owned()));
+            }
+        }
+        fn drag_update(&self, _event: &DragEvent) -> u32 {
+            if self.entered.borrow().is_empty() { NO_ACTION } else { COPY_ACTION }
+        }
+        fn drop(&self, _event: &DragEvent) -> u32 {
+            if self.entered.borrow().is_empty() {
+                return NO_ACTION;
+            }
+            *self.dropped.borrow_mut() = self.entered.borrow().clone();
+            COPY_ACTION
+        }
     }
 
     struct Fixture {
@@ -956,10 +1070,10 @@ mod tests {
         assert!(!TestDriver::wait_for(|| false, Duration::from_millis(30)));
     }
 
-    // TestDriverTest.ScrollsAndDrops, the scrolling half: drops wait for
-    // the drag's port.
+    // TestDriverTest.ScrollsAndDrops
     #[test]
-    fn scrolls() {
+    fn scrolls_and_drops() {
+        let _event_loop = EventLoop::current().unwrap_or_else(|| EventLoop::new().unwrap());
         let f = Fixture::new();
         let well = well();
         well.core().set_name("form:well");
@@ -967,9 +1081,19 @@ mod tests {
         let turn = ScrollEvent { value120_y: -120, ..ScrollEvent::default() };
         assert!(f.driver.scroll("form:well", turn.clone()));
         assert_eq!(well.turns.get(), -120);
+
+        // The data comes on the loop, not inside the drop.
+        assert!(f.driver.drop("form:well", &[("text/html", "<b>no</b>"), ("text/plain", "yes")]));
+        assert!(well.dropped.borrow().is_empty());
+        assert!(TestDriver::wait(|| !well.dropped.borrow().is_empty()));
+        assert_eq!(*well.dropped.borrow(), ["yes"]);
         assert!(f.no_failures());
+
+        assert!(!f.driver.drop("form:ok", &[("text/plain", "no")]));
+        assert!(f.failed("nothing at the middle of \"form:ok\" takes the drop"));
         assert!(!f.driver.scroll("form:hidden", turn));
         assert!(f.failed("\"form:hidden\" is hidden"));
+        assert_eq!(well.dropped.borrow().len(), 1);
     }
 
     // TestDriverTest.ReadsWhatShows
@@ -1075,10 +1199,10 @@ mod tests {
         assert!(TestDriver::wait(|| f.driver.dialog().is_none()));
     }
 
-    // TestDriverTest.ClicksTheShownOneAndDropsAfterHovering, the clicking
-    // half.
+    // TestDriverTest.ClicksTheShownOneAndDropsAfterHovering
     #[test]
-    fn clicks_the_shown_one() {
+    fn clicks_the_shown_one_and_drops_after_hovering() {
+        let _event_loop = EventLoop::current().unwrap_or_else(|| EventLoop::new().unwrap());
         let f = Fixture::new();
         let page = boxed(100.0, 20.0);
         f.content.core().add_child(page.as_view());
@@ -1101,6 +1225,15 @@ mod tests {
         hidden.core().set_name("page:hidden");
         assert!(!f.driver.click("page:hidden", MouseButton::Left));
         assert!(f.failed("\"page:hidden\" is hidden"));
+
+        // The text read on entering came before the release.
+        let tray = new_view(|core| Tray { core, entered: Rc::new(RefCell::new(String::new())), dropped: RefCell::new(String::new()) });
+        tray.core().set_name("page:tray");
+        f.content.core().add_child(tray.as_view());
+        assert!(f.driver.drop("page:tray", &[("text/plain", "yes")]));
+        assert_eq!(*tray.dropped.borrow(), "yes");
+        assert!(!f.driver.drop("form:ok", &[("text/plain", "no")]));
+        assert!(f.failed("nothing at the middle of \"form:ok\" takes the drop"));
     }
 
     // TestDriverTest.ClicksByText

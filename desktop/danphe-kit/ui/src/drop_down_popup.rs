@@ -432,6 +432,23 @@ mod tests {
         assert!((i32::from(centre.r()) - i32::from(expected.r)).abs() <= 1);
         // Rounded: the corner pixel is clear.
         assert_eq!(pixmap.get_color((0, 0)).a(), 0);
+        assert!(f.popup.window().unwrap().requested_glass().is_none());
+    }
+
+    // DropDownPopupTest.PopupGlassWithoutFill: with the compositor's glass,
+    // the popup glass and no fill of its own.
+    #[test]
+    fn popup_glass_without_fill() {
+        Window::set_headless_glass_available(true);
+        let f = Fixture::new();
+        f.popup.popup_for(&*f.anchor, 3.0, None);
+        let window = f.popup.window().unwrap();
+        let image = TestInput::frame(&window).unwrap();
+        let centre = image.peek_pixels().unwrap().get_color((image.width() / 2, image.height() / 2));
+        assert_eq!(centre.a(), 0);
+        let dark = Theme::with(|theme| theme.dark_mode);
+        assert_eq!(window.requested_glass(), Some(crate::popup_glass::popup_glass(dark)));
+        Window::set_headless_glass_available(false);
     }
 
     // DropDownPopupTest.ResizesToItsContent

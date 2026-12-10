@@ -2190,7 +2190,7 @@ impl WindowInner {
 
     // The frame clients tick at the frame time, the handler runs, and the
     // views lay out; false when the window went in the ticks.
-    fn prepare_frame(&self, frame_time_ns: u64) -> bool {
+    pub(crate) fn prepare_frame(&self, frame_time_ns: u64) -> bool {
         let Some(this) = self.this.upgrade() else { return false };
         let window = Window::from_inner(this.clone());
         self.frame_time_ns.set(frame_time_ns);
