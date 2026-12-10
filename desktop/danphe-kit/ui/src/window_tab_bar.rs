@@ -1650,7 +1650,6 @@ mod tests {
 
     // WindowTest.TabBarTrackDoubleClickTogglesMaximized
     #[test]
-    #[ignore = "a window without a compositor keeps no maximized state yet; the window's port brings it"]
     fn track_double_click_toggles_maximized() {
         let header = WindowHeader::new(40.0);
         let bar = WindowTabBar::new();
