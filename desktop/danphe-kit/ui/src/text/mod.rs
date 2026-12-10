@@ -13,7 +13,10 @@
 mod block;
 mod context;
 mod fontconfig;
+mod freetype;
+pub mod glyph_run;
 pub(crate) mod icu;
+pub mod layout;
 pub mod line_breaks;
 pub mod lines;
 pub mod metrics;
@@ -24,6 +27,8 @@ pub use block::{Elide, FontFamily, LineGeometry, Span, TextAlignment, TextBlock,
 pub use context::{TextContext, TextLayoutMode, TextTarget, VerticalMetrics};
 pub use lines::{AdvanceRule, LineGlyphs, LineWrap, PositionedRun, TextGeometry, TextLineBox};
 pub use metrics::{FontFallback, FontFamilyInfo, FontMetrics, FontSpec, font_families};
+pub use layout::{TextFormatRange, TextLayout, system_fixed_font};
+pub use glyph_run::{GlyphCluster, GlyphRenderer, fill_device_rect};
 
 /// A POSIX locale name ("de_DE.UTF-8", "sr_RS@latin", "zh_CN") as Danphe
 /// names the locale: its language and territory, the territory filled in
@@ -35,4 +40,12 @@ pub fn locale_name(posix: &str) -> String {
     }
     let name = icu::likely_language_and_territory(&id);
     if name.is_empty() { "C".into() } else { name }
+}
+
+/// A test that needs fonts or settings this machine lacks says so and
+/// passes, unless DANPHE_TEST_FONTS is set, where the fonts are expected.
+#[cfg(test)]
+pub(crate) fn skip_test(why: &str) {
+    assert!(std::env::var_os("DANPHE_TEST_FONTS").is_none(), "skipped: {why}");
+    eprintln!("skipped: {why}");
 }

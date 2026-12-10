@@ -1,0 +1,429 @@
+// SPDX-FileCopyrightText: 2026 Chaulagain OS
+// SPDX-License-Identifier: BSD-3-Clause
+
+//! The frosted bar over the top or bottom of a scrolling view.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use danphe_base::signal::Subscription;
+use skia_safe::{self as sk, ImageInfo, runtime_effect::ChildPtr};
+
+use crate::colors::{ColorId, ColorProvider, ColorRecipe, color};
+use crate::geometry::{Color, PointF, RectF};
+use crate::multi_effect_blur::{Texture, blur_pass, composite, multi_effect_blur_weights, read_texture, texture_length};
+use crate::painter::{Corners, Painter, RoundedShape};
+use crate::scroll_view::ScrollView;
+use crate::text::TextContext;
+use crate::theme::Theme;
+use crate::view::{self, View, ViewCore, new_view};
+
+// Content below the bar feeds the blur, so its edge does not fade out.
+const BLUR_PADDING: f64 = 32.0;
+const FADE_DISTANCE: f64 = 16.0;
+const TINT_ALPHA: f64 = 0.72;
+// A blurMax of 32 takes four blur levels.
+const BLUR_ITEMS: usize = 4;
+const BLUR_MAX: f64 = 32.0;
+
+/// One blur level on the GPU: the source sampled four times, as
+/// [`blur_pass`] does on the CPU.
+const BLUR_ITEM_SHADER: &str = r"
+uniform shader source;
+uniform float2 sourceSize;
+uniform float2 outputSize;
+uniform float2 offset;
+
+half4 main(float2 p) {
+    float2 uv = p / outputSize;
+    float dither = 0.33;
+    return (source.eval((uv + float2(offset.x, offset.y * dither)) * sourceSize)
+            + source.eval((uv + float2(offset.x * dither, -offset.y)) * sourceSize)
+            + source.eval((uv + float2(-offset.x * dither, offset.y)) * sourceSize)
+            + source.eval((uv + float2(-offset.x, -offset.y * dither)) * sourceSize)) / 4;
+}
+";
+
+/// The four levels mixed at the source's size, as [`composite`] does on the
+/// CPU; the source's own weight is nil at a blur of 1.
+const COMPOSITE_SHADER: &str = r"
+uniform shader blur1;
+uniform shader blur2;
+uniform shader blur3;
+uniform shader blur4;
+uniform float2 size1;
+uniform float2 size2;
+uniform float2 size3;
+uniform float2 size4;
+uniform float2 outputSize;
+uniform float4 weights;
+
+half4 main(float2 p) {
+    float2 uv = p / outputSize;
+    return blur1.eval(uv * size1) * weights.x + blur2.eval(uv * size2) * weights.y
+            + blur3.eval(uv * size3) * weights.z + blur4.eval(uv * size4) * weights.w;
+}
+";
+
+fn make_effect(code: &str, what: &str) -> Option<sk::RuntimeEffect> {
+    sk::RuntimeEffect::make_for_shader(code, None).map_err(|error| eprintln!("danphe-ui: {what}: {error}")).ok()
+}
+
+thread_local! {
+    static BLUR_ITEM: Option<sk::RuntimeEffect> = make_effect(BLUR_ITEM_SHADER, "the header blur shader");
+    static COMPOSITE: Option<sk::RuntimeEffect> = make_effect(COMPOSITE_SHADER, "the header composite shader");
+}
+
+/// The effect's uniforms, set by name.
+fn uniforms(effect: &sk::RuntimeEffect, values: &[(&str, &[f32])]) -> sk::Data {
+    let mut bytes = vec![0u8; effect.uniform_size()];
+    for (name, floats) in values {
+        let Some(uniform) = effect.uniforms().iter().find(|uniform| uniform.name() == *name) else { continue };
+        for (i, value) in floats.iter().enumerate() {
+            let at = uniform.offset() + 4 * i;
+            bytes[at..at + 4].copy_from_slice(&value.to_ne_bytes());
+        }
+    }
+    sk::Data::new_copy(&bytes)
+}
+
+fn texture_shader(image: &sk::Image) -> Option<sk::Shader> {
+    image.to_shader(
+        (sk::TileMode::Clamp, sk::TileMode::Clamp),
+        sk::SamplingOptions::new(sk::FilterMode::Linear, sk::MipmapMode::None),
+        None,
+    )
+}
+
+/// The blur levels of the source on the GPU, as textures; none when the
+/// shaders or the surfaces cannot be made.
+fn make_blur_items_on_gpu(source: &mut sk::Surface, width: f64, height: f64, scale: f64) -> Vec<sk::Image> {
+    BLUR_ITEM.with(|effect| {
+        let Some(effect) = effect.as_ref() else { return Vec::new() };
+        let mut previous = source.image_snapshot();
+        let mut blurs = Vec::with_capacity(BLUR_ITEMS);
+        let mut item_width = (width / 16.0).ceil() * 8.0;
+        let mut item_height = (height / 16.0).ceil() * 8.0;
+        for _ in 0..BLUR_ITEMS {
+            let pixel_width = texture_length(item_width, scale);
+            let pixel_height = texture_length(item_height, scale);
+            let Some(mut surface) = source.new_surface_with_dimensions((pixel_width, pixel_height)) else {
+                return Vec::new();
+            };
+            let Some(child) = texture_shader(&previous) else { return Vec::new() };
+            let data = uniforms(
+                effect,
+                &[
+                    ("sourceSize", &[previous.width() as f32, previous.height() as f32]),
+                    ("outputSize", &[pixel_width as f32, pixel_height as f32]),
+                    ("offset", &[(1.0 / item_width) as f32, (1.0 / item_height) as f32]),
+                ],
+            );
+            let Some(shader) = effect.make_shader(data, &[ChildPtr::Shader(child)], None) else {
+                return Vec::new();
+            };
+            let mut paint = sk::Paint::default();
+            paint.set_shader(shader);
+            paint.set_blend_mode(sk::BlendMode::Src);
+            surface.canvas().draw_rect(sk::Rect::from_iwh(pixel_width, pixel_height), &paint);
+            previous = surface.image_snapshot();
+            blurs.push(previous.clone());
+            item_width /= 2.0;
+            item_height /= 2.0;
+        }
+        blurs
+    })
+}
+
+/// The effect over the blur levels, drawn at the device position for the
+/// rows from first to last of a source of the size.
+fn draw_composite_on_gpu(
+    canvas: &sk::Canvas,
+    blurs: &[sk::Image],
+    source_size: sk::ISize,
+    origin: sk::Point,
+    first_row: i32,
+    last_row: i32,
+    opacity: f32,
+) {
+    COMPOSITE.with(|effect| {
+        let Some(effect) = effect.as_ref() else { return };
+        if blurs.len() != BLUR_ITEMS {
+            return;
+        }
+        // The source's own weight is nil at blur 1.
+        let weights = multi_effect_blur_weights(BLUR_MAX, 1.0);
+        let mut children = Vec::with_capacity(BLUR_ITEMS);
+        for blur in blurs {
+            let Some(shader) = texture_shader(blur) else { return };
+            children.push(ChildPtr::Shader(shader));
+        }
+        let size = |i: usize| [blurs[i].width() as f32, blurs[i].height() as f32];
+        let data = uniforms(
+            effect,
+            &[
+                ("size1", &size(0)),
+                ("size2", &size(1)),
+                ("size3", &size(2)),
+                ("size4", &size(3)),
+                ("outputSize", &[source_size.width as f32, source_size.height as f32]),
+                ("weights", &[weights[1] as f32, weights[2] as f32, weights[3] as f32, weights[4] as f32]),
+            ],
+        );
+        let Some(shader) = effect.make_shader(data, &children, None) else { return };
+        let mut paint = sk::Paint::default();
+        paint.set_shader(shader);
+        paint.set_alpha_f(opacity);
+        canvas.save();
+        canvas.translate(origin);
+        canvas.draw_rect(sk::Rect::new(0.0, first_row as f32, source_size.width as f32, last_row as f32), &paint);
+        canvas.restore();
+    });
+}
+
+/// Which edge of the scrolling view the bar lies over.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum Edge {
+    #[default]
+    Top,
+    Bottom,
+}
+
+/// The blur as last made on the CPU, and what it was made from.
+#[derive(Default)]
+struct BlurCache {
+    image: Option<sk::Image>,
+    source: Vec<u8>,
+    theme: u64,
+    scale: f64,
+    size: sk::ISize,
+    view_position: PointF,
+    first_row: i32,
+    last_row: i32,
+}
+
+/// The frosted bar over the top or bottom of a scrolling view, the content
+/// scrolled beneath it blurred by the mip blur of
+/// [`crate::multi_effect_blur`] (blurMax 32), under a translucent tint and a
+/// hairline. At rest it is invisible; it fades in over 16 pixels of content
+/// scrolling under it. It lies over the view, which it must not be inside.
+pub struct HeaderBackdrop {
+    core: ViewCore,
+    view: Rc<ScrollView>,
+    edge: Edge,
+    separator_visible: Cell<bool>,
+    base_color: Cell<Option<ColorRecipe>>,
+    tint_color: Cell<Option<ColorRecipe>>,
+    scrolled: RefCell<Option<Subscription>>,
+    cache: RefCell<BlurCache>,
+}
+
+impl HeaderBackdrop {
+    pub fn new(view: &Rc<ScrollView>, edge: Edge) -> Rc<HeaderBackdrop> {
+        let backdrop = new_view(|core| HeaderBackdrop {
+            core,
+            view: view.clone(),
+            edge,
+            separator_visible: Cell::new(true),
+            base_color: Cell::new(None),
+            tint_color: Cell::new(None),
+            scrolled: RefCell::new(None),
+            cache: RefCell::new(BlurCache::default()),
+        });
+        let weak = Rc::downgrade(&backdrop);
+        let subscription = view.scrolled().connect(move |_| {
+            if let Some(backdrop) = weak.upgrade() {
+                backdrop.core.request_paint();
+            }
+        });
+        *backdrop.scrolled.borrow_mut() = Some(subscription);
+        backdrop
+    }
+
+    pub fn edge(&self) -> Edge {
+        self.edge
+    }
+
+    pub fn set_separator_visible(&self, visible: bool) {
+        self.separator_visible.set(visible);
+        self.core.request_paint();
+    }
+
+    /// What the view's content is drawn on; the theme's background unless
+    /// set.
+    pub fn set_base_color(&self, color: Option<ColorRecipe>) {
+        self.base_color.set(color);
+        self.core.request_paint();
+    }
+
+    /// The tint, at 0.72; the theme's second background unless set.
+    pub fn set_tint_color(&self, color: Option<ColorRecipe>) {
+        self.tint_color.set(color);
+        self.core.request_paint();
+    }
+
+    fn fade(&self) -> f64 {
+        let position = self.view.scroll_position().y;
+        let end = self.view.content_size().height - self.view.core().geometry().height;
+        let distance = if self.edge == Edge::Bottom { end - position } else { position };
+        (distance / FADE_DISTANCE).clamp(0.0, 1.0)
+    }
+
+    /// The blur from the source's pixels on the CPU, made again only when
+    /// they or what it was made for changed.
+    #[allow(clippy::too_many_arguments)]
+    fn blur_on_cpu(
+        &self,
+        pixels: Vec<u8>,
+        info: &ImageInfo,
+        row_bytes: usize,
+        width: f64,
+        height: f64,
+        scale: f64,
+        view_position: PointF,
+        first_row: i32,
+        last_row: i32,
+    ) -> Option<sk::Image> {
+        let mut cache = self.cache.borrow_mut();
+        let theme = Theme::generation();
+        let current = cache.image.is_some()
+            && cache.source == pixels
+            && cache.theme == theme
+            && cache.scale == scale
+            && cache.size == info.dimensions()
+            && cache.view_position == view_position
+            && cache.first_row == first_row
+            && cache.last_row == last_row;
+        if current {
+            return cache.image.clone();
+        }
+        let mut pixels = pixels;
+        let texture = read_texture(&sk::Pixmap::new(info, &mut pixels, row_bytes)?);
+        // The first blur level is half the source, in multiples of eight;
+        // each next one half the one before.
+        let mut blurs: Vec<Texture> = Vec::with_capacity(BLUR_ITEMS);
+        let mut item_width = (width / 16.0).ceil() * 8.0;
+        let mut item_height = (height / 16.0).ceil() * 8.0;
+        for i in 0..BLUR_ITEMS {
+            let level = blur_pass(if i == 0 { &texture } else { blurs.last().unwrap() }, item_width, item_height, scale);
+            blurs.push(level);
+            item_width /= 2.0;
+            item_height /= 2.0;
+        }
+        let image = composite(&texture, &blurs, &multi_effect_blur_weights(BLUR_MAX, 1.0), first_row, last_row)
+            .as_image();
+        *cache = BlurCache {
+            image: Some(image.clone()),
+            source: pixels,
+            theme,
+            scale,
+            size: info.dimensions(),
+            view_position,
+            first_row,
+            last_row,
+        };
+        Some(image)
+    }
+}
+
+impl View for HeaderBackdrop {
+    fn core(&self) -> &ViewCore {
+        &self.core
+    }
+
+    fn paint(&self, painter: &mut Painter) {
+        let opacity = self.fade();
+        let Some(content) = self.view.content_view() else { return };
+        if opacity <= 0.0 {
+            return;
+        }
+        let (background, second_background) = Theme::with(|theme| (theme.background, theme.second_background));
+        let resolve = |recipe: Option<ColorRecipe>, fallback: Color| match recipe {
+            Some(recipe) => ColorProvider::current().make(recipe),
+            None => fallback,
+        };
+        let bounds = self.core.local_rect();
+        let bottom = self.edge == Edge::Bottom;
+        painter.save();
+        painter.multiply_opacity(opacity);
+        painter.clip(bounds);
+
+        // The view's content is still drawn beneath; an opaque base hides it.
+        painter.fill_rect(bounds, resolve(self.base_color.get(), background));
+
+        // The source: the content alone, from where the bar lies over the
+        // view, the padding on the content's side.
+        let scale = painter.scale();
+        let width = bounds.width;
+        let height = bounds.height + BLUR_PADDING;
+        let view_position = self.core.map_to_window(PointF::default()) - self.view.core().map_to_window(PointF::default());
+        let info = ImageInfo::new_n32_premul((texture_length(width, scale), texture_length(height, scale)), None);
+        // Only the rows the clip leaves: the padding lies outside the bar.
+        let padding = info.height() - texture_length(bounds.height, scale);
+        let first_row = if bottom { padding.max(0) } else { 0 };
+        let last_row = if bottom { info.height() } else { info.height() - padding.max(0) };
+        let origin = painter.offset() + PointF::new(0.0, if bottom { -BLUR_PADDING } else { 0.0 });
+        let device_origin = sk::Point::new((origin.x * scale).round() as f32, (origin.y * scale).round() as f32);
+        let alpha = painter.opacity() as f32;
+        let canvas = painter.canvas();
+
+        // Greyscale text, as in any texture that starts transparent. Made by
+        // the window's canvas, so a GPU window blurs on the GPU.
+        let properties = TextContext::current().surface_props(false);
+        let mut surface =
+            canvas.new_surface(&info, Some(&properties)).or_else(|| sk::surfaces::raster(&info, None, Some(&properties)));
+        if let Some(surface) = surface.as_mut() {
+            surface.canvas().clear(sk::Color::TRANSPARENT);
+            let mut source = Painter::new(surface.canvas(), scale);
+            source.translate(PointF::new(-view_position.x, -(view_position.y - if bottom { BLUR_PADDING } else { 0.0 })));
+            view::paint_tree(&content, &mut source);
+        }
+        if let Some(mut surface) = surface {
+            if surface.recording_context().is_some() {
+                let items = make_blur_items_on_gpu(&mut surface, width, height, scale);
+                draw_composite_on_gpu(canvas, &items, info.dimensions(), device_origin, first_row, last_row, alpha);
+            } else {
+                let row_bytes = info.min_row_bytes();
+                let mut pixels = vec![0u8; row_bytes * info.height() as usize];
+                if surface.read_pixels(&info, &mut pixels, row_bytes, (0, 0)) {
+                    let image = self.blur_on_cpu(
+                        pixels,
+                        &info,
+                        row_bytes,
+                        width,
+                        height,
+                        scale,
+                        view_position,
+                        first_row,
+                        last_row,
+                    );
+                    if let Some(image) = image {
+                        let mut paint = sk::Paint::default();
+                        paint.set_alpha_f(alpha);
+                        canvas.draw_image(&image, (device_origin.x, device_origin.y + first_row as f32), Some(&paint));
+                    }
+                }
+            }
+        }
+
+        let tint = resolve(self.tint_color.get(), second_background);
+        painter.fill_rect(bounds, tint.with_alpha(TINT_ALPHA));
+
+        // A 0.5 px hairline; below 2x a device pixel with its alpha scaled to
+        // the same weight.
+        if self.separator_visible.get() {
+            let device_pixels = (0.5 * scale).round().max(1.0);
+            let line_height = device_pixels / scale;
+            let separator = color(ColorId::HEADER_SEPARATOR);
+            let y = if bottom { 0.0 } else { bounds.height - line_height };
+            painter.draw_rounded_rect(
+                RectF::new(0.0, y, bounds.width, line_height),
+                RoundedShape::new(0.0, 0.0, Corners::Circular),
+                separator.with_alpha(f64::from(separator.a) / 255.0 * 0.5 * scale / device_pixels),
+                0.0,
+                Color::TRANSPARENT,
+            );
+        }
+        painter.restore();
+    }
+}
