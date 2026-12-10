@@ -46,6 +46,13 @@ pub mod window_controls;
 pub mod window_header;
 pub mod bitmap;
 pub mod drag;
+mod codecs;
+pub mod color_profile;
+pub mod gif_decoder;
+pub mod image;
+pub mod image_decoder;
+pub mod image_formats;
+pub mod raster_image;
 
 /// The catalog of the kit's own text (its text menu's rows), whatever the
 /// program's domain.

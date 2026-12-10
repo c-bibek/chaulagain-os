@@ -15,6 +15,7 @@ use skia_safe::{
 };
 
 use crate::geometry::{Rect, Size};
+use crate::image_decoder::{ImageRequest, decode_image};
 
 /// No bitmap past 256 MiB, as the decoders' limit.
 const MAX_BYTES: usize = 256 << 20;
@@ -467,6 +468,61 @@ impl Bitmap {
     }
 }
 
+/// Picture files, decoded to [`Format::Argb32Premultiplied`]: PNG, JPEG,
+/// WebP and the rest [`decode_image`](crate::image_decoder::decode_image)
+/// reads.
+impl Bitmap {
+    /// At its own size; null when the file cannot be read.
+    pub fn decode_file(path: &str) -> Bitmap {
+        Self::decode_file_scaled(path, Size::default(), Scaling::Fit, false)
+    }
+
+    /// Scaled while decoding into `box_size` (device pixels) as `scaling`
+    /// says; an empty box keeps the size. `auto_transform` turns the pixels
+    /// as the file's EXIF orientation says.
+    pub fn decode_file_scaled(path: &str, box_size: Size, scaling: Scaling, auto_transform: bool) -> Bitmap {
+        let request = ImageRequest { path: path.to_owned(), ..ImageRequest::default() };
+        decode_request(request, box_size, scaling, auto_transform)
+    }
+
+    /// The same from a file's bytes in memory.
+    pub fn decode(bytes: &[u8]) -> Bitmap {
+        Self::decode_scaled(bytes, Size::default(), Scaling::Fit, false)
+    }
+
+    pub fn decode_scaled(bytes: &[u8], box_size: Size, scaling: Scaling, auto_transform: bool) -> Bitmap {
+        if bytes.is_empty() {
+            return Bitmap::default();
+        }
+        let request = ImageRequest { data: bytes.to_vec(), ..ImageRequest::default() };
+        decode_request(request, box_size, scaling, auto_transform)
+    }
+
+    /// The pixels of a Skia image, premultiplied 0xAARRGGBB.
+    pub fn from_sk_image(image: &Image) -> Bitmap {
+        let mut bitmap = Bitmap::new(image.width(), image.height(), Format::Argb32Premultiplied);
+        if bitmap.is_null() {
+            return Bitmap::default();
+        }
+        let (info, stride) = (bitmap.sk_image_info(), bitmap.stride);
+        if !image.read_pixels(&info, bitmap.bits_mut(), stride, (0, 0), skia_safe::image::CachingHint::Allow) {
+            return Bitmap::default();
+        }
+        bitmap
+    }
+}
+
+fn decode_request(mut request: ImageRequest, box_size: Size, scaling: Scaling, auto_transform: bool) -> Bitmap {
+    if !box_size.is_empty() {
+        request.width = box_size.width;
+        request.height = box_size.height;
+        request.enlarge = true;
+    }
+    request.scaling = scaling;
+    request.auto_transform = auto_transform;
+    decode_image(&request).image.map_or_else(Bitmap::default, |image| Bitmap::from_sk_image(&image))
+}
+
 /// Same size, format and pixels.
 impl PartialEq for Bitmap {
     fn eq(&self, other: &Bitmap) -> bool {
@@ -600,7 +656,7 @@ mod tests {
     }
 
     #[test]
-    fn png_encodes() {
+    fn png_round_trip() {
         let mut bitmap = Bitmap::new(5, 3, Format::Argb32Premultiplied);
         bitmap.fill(OPAQUE_RED);
         bitmap.set_pixel(2, 1, 0xFF00FF00);
@@ -608,10 +664,37 @@ mod tests {
         let png = bitmap.encode_png().expect("a PNG");
         assert_eq!(&png[1..4], b"PNG");
         assert!(Bitmap::default().encode_png().is_none());
+        assert_eq!(Bitmap::decode(&png), bitmap);
+
+        let file = std::env::temp_dir().join(format!("bitmap-test-{}.png", std::process::id()));
+        let file = file.to_str().unwrap();
+        assert!(bitmap.converted(Format::Rgba8888Premultiplied).save_png(file));
+        assert_eq!(Bitmap::decode_file(file), bitmap);
+        let boxed = Bitmap::decode_file_scaled(file, Size::new(10, 10), Scaling::Fit, false);
+        assert_eq!(boxed.size(), Size::new(10, 6));
+        std::fs::remove_file(file).unwrap();
+        assert!(Bitmap::decode(b"not an image").is_null());
+        assert!(Bitmap::decode_file("/nonexistent.png").is_null());
         assert_eq!(
             scaled_size(Size::new(400, 300), Size::new(100, 100), Scaling::Cover),
             Size::new(133, 100)
         );
+    }
+
+    #[test]
+    fn decodes_every_format_from_bytes() {
+        // One red pixel.
+        let gif = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\x00\x00\x00\x00\x00\x2c\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02\x44\x01\x00\x3b";
+        let from_gif = Bitmap::decode(gif);
+        assert_eq!(from_gif.size(), Size::new(1, 1));
+        assert_eq!(from_gif.pixel(0, 0), OPAQUE_RED);
+
+        // Drawn at the box it is decoded into.
+        let svg = b"<svg xmlns='http://www.w3.org/2000/svg' width='10' height='5'><rect width='10' height='5' fill='#ff0000'/></svg>";
+        assert_eq!(Bitmap::decode(svg).size(), Size::new(10, 5));
+        let from_svg = Bitmap::decode_scaled(svg, Size::new(40, 40), Scaling::Fit, false);
+        assert_eq!(from_svg.size(), Size::new(40, 20));
+        assert_eq!(from_svg.pixel(20, 10), OPAQUE_RED);
     }
 
     #[test]

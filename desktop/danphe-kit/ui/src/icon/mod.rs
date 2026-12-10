@@ -31,6 +31,7 @@ use skia_safe::{AlphaType, ColorType, Image, ImageInfo, image::CachingHint};
 
 pub use loader::IconLoader;
 pub use views::{Icon, IconImage, ThemeIcon, draw_icon, icon_rect};
+pub(crate) use raster::icns_png;
 
 use crate::theme::Theme;
 
