@@ -8,7 +8,7 @@
 
 use skia_safe as sk;
 
-use crate::event::{CursorShape, KeyEvent, Modifiers, MouseButton, NO_MODIFIER, TextInputEvent};
+use crate::event::{CursorShape, KeyEvent, Modifiers, MouseButton, NO_MODIFIER, ScrollEvent, TextInputEvent};
 use crate::geometry::{PointF, SizeF};
 use crate::painter::Painter;
 use crate::view;
@@ -50,6 +50,12 @@ impl TestInput {
 
     pub fn move_pointer(window: &Window, position: PointF) {
         Self::send(window, SurfaceEvent::PointerMotion(position));
+    }
+
+    /// A wheel or touchpad scroll with the pointer at `position`.
+    pub fn scroll(window: &Window, position: PointF, event: ScrollEvent) {
+        Self::move_pointer(window, position);
+        Self::send(window, SurfaceEvent::Scroll(event));
     }
 
     pub fn leave_pointer(window: &Window) {

@@ -237,3 +237,37 @@ fn boundaries(kind: i32, utf16: &[u16]) -> Vec<usize> {
     }
     boundaries
 }
+
+// u_strFoldCase.
+type FoldCase = unsafe extern "C" fn(*mut u16, i32, *const u16, i32, u32, *mut i32) -> i32;
+
+fn fold_case_function() -> Option<FoldCase> {
+    static FOLD_CASE: OnceLock<Option<FoldCase>> = OnceLock::new();
+    *FOLD_CASE.get_or_init(|| {
+        let found = std::iter::once(String::new())
+            .chain((40..=200).rev().map(|version| format!("_{version}")))
+            .find_map(|suffix| symbol("u_strFoldCase", &suffix))?;
+        // SAFETY: the pointer is ICU's u_strFoldCase, whose C signature the
+        // type spells.
+        Some(unsafe { std::mem::transmute::<*mut c_void, FoldCase>(found) })
+    })
+}
+
+/// The UTF-16 text case-folded as ICU folds it by default (full folding,
+/// so "ß" becomes "ss"); the text as it is should ICU lack the function.
+pub fn fold_case(utf16: &[u16]) -> Vec<u16> {
+    let Some(fold) = fold_case_function() else { return utf16.to_vec() };
+    // Full folding at most triples a unit's length.
+    let mut folded = vec![0u16; utf16.len() * 3 + 1];
+    let mut status = 0;
+    // SAFETY: ICU reads the source's length and writes at most the
+    // capacity given into our buffer.
+    let length = unsafe {
+        fold(folded.as_mut_ptr(), folded.len() as i32, utf16.as_ptr(), utf16.len() as i32, 0, &mut status)
+    };
+    if status > 0 || length < 0 {
+        return utf16.to_vec();
+    }
+    folded.truncate(length as usize);
+    folded
+}

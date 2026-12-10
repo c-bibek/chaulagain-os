@@ -50,6 +50,13 @@ pub mod switch;
 pub mod round_image_button;
 pub mod header_button_group;
 pub mod slider;
+pub mod segmented_control;
+pub mod combo_box;
+pub mod row_combo_box;
+pub mod search_field;
+pub mod styled_label;
+pub mod sidebar_divider;
+pub mod list_view;
 
 /// The catalog of the kit's own text (its text menu's rows), whatever the
 /// program's domain.
@@ -81,3 +88,10 @@ pub use switch::Switch;
 pub use round_image_button::RoundImageButton;
 pub use header_button_group::{HeaderButtonGroup, NavigationButtons};
 pub use slider::Slider;
+pub use segmented_control::{SegmentedControl, TabBar};
+pub use combo_box::ComboBox;
+pub use row_combo_box::RowComboBox;
+pub use search_field::SearchField;
+pub use styled_label::StyledLabel;
+pub use sidebar_divider::SidebarDivider;
+pub use list_view::ListView;
