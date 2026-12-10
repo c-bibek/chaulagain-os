@@ -22,10 +22,13 @@ pub const TEXT_MIME_TYPES: [&str; 5] = ["text/plain;charset=utf-8", "text/plain"
 // A source sending more than this is dropped rather than read to the end.
 const MAXIMUM_TRANSFER: usize = 512 << 20;
 
-/// The MIME types an offer has, as they were announced.
+/// The MIME types an offer has, as they were announced, and for a drag
+/// the actions its source allows and the one the compositor picked.
 #[derive(Default)]
 pub struct OfferData {
     pub(crate) types: Mutex<Vec<String>>,
+    pub(crate) source_actions: std::sync::atomic::AtomicU32,
+    pub(crate) action: std::sync::atomic::AtomicU32,
 }
 
 impl OfferData {
@@ -39,6 +42,8 @@ impl OfferData {
 #[derive(Default)]
 pub struct SourceData {
     pub(crate) entries: Vec<(String, Vec<u8>)>,
+    // A drag's source: its data comes from the drag, on the UI thread.
+    pub(crate) drag: bool,
 }
 
 impl SourceData {
@@ -54,7 +59,7 @@ impl SourceData {
                 }
             }
         }
-        SourceData { entries }
+        SourceData { entries, drag: false }
     }
 
     pub(crate) fn types(&self) -> Vec<String> {

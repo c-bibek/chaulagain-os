@@ -19,6 +19,7 @@ use danphe_base::event_loop::TimerId;
 
 use crate::application::{Application, Platform};
 use crate::colors::{ColorId, ColorProvider, ColorRecipe};
+use crate::drag::{ASK_ACTION, COPY_ACTION, DragEvent, DragSource, DropOffer, MOVE_ACTION, NO_ACTION};
 use crate::embedded_window::{EmbeddedPlatform, Frame};
 use crate::event::{
     ALT, CONTROL, CursorShape, FocusReason, GestureEvent, GestureType, KeyEvent, Modifiers, MouseButton, PointerDevice,
@@ -403,6 +404,12 @@ pub struct WindowInner {
     screen_position: Cell<Option<PointF>>,
     // Headless and embedded: the output's logical size.
     screen_size: Cell<SizeF>,
+    // The drag over the window, its target and the action the target took.
+    drop_offer: RefCell<Option<Rc<dyn DropOffer>>>,
+    drop_target: RefCell<Option<Rc<dyn View>>>,
+    drop_action: Cell<u32>,
+    drop_position: Cell<PointF>,
+    drop_modifiers: Cell<Modifiers>,
 }
 
 /// A toplevel window, or a popup of one. Cheap to clone: clones are the
@@ -576,6 +583,11 @@ impl Window {
             work_area: Cell::new(RectF::default()),
             screen_position: Cell::new(None),
             screen_size: Cell::new(SizeF::default()),
+            drop_offer: RefCell::new(None),
+            drop_target: RefCell::new(None),
+            drop_action: Cell::new(NO_ACTION),
+            drop_position: Cell::new(PointF::default()),
+            drop_modifiers: Cell::new(0),
         });
         if let Some((parent, placement, grab)) = popup {
             let root = &parent.0;
@@ -1461,6 +1473,12 @@ impl Window {
         if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
             toplevel.set_full_screen(full_screen);
         }
+    }
+
+    /// Hands the pointer to a drag of `source`, from the press in
+    /// progress; false when the platform cannot drag.
+    pub fn start_drag(&self, source: DragSource) -> bool {
+        self.0.start_drag(source)
     }
 
     /// Lets the person drag the window from the press in progress.
@@ -3088,7 +3106,141 @@ impl WindowInner {
     }
 }
 
+// Drags over the window and drags from it.
+impl WindowInner {
+    pub(crate) fn drag_enter(&self, point: PointF, offer: Rc<dyn DropOffer>, modifiers: Modifiers) -> u32 {
+        self.drag_leave();
+        *self.drop_offer.borrow_mut() = Some(offer);
+        self.hide_tool_tip();
+        self.drag_motion(point, modifiers)
+    }
+
+    pub(crate) fn drag_motion(&self, point: PointF, modifiers: Modifiers) -> u32 {
+        let Some(offer) = self.drop_offer.borrow().clone() else { return NO_ACTION };
+        self.drop_position.set(point);
+        self.drop_modifiers.set(modifiers);
+        let mut target = None;
+        if self.content.borrow().is_some() {
+            let mut current = self.view_at(point, false);
+            while let Some(view) = current {
+                if view.core().is_enabled() && view.can_drop(&*offer) {
+                    target = Some(view);
+                    break;
+                }
+                current = view.core().parent();
+            }
+        }
+        let event = |view: &Rc<dyn View>| DragEvent {
+            position: view.core().map_from_window(point),
+            offer: Some(offer.clone()),
+            modifiers,
+        };
+        let changed = match (&*self.drop_target.borrow(), &target) {
+            (Some(a), Some(b)) => !Rc::ptr_eq(a, b),
+            (None, None) => false,
+            _ => true,
+        };
+        if changed {
+            let previous = self.drop_target.replace(target.clone());
+            self.drop_action.set(NO_ACTION);
+            if let Some(previous) = previous {
+                previous.drag_leave();
+            }
+            // The leave may have moved the drag on.
+            let still = match (&*self.drop_target.borrow(), &target) {
+                (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+                _ => false,
+            };
+            if let (Some(target), true) = (&target, still) {
+                target.drag_enter(&event(target));
+            }
+        }
+        let target = self.drop_target.borrow().clone();
+        let action = target.map_or(NO_ACTION, |target| target.drag_update(&event(&target)));
+        self.drop_action.set(action);
+        action
+    }
+
+    pub(crate) fn drag_leave(&self) {
+        let target = self.drop_target.borrow_mut().take();
+        self.drop_offer.borrow_mut().take();
+        self.drop_action.set(NO_ACTION);
+        if let Some(target) = target {
+            target.drag_leave();
+        }
+    }
+
+    pub(crate) fn drop_here(&self) -> u32 {
+        let target = self.drop_target.borrow_mut().take();
+        let action = self.drop_action.replace(NO_ACTION);
+        let offer = self.drop_offer.borrow_mut().take();
+        let Some(target) = target else { return NO_ACTION };
+        // A target that would take nothing hears a leave.
+        if action == NO_ACTION {
+            target.drag_leave();
+            return NO_ACTION;
+        }
+        View::drop(&*target, &DragEvent {
+            position: target.core().map_from_window(self.drop_position.get()),
+            offer,
+            modifiers: self.drop_modifiers.get(),
+        })
+    }
+
+    pub(crate) fn start_drag(&self, source: DragSource) -> bool {
+        let started = if let Some(platform) = self.embedded() {
+            match self.this.upgrade() {
+                Some(this) => platform.start_drag(&this, source),
+                None => false,
+            }
+        } else if let (Some(side), Some(toplevel)) = (&self.wayland, self.toplevel.borrow().as_ref()) {
+            let attached = source.attached_window.clone();
+            let attached = attached.as_ref().map(|window| window.0.toplevel.borrow());
+            side.connection.start_drag(toplevel, source, attached.as_ref().and_then(|shell| shell.as_ref()))
+        } else {
+            false
+        };
+        if started {
+            // The drag takes the pointer and sends no release.
+            self.pressed.borrow_mut().take();
+            self.hide_tool_tip();
+        }
+        started
+    }
+}
+
+/// The one action a drop finishes with, never ask: a target that left the
+/// choice open gets the source's copy, else its move.
+pub(crate) fn finished_drop_action(action: u32, allowed: u32) -> u32 {
+    if action != ASK_ACTION {
+        return action;
+    }
+    if allowed & COPY_ACTION != 0 {
+        COPY_ACTION
+    } else if allowed & MOVE_ACTION != 0 {
+        MOVE_ACTION
+    } else {
+        NO_ACTION
+    }
+}
+
 impl SurfaceHandler for WindowInner {
+    fn drag_enter(&self, point: PointF, offer: Rc<dyn DropOffer>, modifiers: Modifiers) -> u32 {
+        WindowInner::drag_enter(self, point, offer, modifiers)
+    }
+
+    fn drag_motion(&self, point: PointF, modifiers: Modifiers) -> u32 {
+        WindowInner::drag_motion(self, point, modifiers)
+    }
+
+    fn drag_leave(&self) {
+        WindowInner::drag_leave(self);
+    }
+
+    fn drop(&self) -> u32 {
+        self.drop_here()
+    }
+
     fn surface_event(&self, event: SurfaceEvent) {
         match event {
             SurfaceEvent::ConfigureSerial(serial) => {

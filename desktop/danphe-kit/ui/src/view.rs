@@ -134,6 +134,23 @@ pub trait View: Any {
     fn gesture(&self, _event: &crate::event::GestureEvent) -> bool {
         false
     }
+    /// Drops: a drag goes to the topmost view under it, or the nearest
+    /// parent, whose `can_drop` takes the offer. It hears `drag_enter`,
+    /// then `drag_update` on every move, which returns the action it would
+    /// take (one drop action, or several with
+    /// [`crate::drag::drop_actions`]), then `drag_leave` or `drop`, which
+    /// returns the action taken.
+    fn can_drop(&self, _offer: &dyn crate::drag::DropOffer) -> bool {
+        false
+    }
+    fn drag_enter(&self, _event: &crate::drag::DragEvent) {}
+    fn drag_update(&self, _event: &crate::drag::DragEvent) -> u32 {
+        0
+    }
+    fn drag_leave(&self) {}
+    fn drop(&self, _event: &crate::drag::DragEvent) -> u32 {
+        0
+    }
 
     /// Views that edit text take input methods while they have focus.
     fn accepts_text_input(&self) -> bool {
@@ -288,6 +305,13 @@ impl ViewCore {
 
     pub(crate) fn window_inner(&self) -> Option<Rc<WindowInner>> {
         self.window.borrow().upgrade()
+    }
+
+    /// Hands the window's pointer to a drag of `source`, from the press
+    /// the view holds: the view hears no release. False when nothing can
+    /// drag, as headless.
+    pub fn start_drag(&self, source: crate::drag::DragSource) -> bool {
+        self.window_inner().is_some_and(|window| window.start_drag(source))
     }
 
     /// The window the view is in, if any.

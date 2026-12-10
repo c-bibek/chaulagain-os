@@ -94,3 +94,7 @@ pub use header_backdrop::HeaderBackdrop;
 pub use window::{BackdropBlend, BackdropFill, FrameStatistics, PlacementAnchor, WindowLevel};
 pub use embedded_window::{EmbeddedHost, EmbeddedWindow};
 pub use clipboard::{Clipboard, ClipboardMode, MimeData};
+pub mod file_chooser;
+pub mod file_drop_area;
+pub use file_chooser::{FileChoice, FileChooser, FileChooserMode, FileFilter};
+pub use file_drop_area::FileDropArea;

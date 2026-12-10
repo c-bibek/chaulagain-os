@@ -99,6 +99,25 @@ impl TestInput {
         Self::send(window, SurfaceEvent::TextInput(event));
     }
 
+    /// A drag entering the window at `position`, offered `offer`; the
+    /// action the target would take.
+    pub fn drag_enter(window: &Window, position: PointF, offer: std::rc::Rc<dyn crate::drag::DropOffer>) -> u32 {
+        window.inner().drag_enter(position, offer, NO_MODIFIER)
+    }
+
+    pub fn drag_move(window: &Window, position: PointF) -> u32 {
+        window.inner().drag_motion(position, NO_MODIFIER)
+    }
+
+    pub fn drag_leave(window: &Window) {
+        window.inner().drag_leave();
+    }
+
+    /// The drop; the action the target took.
+    pub fn drop(window: &Window) -> u32 {
+        window.inner().drop_here()
+    }
+
     /// The compositor asking the window to close, as its close control or
     /// a shortcut does.
     pub fn request_close(window: &Window) {

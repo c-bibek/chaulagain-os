@@ -55,6 +55,13 @@ pub trait EmbeddedHost {
     /// [`EmbeddedWindow::blur_radius`] and [`EmbeddedWindow::blur_shape`],
     /// as danphe_surface_blur_v1 takes them.
     fn blur_changed(&self, _window: &EmbeddedWindow) {}
+    /// A view starts a drag from a press in the window: the host's drag
+    /// controller takes the pointer, draws the icon and offers the data to
+    /// targets, and calls the source's finished (or ended) handler once.
+    /// False refuses the drag.
+    fn start_drag(&self, _window: &EmbeddedWindow, _source: crate::drag::DragSource) -> bool {
+        false
+    }
 }
 
 thread_local! {
@@ -243,6 +250,13 @@ impl EmbeddedPlatform {
         let from_input_method = self.input_method_cause.replace(false);
         if let (true, Some(host)) = (self.owned.get(), host()) {
             host.text_input_changed(&EmbeddedWindow(Window::from_inner(window.clone())), state, from_input_method);
+        }
+    }
+
+    pub(crate) fn start_drag(&self, window: &Rc<WindowInner>, source: crate::drag::DragSource) -> bool {
+        match (self.owned.get(), host()) {
+            (true, Some(host)) => host.start_drag(&EmbeddedWindow(Window::from_inner(window.clone())), source),
+            _ => false,
         }
     }
 
@@ -691,6 +705,29 @@ impl EmbeddedWindow {
         if !self.0.is_hidden() {
             self.0.inner().embedded_gesture(event);
         }
+    }
+
+    /// A drag over the window, in logical coordinates. The offer is the
+    /// host's and stays valid until leave or drop. Enter and motion return
+    /// the action the target would take (one drop action or a drop_actions
+    /// answer; none refuses); drop returns the one it took.
+    pub fn drag_enter(&self, position: PointF, offer: Rc<dyn crate::drag::DropOffer>, modifiers: Modifiers) -> u32 {
+        if self.0.is_hidden() {
+            return crate::drag::NO_ACTION;
+        }
+        self.0.inner().drag_enter(position, offer, modifiers)
+    }
+
+    pub fn drag_motion(&self, position: PointF, modifiers: Modifiers) -> u32 {
+        self.0.inner().drag_motion(position, modifiers)
+    }
+
+    pub fn drag_leave(&self) {
+        self.0.inner().drag_leave();
+    }
+
+    pub fn drop(&self) -> u32 {
+        self.0.inner().drop_here()
     }
 
     /// What the pointer asks for over the view under it, or the view
