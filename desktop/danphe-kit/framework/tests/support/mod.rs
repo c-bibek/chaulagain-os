@@ -244,6 +244,8 @@ struct Outgoing {
 pub struct Context<'a> {
     pub state: &'a mut State,
     outgoing: Vec<Outgoing>,
+    after_reply: Vec<Outgoing>,
+    timed: Vec<(Duration, Timed)>,
     later: &'a mut Vec<(u64, Message)>,
     next_token: &'a mut u64,
     message: Option<&'a Message>,
@@ -252,7 +254,7 @@ pub struct Context<'a> {
 }
 
 impl Context<'_> {
-    /// Sends a signal after the answer.
+    /// Sends a signal, before the answer to the call at hand.
     pub fn emit(&mut self, path: &str, interface: &str, member: &str, arguments: Arguments) {
         self.outgoing.push(Outgoing { path: path.into(), interface: interface.into(), member: member.into(), arguments });
     }
@@ -389,6 +391,8 @@ impl StandIn {
             let mut context = Context {
                 state: &mut inner.state,
                 outgoing: Vec::new(),
+                timed: Vec::new(),
+                after_reply: Vec::new(),
                 later: &mut inner.later,
                 next_token: &mut inner.next_token,
                 message: None,
@@ -396,9 +400,11 @@ impl StandIn {
                 sender: String::new(),
             };
             let result = f(&mut context);
-            (result, context.outgoing)
+            (result, (context.outgoing, context.timed, context.after_reply))
         };
-        self.send_all(outgoing);
+        self.send_all(outgoing.0);
+        self.send_all(outgoing.2);
+        self.run_timed(outgoing.1);
         result
     }
 
@@ -555,6 +561,8 @@ impl StandIn {
             let mut context = Context {
                 state: &mut inner.state,
                 outgoing: Vec::new(),
+                timed: Vec::new(),
+                after_reply: Vec::new(),
                 later: &mut inner.later,
                 next_token: &mut inner.next_token,
                 message: Some(message),
@@ -589,10 +597,14 @@ impl StandIn {
                     )),
                 },
             };
-            (answer, context.outgoing)
+            (answer, (context.outgoing, context.timed, context.after_reply))
         };
+        // As a service that sends as it goes: what the handler sent goes
+        // before its answer, what it sends after answering after it.
+        self.send_all(outgoing.0);
         self.answer(message, answer);
-        self.send_all(outgoing);
+        self.send_all(outgoing.2);
+        self.run_timed(outgoing.1);
     }
 }
 
@@ -732,5 +744,48 @@ fn check_served(context: &Context<'_>, interface: &str, values: &VariantMap) {
         };
         let served = variant::signature(value);
         assert_eq!(&served, signature, "{interface}.{name} is served as {served}, the real one is {signature}");
+    }
+}
+
+/// Something a handler does a little later, on a thread of its own.
+pub type Timed = Box<dyn FnOnce(&StandIn) + Send>;
+
+impl Context<'_> {
+    /// Runs `action` after `delay`, as a service that waits for polkit or
+    /// hardware answers later.
+    pub fn after(&mut self, delay: Duration, action: impl FnOnce(&StandIn) + Send + 'static) {
+        self.timed.push((delay, Box::new(action)));
+    }
+
+    /// The call at hand, for answering it later with [`StandIn::reply_later`].
+    pub fn defer_answer(&mut self) -> Answer {
+        Answer::Later(self.defer())
+    }
+}
+
+impl StandIn {
+    fn run_timed(&self, timed: Vec<(Duration, Timed)>) {
+        for (delay, action) in timed {
+            let stand_in = self.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(delay);
+                action(&stand_in);
+            });
+        }
+    }
+}
+
+impl Context<'_> {
+    /// Sends a signal after the answer to the call at hand.
+    pub fn emit_after_reply(&mut self, path: &str, interface: &str, member: &str, arguments: Arguments) {
+        self.after_reply.push(Outgoing { path: path.into(), interface: interface.into(), member: member.into(), arguments });
+    }
+
+    /// Sets a property and announces it after the answer.
+    pub fn set_after_reply(&mut self, path: &str, interface: &str, name: &str, value: OwnedValue) {
+        let before = self.outgoing.len();
+        self.set(path, interface, name, value);
+        let moved: Vec<Outgoing> = self.outgoing.drain(before..).collect();
+        self.after_reply.extend(moved);
     }
 }
