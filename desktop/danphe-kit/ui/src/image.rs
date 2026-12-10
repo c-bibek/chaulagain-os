@@ -73,6 +73,16 @@ impl Image {
         image
     }
 
+    /// A Skia image of a copy of the pixels, as a painter draws them.
+    pub fn to_sk_image(&self) -> Option<skia_safe::Image> {
+        if self.is_null() {
+            return None;
+        }
+        // SAFETY: plain words viewed as their bytes, copied at once.
+        let bytes = unsafe { std::slice::from_raw_parts(self.pixels.as_ptr().cast::<u8>(), self.pixels.len() * 4) };
+        images::raster_from_data(&pixel_info(self.width, self.height), Data::new_copy(bytes), self.width as usize * 4)
+    }
+
     pub fn save_png(&self, path: impl AsRef<std::path::Path>) -> bool {
         !self.is_null() && std::fs::write(path, self.encode_png()).is_ok()
     }

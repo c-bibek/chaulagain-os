@@ -366,3 +366,107 @@ impl AnimatedImage {
         *self.state.on_frame_changed.borrow_mut() = Some(Rc::new(callback));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::time::{Duration, Instant};
+
+    use danphe_base::event_loop::EventLoop;
+
+    use super::*;
+    use crate::animation::{run_frame, set_manual_frames};
+    use crate::color_profile::tests::{COLOR_IN_SRGB, is_color};
+    use crate::geometry::SizeF;
+    use crate::image_formats::tests::{frame, gif};
+    use crate::image_view::tests::{Folder, Grab};
+    use crate::view::{ViewCore, new_view};
+
+    fn wait_loaded(event_loop: &EventLoop, loaded: &Cell<Option<bool>>) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while loaded.get().is_none() && Instant::now() < deadline {
+            event_loop.turn(Some(Duration::from_millis(5)));
+        }
+    }
+
+    #[test]
+    fn plays_gif_frames_on_the_frame_clock() {
+        let event_loop = EventLoop::new().unwrap();
+        set_manual_frames(true);
+        let folder = Folder::new("animated-gif");
+        let data = gif(2, 2, &[frame(0, 0, 2, 2, &[0, 0, 0, 0], 5, 0), frame(0, 0, 2, 2, &[1, 1, 1, 1], 5, 0)], 0);
+        let path = folder.path("animated.gif");
+        std::fs::write(&path, data).unwrap();
+        let window = Window::new();
+        window.resize(SizeF::new(20.0, 20.0));
+        window.set_content_view(crate::view::Container::new());
+        window.show();
+        let image = AnimatedImage::new(Some(&window));
+        let loaded = Rc::new(Cell::new(None));
+        let changes = Rc::new(Cell::new(0));
+        let (into, count) = (loaded.clone(), changes.clone());
+        image.set_on_loaded(move |ok| into.set(Some(ok)));
+        image.set_on_frame_changed(move || count.set(count.get() + 1));
+        image.load(&path);
+        wait_loaded(&event_loop, &loaded);
+        assert_eq!(loaded.get(), Some(true));
+        assert_eq!(image.frame_count(), 2);
+        assert_eq!(image.size(), Size::new(2, 2));
+        assert_eq!(image.loop_count(), -1);
+        assert_eq!(image.current_frame(), 0);
+        // 50 ms frames (delay 5): a frame clock of 16.7 ms moves on every
+        // third.
+        let mut time: u64 = 1_000_000_000;
+        for _ in 0..4 {
+            run_frame(&window, time);
+            time += 16_666_667;
+        }
+        assert_eq!(image.current_frame(), 1);
+        image.set_playing(false);
+        for _ in 0..10 {
+            run_frame(&window, time);
+            time += 16_666_667;
+        }
+        assert_eq!(image.current_frame(), 1);
+        assert!(changes.get() >= 2);
+        set_manual_frames(false);
+    }
+
+    struct AnimationView {
+        core: ViewCore,
+        image: AnimatedImage,
+    }
+
+    impl crate::view::View for AnimationView {
+        fn core(&self) -> &ViewCore {
+            &self.core
+        }
+
+        fn paint(&self, painter: &mut Painter) {
+            self.image.draw(painter, self.core.local_rect(), false);
+        }
+    }
+
+    #[test]
+    fn converts_webp_animation_frames() {
+        let event_loop = EventLoop::new().unwrap();
+        if webp::WebPDemux::get().is_none() {
+            eprintln!("skipped: no libwebpdemux");
+            return;
+        }
+        let path = format!("{}/tests/data/images/p3.webp", env!("CARGO_MANIFEST_DIR"));
+        let window = Window::new();
+        window.resize(SizeF::new(16.0, 16.0));
+        let view = new_view(|core| AnimationView { core, image: AnimatedImage::new(Some(&window)) });
+        window.set_content_view(view.clone());
+        window.show();
+        let loaded = Rc::new(Cell::new(None));
+        let into = loaded.clone();
+        view.image.set_on_loaded(move |ok| into.set(Some(ok)));
+        view.image.load(&path);
+        wait_loaded(&event_loop, &loaded);
+        assert_eq!(loaded.get(), Some(true));
+        let color = Grab::of(&window).pixel(8, 8);
+        assert!(is_color(color.argb(), COLOR_IN_SRGB, 1), "{:08x}", color.argb());
+    }
+}

@@ -1173,3 +1173,53 @@ pub(crate) mod tests {
         assert!(near(Grab::of(&shown.window).pixel(16, 16), RED, 6));
     }
 }
+
+#[cfg(test)]
+mod painter_tests {
+    use danphe_base::event_loop::EventLoop;
+
+    use super::tests::{Grab, near};
+    use super::*;
+    use crate::geometry::Color;
+    use crate::test_input::TestInput;
+    use crate::window::Window;
+
+    struct ImagePainter {
+        core: ViewCore,
+        image: Image,
+    }
+
+    impl View for ImagePainter {
+        fn core(&self) -> &ViewCore {
+            &self.core
+        }
+
+        fn paint(&self, painter: &mut Painter) {
+            if let Some(image) = self.image.to_sk_image() {
+                painter.draw_image(&image, RectF::new(10.0, 10.0, 20.0, 20.0));
+            }
+        }
+    }
+
+    #[test]
+    fn painter_scales_images_into_rects() {
+        let _event_loop = EventLoop::new().unwrap();
+        let mut picture = Image::new(44, 44);
+        for y in 0..44 {
+            for x in 0..44 {
+                picture.set_pixel(x, y, if x < 22 { Color::rgb(0xFF0000) } else { Color::rgb(0x0000FF) });
+            }
+        }
+        let window = Window::new();
+        TestInput::set_scale(&window, 2.0);
+        window.resize(SizeF::new(40.0, 40.0));
+        window.set_background_color(Some(Color::WHITE.into()));
+        window.set_content_view(new_view(|core| ImagePainter { core, image: picture }));
+        window.show();
+        let image = Grab::of(&window);
+        assert!(near(image.pixel(19, 19), Color::WHITE, 6));
+        assert!(near(image.pixel(24, 40), Color::rgb(0xFF0000), 6));
+        assert!(near(image.pixel(56, 40), Color::rgb(0x0000FF), 6));
+        assert!(near(image.pixel(61, 61), Color::WHITE, 6));
+    }
+}
