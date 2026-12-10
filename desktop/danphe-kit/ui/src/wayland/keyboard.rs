@@ -150,6 +150,12 @@ unsafe extern "C" {
     fn xkb_keysym_to_lower(keysym: u32) -> u32;
 }
 
+/// A keysym as key events carry it: letters in lower case, ISO_Left_Tab as
+/// Tab.
+pub(crate) fn normalize_keysym(symbol: u32) -> u32 {
+    if symbol == KEY_ISO_LEFT_TAB { KEY_TAB } else { to_lower(symbol) }
+}
+
 /// The lower case keysym of a letter, as xkb defines it.
 fn to_lower(symbol: u32) -> u32 {
     // SAFETY: a pure function of its argument.
