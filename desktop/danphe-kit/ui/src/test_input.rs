@@ -27,6 +27,18 @@ impl TestInput {
         Self::send(window, SurfaceEvent::Configure { width, height, states });
     }
 
+    /// The person dragging an edge of the window to `size`.
+    pub fn resize_interactively(window: &Window, size: SizeF) {
+        Self::send(window, SurfaceEvent::InteractiveResize(true));
+        Self::configure(window, size.width as i32, size.height as i32, window.states());
+        Self::send(window, SurfaceEvent::InteractiveResize(false));
+    }
+
+    /// The largest size the compositor lets the window take.
+    pub fn configure_bounds(window: &Window, width: i32, height: i32) {
+        Self::send(window, SurfaceEvent::ConfigureBounds { width, height });
+    }
+
     /// The compositor's preferred scale.
     pub fn set_scale(window: &Window, scale: f64) {
         Self::send(window, SurfaceEvent::Scale(scale));

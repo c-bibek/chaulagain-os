@@ -954,6 +954,7 @@ impl Window {
                 }
             }
             if first {
+                inner.restore_size();
                 inner.fit_content_height();
             }
             let size = inner.size.get();
@@ -3502,6 +3503,13 @@ impl WindowInner {
             return None;
         }
         let platform = self.embedded()?;
+        if let Some(since) = self.hold_since.get() {
+            if crate::animation::monotonic_ns().saturating_sub(since) < PRESENTATION_HOLD_LIMIT_NS {
+                self.needs_paint.set(true);
+                return Some(false);
+            }
+            self.hold_since.set(None);
+        }
         self.rendering.set(true);
         if !prepared && !self.prepare_frame(frame_time_ns) {
             self.rendering.set(false);
@@ -3720,6 +3728,7 @@ impl Drop for WindowInner {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
     use crate::test_input::TestInput;
     use crate::view::{ViewCore, new_view};
 
@@ -3768,4 +3777,252 @@ mod tests {
         assert_eq!(restore_store_name("danphe-text-editor"), "xt-editor");
         assert_eq!(restore_store_name("calculator"), "calculator");
     }
+
+    fn states(maximized: bool, fullscreen: bool, tiled: bool, activated: bool) -> WindowStates {
+        WindowStates { maximized, fullscreen, tiled, activated, ..WindowStates::default() }
+    }
+
+    fn plain() -> Rc<dyn View> {
+        crate::view::Container::new()
+    }
+
+    // WindowTest.UnconstrainedConfigureWithoutSizeRestoresTheNormalSize
+    #[test]
+    fn unconstrained_configure_without_size_restores_the_normal_size() {
+        for constrained in [states(true, false, false, false), states(false, true, false, false), states(false, false, true, false)] {
+            let window = Window::new();
+            window.set_content_view(plain());
+            window.resize(SizeF::new(400.0, 300.0));
+            window.show();
+            TestInput::configure(&window, 0, 0, WindowStates::default());
+            TestInput::configure(&window, 1280, 760, constrained);
+            assert_eq!(window.size().width, 1280.0);
+            TestInput::configure(&window, 0, 0, WindowStates::default());
+            assert_eq!(window.size(), SizeF::new(400.0, 300.0));
+        }
+    }
+
+    // WindowTest.FloatingConfigureKeepsTheWindowsLimits
+    #[test]
+    fn floating_configure_keeps_the_windows_limits() {
+        let window = Window::new();
+        window.set_content_view(plain());
+        window.resize(SizeF::new(179.0, 254.0));
+        window.set_minimum_size(SizeF::new(179.0, 254.0));
+        window.set_maximum_size(SizeF::new(179.0, 254.0));
+        window.show();
+        TestInput::configure(&window, 179, 254, WindowStates::default());
+        window.set_minimum_size(SizeF::new(179.0, 309.0));
+        window.set_maximum_size(SizeF::new(179.0, 309.0));
+        window.resize(SizeF::new(179.0, 309.0));
+        TestInput::configure(&window, 179, 254, states(false, false, false, true));
+        assert_eq!(window.size(), SizeF::new(179.0, 309.0));
+        // Without limits the suggestion still sizes the window.
+        window.set_minimum_size(SizeF::default());
+        window.set_maximum_size(SizeF::new(16_777_215.0, 16_777_215.0));
+        TestInput::configure(&window, 200, 260, states(false, false, false, true));
+        assert_eq!(window.size(), SizeF::new(200.0, 260.0));
+    }
+
+    // WindowTest.FloatingConfigureTreatsAZeroMaximumAsNoLimit
+    #[test]
+    fn floating_configure_treats_a_zero_maximum_as_no_limit() {
+        let window = Window::new();
+        window.set_content_view(plain());
+        window.resize(SizeF::new(300.0, 200.0));
+        window.set_minimum_size(SizeF::new(300.0, 200.0));
+        window.set_maximum_size(SizeF::new(0.0, 0.0));
+        window.show();
+        TestInput::configure(&window, 900, 600, WindowStates::default());
+        assert_eq!(window.size(), SizeF::new(900.0, 600.0));
+        window.set_maximum_size(SizeF::new(500.0, 0.0));
+        TestInput::configure(&window, 800, 700, states(false, false, false, true));
+        assert_eq!(window.size(), SizeF::new(500.0, 700.0));
+        TestInput::configure(&window, 100, 100, states(false, false, false, true));
+        assert_eq!(window.size(), SizeF::new(300.0, 200.0));
+    }
+
+    // WindowTest.HeadlessMaximizeKeepsTheStateAndTheSize
+    #[test]
+    fn headless_maximize_keeps_the_state_and_the_size() {
+        let window = Window::new();
+        window.set_content_view(plain());
+        window.resize(SizeF::new(400.0, 300.0));
+        window.show();
+        window.set_maximized(true);
+        assert!(window.states().maximized);
+        window.set_full_screen(true);
+        assert!(window.states().maximized && window.states().fullscreen);
+        window.set_full_screen(false);
+        assert!(window.states().maximized && !window.states().fullscreen);
+        window.set_maximized(false);
+        assert!(!window.states().maximized);
+        assert_eq!(window.size(), SizeF::new(400.0, 300.0));
+    }
+
+    // WindowTest.ResizeFromLayoutLaysTheContentOutAtTheNewSize
+    struct Resizing {
+        core: ViewCore,
+    }
+
+    impl View for Resizing {
+        fn core(&self) -> &ViewCore {
+            &self.core
+        }
+
+        fn layout(&self) {
+            if let Some(window) = self.core.window() {
+                window.resize(SizeF::new(300.0, 200.0));
+            }
+        }
+    }
+
+    #[test]
+    fn resize_from_layout_lays_the_content_out_at_the_new_size() {
+        let window = Window::new();
+        let content = new_view(|core| Resizing { core });
+        window.resize(SizeF::new(480.0, 144.0));
+        window.set_content_view(content.clone());
+        window.show();
+        TestInput::layout(&window);
+        assert_eq!(window.size(), SizeF::new(300.0, 200.0));
+        assert_eq!(content.core().geometry().size(), SizeF::new(300.0, 200.0));
+    }
+
+    // WindowTest.DialogShowsItsParentsMainMenu
+    #[test]
+    fn dialog_shows_its_parents_main_menu() {
+        let parent = Window::new();
+        let dialog = Window::new();
+        dialog.set_transient_parent(Some(&parent), true);
+        assert!(dialog.main_menu().is_none());
+        let parent_menu = Menu::new();
+        parent.set_main_menu(Some(&parent_menu));
+        assert!(dialog.main_menu().is_some_and(|menu| menu.same(&parent_menu)));
+        let dialog_menu = Menu::new();
+        dialog.set_main_menu(Some(&dialog_menu));
+        assert!(dialog.main_menu().is_some_and(|menu| menu.same(&dialog_menu)));
+        dialog.set_main_menu(None);
+        assert!(dialog.main_menu().is_some_and(|menu| menu.same(&parent_menu)));
+        dialog.set_transient_parent(None, false);
+        assert!(dialog.main_menu().is_none());
+    }
+
+    // An embedded application on this test's thread, for what needs one.
+    fn embedded_application() -> Application {
+        Application::instance().unwrap_or_else(|| Application::new_embedded().expect("an embedded application"))
+    }
+
+    fn settle(app: &Application) {
+        for _ in 0..5 {
+            app.event_loop().turn(Some(Duration::from_millis(1)));
+        }
+    }
+
+    // WindowTest.ParentStaysActiveWhileItsDialogIsFocused
+    #[test]
+    fn parent_stays_active_while_its_dialog_is_focused() {
+        let app = embedded_application();
+        let parent = crate::embedded_window::EmbeddedWindow::new();
+        parent.set_size(SizeF::new(200.0, 100.0));
+        let dialog = crate::embedded_window::EmbeddedWindow::new();
+        dialog.set_transient_parent(Some(&parent), true);
+        dialog.set_size(SizeF::new(100.0, 50.0));
+        let other = crate::embedded_window::EmbeddedWindow::new();
+        other.set_size(SizeF::new(100.0, 50.0));
+        parent.set_active(true);
+        settle(&app);
+        assert!(parent.is_active() && dialog.is_active() && !other.is_active());
+        parent.set_active(false);
+        dialog.set_active(true);
+        settle(&app);
+        assert!(parent.is_active() && dialog.is_active());
+        dialog.set_active(false);
+        other.set_active(true);
+        settle(&app);
+        assert!(!parent.is_active() && !dialog.is_active() && other.is_active());
+    }
+
+    // WindowTest.HeldPresentationShowsNothingNew, and
+    // WindowTest.PrepareFrameHandlerRunsBeforeTheFrameLaysOut.
+    #[test]
+    fn held_presentation_shows_nothing_new_and_prepare_runs_before_layout() {
+        let _app = embedded_application();
+        let window = crate::embedded_window::EmbeddedWindow::new();
+        let root = crate::view::Container::new();
+        let child = crate::view::Container::new();
+        root.core().add_child(child.clone());
+        window.set_content_view(root);
+        window.set_size(SizeF::new(40.0, 30.0));
+        let start = crate::animation::monotonic_ns();
+        assert!(!window.render(start).damage.is_empty());
+        window.hold_presentation();
+        window.request_paint();
+        assert!(window.render(start + 16_000_000).damage.is_empty());
+        window.release_presentation();
+        window.request_paint();
+        assert!(!window.render(start + 32_000_000).damage.is_empty());
+
+        let prepared = Rc::new(Cell::new(0));
+        let (count, moved) = (prepared.clone(), child.clone());
+        window.set_prepare_frame_handler(move || {
+            count.set(count.get() + 1);
+            moved.core().set_geometry(RectF::new(10.0, 10.0, 50.0, 20.0));
+        });
+        child.core().request_paint();
+        drop(window.render(start + 48_000_000));
+        assert_eq!(prepared.get(), 1);
+        assert_eq!(child.core().geometry().width, 50.0);
+    }
+
+    // WindowRestoreTest: the size the person left, kept where the toolkit
+    // keeps it, and a resize right before closing still saved.
+    #[test]
+    fn keeps_the_size_the_person_left() {
+        let app = embedded_application();
+        let name = format!("danphe-kit-restore-test-{}", std::process::id());
+        app.set_application_id(&name);
+        let path = danphe_base::paths::danphe_config(&restore_store_name(&name));
+        let _ = std::fs::remove_file(&path);
+        {
+            let window = crate::embedded_window::EmbeddedWindow::new();
+            window.set_minimum_size(SizeF::new(300.0, 200.0));
+            window.set_restores_size("Main");
+            window.resize(SizeF::new(640.0, 480.0));
+            window.show();
+            assert_eq!(window.size(), SizeF::new(640.0, 480.0));
+            // A size the window was given is not the person's choice.
+            TestInput::configure(&window, 660, 490, window.states());
+            settle(&app);
+            assert!(!std::path::Path::new(&path).exists());
+            TestInput::resize_interactively(&window, SizeF::new(700.0, 500.0));
+            // Closed right after: still saved.
+        }
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "[WindowSize]\nMain=@Size(700 500)\n");
+        {
+            let window = crate::embedded_window::EmbeddedWindow::new();
+            window.set_minimum_size(SizeF::new(300.0, 200.0));
+            window.set_restores_size("Main");
+            window.show();
+            assert_eq!(window.size(), SizeF::new(700.0, 500.0));
+        }
+        {
+            // Another id has its own size.
+            let window = crate::embedded_window::EmbeddedWindow::new();
+            window.set_restores_size("Other");
+            window.resize(SizeF::new(400.0, 300.0));
+            window.show();
+            assert_eq!(window.size(), SizeF::new(400.0, 300.0));
+        }
+        // Inside the work area the compositor bounds the window by.
+        {
+            let window = crate::embedded_window::EmbeddedWindow::new();
+            window.set_minimum_size(SizeF::new(300.0, 200.0));
+            window.set_restores_size("Main");
+            window.show();
+            TestInput::configure_bounds(&window, 640, 400);
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+
 }
