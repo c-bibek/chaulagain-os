@@ -2231,7 +2231,7 @@ impl WindowInner {
                 return true;
             }
         }
-        let presented = self.present(width, height, opaque);
+        let presented = self.present(width, height, opaque, paint);
         self.rendering.set(false);
         if !presented {
             self.needs_paint.set(true);
@@ -2252,7 +2252,10 @@ impl WindowInner {
     }
 
     // Draws the frame on the GPU into the window's buffer and commits it.
-    fn present(&self, width: i32, height: i32, opaque: bool) -> bool {
+    // The whole window is drawn; the damage says what changed: all of it
+    // for a frame with something to paint, one pixel for one that only
+    // answers a configure, as the toolkit reports an unchanged frame.
+    fn present(&self, width: i32, height: i32, opaque: bool, changed: bool) -> bool {
         let Some(side) = &self.wayland else { return false };
         let size = self.size.get();
         let scale = self.scale.get();
@@ -2280,7 +2283,7 @@ impl WindowInner {
             &props,
             |target, _age| {
                 self.paint_content(target.canvas(), scale);
-                vec![Rect::new(0, 0, width.max(1), height.max(1))]
+                if changed { vec![Rect::new(0, 0, width.max(1), height.max(1))] } else { vec![Rect::new(0, 0, 1, 1)] }
             },
             || {
                 if let Some(toplevel) = self.toplevel.borrow().as_ref() {
