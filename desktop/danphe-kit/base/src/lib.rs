@@ -25,6 +25,7 @@ pub mod users;
 pub mod uuid;
 pub mod geometry;
 pub mod locale;
+pub mod mime_database;
 mod icu;
 pub mod region;
 pub mod strings;
