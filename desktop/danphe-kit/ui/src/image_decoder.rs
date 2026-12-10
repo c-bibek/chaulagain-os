@@ -19,7 +19,7 @@ use skia_safe::{
 pub use crate::bitmap::Scaling as ImageScaling;
 use crate::codecs::{heif, jxl, tiff, webp};
 use crate::color_profile::SourceProfile;
-use crate::geometry::Size;
+use danphe_base::geometry::Size;
 use crate::icon::IconLoader;
 use crate::image_formats::{self, RawImage};
 

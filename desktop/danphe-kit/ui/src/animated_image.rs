@@ -14,10 +14,11 @@ use std::rc::{Rc, Weak};
 use skia_safe::{Data, Image, ImageInfo, Paint, Rect as SkRect, SamplingOptions, images};
 
 use crate::animation::{FrameClient, Ticker};
-use crate::background::{Job, run_in_thread};
+use danphe_base::thread_pool::{Job, run_in_thread};
 use crate::codecs::webp;
 use crate::color_profile::SourceProfile;
-use crate::geometry::{RectF, Size};
+use danphe_base::geometry::Size;
+use crate::geometry::RectF;
 use crate::gif_decoder::GifDecoder;
 use crate::image_decoder::{ImageRequest, decode_image};
 use crate::painter::Painter;

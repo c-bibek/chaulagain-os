@@ -56,7 +56,6 @@ pub mod image;
 pub mod image_decoder;
 pub mod image_formats;
 pub mod raster_image;
-mod background;
 pub mod animated_image;
 pub mod image_info;
 // Text, fonts and blur effects.
