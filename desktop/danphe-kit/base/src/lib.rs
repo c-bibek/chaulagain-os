@@ -21,6 +21,14 @@ pub mod settings_file;
 pub mod signal;
 pub mod users;
 pub mod uuid;
+pub mod geometry;
+mod icu;
+pub mod region;
+pub mod strings;
+pub mod thread_pool;
+pub mod timer;
+pub mod transform;
+pub mod url;
 
 pub use event_loop::{EventLoop, LoopHandle};
 pub use signal::{Signal, Subscription};
