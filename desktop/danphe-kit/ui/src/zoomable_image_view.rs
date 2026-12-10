@@ -233,6 +233,7 @@ pub struct ZoomableImageView {
     top_inset: Cell<f64>,
     on_status_changed: RefCell<Option<Rc<dyn Fn()>>>,
     on_context_menu_requested: RefCell<Option<Rc<dyn Fn(PointF)>>>,
+    scroll_handler: RefCell<Option<Rc<dyn Fn(&ScrollEvent) -> bool>>>,
 }
 
 impl ZoomableImageView {
@@ -292,6 +293,7 @@ impl ZoomableImageView {
             top_inset: Cell::new(0.0),
             on_status_changed: RefCell::new(None),
             on_context_menu_requested: RefCell::new(None),
+            scroll_handler: RefCell::new(None),
         });
         *view.this.borrow_mut() = Rc::downgrade(&view);
         view.core.add_child(scroll);
@@ -541,6 +543,13 @@ impl ZoomableImageView {
         *self.on_context_menu_requested.borrow_mut() = Some(Rc::new(callback));
     }
 
+    /// Sees every scroll step over the picture before the view does, as a
+    /// subclass overriding scroll would; true takes the step, as a two-finger
+    /// swipe stepping between pictures does.
+    pub fn set_scroll_handler(&self, handler: impl Fn(&ScrollEvent) -> bool + 'static) {
+        *self.scroll_handler.borrow_mut() = Some(Rc::new(handler));
+    }
+
     /// The scroll view the picture pans in.
     pub fn scroll_view(&self) -> &Rc<ScrollView> {
         &self.scroll
@@ -689,6 +698,10 @@ impl ZoomableImageView {
 
     /// Ctrl and the wheel zoom about the pointer; anything else scrolls.
     fn zoom_scroll(&self, event: &ScrollEvent) -> bool {
+        let handler = self.scroll_handler.borrow().clone();
+        if handler.is_some_and(|handler| handler(event)) {
+            return true;
+        }
         if event.modifiers & CONTROL == 0 {
             // A pan ends a running zoom, or its anchor would pull the view
             // back.

@@ -257,6 +257,22 @@ fn encode_png(image: &Image, text: &BTreeMap<String, Vec<u8>>) -> Vec<u8> {
     if !skia_safe::png_encoder::encode(&pixmap, &mut out, &options) {
         return Vec::new();
     }
+    without_chunk(&out, b"sBIT")
+}
+
+/// The PNG without its chunks of a kind: Skia's encoder adds an sBIT chunk
+/// that libpng's, which other programs write the cache with, leaves out.
+fn without_chunk(png: &[u8], kind: &[u8; 4]) -> Vec<u8> {
+    let mut out = png[..8.min(png.len())].to_vec();
+    let mut offset = 8;
+    while offset + 12 <= png.len() {
+        let length = u32::from_be_bytes([png[offset], png[offset + 1], png[offset + 2], png[offset + 3]]) as usize;
+        let end = (offset + 12 + length).min(png.len());
+        if &png[offset + 4..offset + 8] != kind {
+            out.extend_from_slice(&png[offset..end]);
+        }
+        offset = end;
+    }
     out
 }
 
@@ -442,12 +458,18 @@ mod tests {
         assert_eq!(absolute_path("x"), format!("{}/x", here.to_string_lossy()));
     }
 
+    fn read_png_bytes_ok(png: &[u8]) -> bool {
+        codec::Codec::from_data(Data::new_copy(png)).is_some()
+    }
+
     #[test]
     fn png_text_round_trips_and_numbers_read_as_c_does() {
         let image = images::raster_from_data(&ImageInfo::new_n32_premul((2, 1), None), Data::new_copy(&[0xff; 8]), 8).unwrap();
         let text = BTreeMap::from([("Thumb::MTime".to_owned(), b"12".to_vec()), ("Thumb::URI".to_owned(), b"file:///x".to_vec())]);
         let png = encode_png(&image, &text);
         assert_eq!(png_text(&png), text);
+        assert!(!png.windows(4).any(|window| window == b"sBIT"));
+        assert!(read_png_bytes_ok(&png));
         assert_eq!(whole_number(b"12.75 \n"), Some(12.75));
         assert_eq!(whole_number(b"12x"), None);
         assert_eq!(strtoll(b" -42abc"), -42);
