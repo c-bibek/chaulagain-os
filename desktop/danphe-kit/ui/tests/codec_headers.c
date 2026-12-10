@@ -4,7 +4,7 @@
 // Prints the offsets, sizes and constants src/codecs declares, from the
 // libraries' own headers, in the order the test there prints its own:
 //   cc -o codec_headers codec_headers.c $(pkg-config --cflags libwebp
-//      libwebpdemux libtiff-4 libheif libjxl libjxl_threads)
+//      libwebpdemux libtiff-4 libheif libjxl libjxl_threads zlib)
 
 #include <stddef.h>
 #include <stdio.h>
@@ -14,6 +14,7 @@
 #include <tiffio.h>
 #include <webp/decode.h>
 #include <webp/demux.h>
+#include <zlib.h>
 
 #define O(name, type, field) printf("%s.%s %zu\n", name, #field, offsetof(type, field))
 #define S(name, type) printf("sizeof.%s %zu\n", name, sizeof(type))
@@ -127,5 +128,23 @@ int main(void)
     C("JXL_PRIMARIES_SRGB", JXL_PRIMARIES_SRGB);
     C("JXL_TRANSFER_FUNCTION_SRGB", JXL_TRANSFER_FUNCTION_SRGB);
     C("JXL_RENDERING_INTENT_PERCEPTUAL", JXL_RENDERING_INTENT_PERCEPTUAL);
+
+    S("z_stream", z_stream);
+    O("z_stream", z_stream, next_in);
+    O("z_stream", z_stream, avail_in);
+    O("z_stream", z_stream, total_in);
+    O("z_stream", z_stream, next_out);
+    O("z_stream", z_stream, avail_out);
+    O("z_stream", z_stream, total_out);
+    O("z_stream", z_stream, msg);
+    O("z_stream", z_stream, state);
+    O("z_stream", z_stream, opaque);
+    O("z_stream", z_stream, data_type);
+    O("z_stream", z_stream, adler);
+    C("Z_OK", Z_OK);
+    C("Z_STREAM_END", Z_STREAM_END);
+    C("Z_SYNC_FLUSH", Z_SYNC_FLUSH);
+    C("Z_FINISH", Z_FINISH);
+    C("MAX_WBITS", MAX_WBITS);
     return 0;
 }

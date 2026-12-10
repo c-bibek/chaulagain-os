@@ -696,3 +696,127 @@ fn place(source: Source, request: &ImageRequest) -> DecodedImage {
     result.image = Some(surface.image_snapshot());
     result
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bitmap::Bitmap;
+    use crate::color_profile::tests::{COLOR, COLOR_IN_SRGB, is_color};
+
+    fn data(name: &str) -> String {
+        format!("{}/tests/data/images/{name}", env!("CARGO_MANIFEST_DIR"))
+    }
+
+    fn describe(argb: u32) -> String {
+        format!("{} {} {}", (argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF)
+    }
+
+    /// Whether the library a file needs is there; the tests skip it
+    /// otherwise.
+    fn available(name: &str) -> bool {
+        let present = match name.rsplit('.').next() {
+            Some("webp") => webp::WebP::get().is_some(),
+            Some("tif") => tiff::Tiff::get().is_some(),
+            Some("jxl") => jxl::Jxl::get().is_some() && jxl::JxlThreads::get().is_some(),
+            Some("heif") => heif::Heif::get().is_some(),
+            _ => true,
+        };
+        if !present {
+            eprintln!("skipped {name}: its library is missing");
+        }
+        present
+    }
+
+    // The files are the C++ toolkit's test pictures: kSize 16 squares of
+    // COLOR, written by libpng, libjpeg, libwebp, libtiff and libjxl with a
+    // Display P3 profile, and AV1 HEIF files from its test data.
+    #[test]
+    fn converts_tagged_images_to_srgb() {
+        let cases = [
+            ("p3.png", 1),
+            ("p3.jpg", 3),
+            ("p3.webp", 1),
+            ("p3.tif", 1),
+            ("p3.jxl", 1),
+            ("p3-lossy.jxl", 3),
+        ];
+        for (name, tolerance) in cases {
+            if !available(name) {
+                continue;
+            }
+            let bitmap = Bitmap::decode_file(&data(name));
+            assert!(!bitmap.is_null(), "{name}");
+            assert!(is_color(bitmap.pixel(8, 8), COLOR_IN_SRGB, tolerance), "{name}: {}", describe(bitmap.pixel(8, 8)));
+            let from_bytes = Bitmap::decode(&std::fs::read(data(name)).unwrap());
+            assert!(!from_bytes.is_null(), "{name}");
+            assert_eq!(from_bytes, bitmap, "{name}");
+        }
+        // Scaled while decoding, as thumbnails are.
+        let thumbnail = Bitmap::decode_file_scaled(&data("p3.jpg"), Size::new(4, 4), ImageScaling::Fit, false);
+        assert_eq!(thumbnail.width(), 4);
+        assert!(is_color(thumbnail.pixel(2, 2), COLOR_IN_SRGB, 3), "{}", describe(thumbnail.pixel(2, 2)));
+    }
+
+    #[test]
+    fn converts_heif_by_icc_and_by_code_points() {
+        if !available("a.heif") {
+            return;
+        }
+        for name in ["p3-icc.heif", "p3-nclx.heif"] {
+            let bitmap = Bitmap::decode_file(&data(name));
+            assert!(!bitmap.is_null(), "{name}");
+            assert!(is_color(bitmap.pixel(8, 8), COLOR_IN_SRGB, 4), "{name}: {}", describe(bitmap.pixel(8, 8)));
+        }
+        let bitmap = Bitmap::decode_file(&data("srgb-nclx.heif"));
+        assert!(is_color(bitmap.pixel(8, 8), COLOR, 4), "{}", describe(bitmap.pixel(8, 8)));
+    }
+
+    #[test]
+    fn leaves_untagged_and_srgb_images_alone() {
+        for name in ["untagged.png", "srgb.png"] {
+            let bitmap = Bitmap::decode_file(&data(name));
+            assert!(!bitmap.is_null(), "{name}");
+            assert!(is_color(bitmap.pixel(8, 8), COLOR, 0), "{name}: {}", describe(bitmap.pixel(8, 8)));
+        }
+    }
+
+    #[test]
+    fn broken_and_empty_files_decode_to_nothing() {
+        for name in ["p3.png", "p3.jpg", "p3.webp", "p3.tif", "p3.jxl"] {
+            if !available(name) {
+                continue;
+            }
+            let bytes = std::fs::read(data(name)).unwrap();
+            // A few bytes of any of them is no picture.
+            let request = ImageRequest { data: bytes[..8].to_vec(), ..ImageRequest::default() };
+            assert!(decode_image(&request).image.is_none(), "{name}");
+        }
+        assert!(decode_image(&ImageRequest { path: "/nonexistent".into(), ..ImageRequest::default() }).image.is_none());
+        assert!(decode_image(&ImageRequest { data: vec![0; 64], ..ImageRequest::default() }).image.is_none());
+    }
+
+    #[test]
+    fn requests_scale_turn_and_keep_the_original_size() {
+        let png = data("p3.png");
+        let fit = decode_image(&ImageRequest { path: png.clone(), width: 8, height: 4, ..ImageRequest::default() });
+        assert_eq!((fit.original_width, fit.original_height), (16, 16));
+        assert_eq!(fit.image.as_ref().map(|image| (image.width(), image.height())), Some((4, 4)));
+        // Small pictures grow only when asked.
+        let kept = decode_image(&ImageRequest { path: png.clone(), width: 32, height: 32, ..ImageRequest::default() });
+        assert_eq!(kept.image.as_ref().map(Image::width), Some(16));
+        let grown =
+            decode_image(&ImageRequest { path: png.clone(), width: 32, height: 32, enlarge: true, ..ImageRequest::default() });
+        assert_eq!(grown.image.as_ref().map(Image::width), Some(32));
+        let stretched = decode_image(&ImageRequest {
+            path: png,
+            width: 32,
+            height: 8,
+            enlarge: true,
+            scaling: ImageScaling::Stretch,
+            ..ImageRequest::default()
+        });
+        assert_eq!(stretched.image.as_ref().map(|image| (image.width(), image.height())), Some((32, 8)));
+        assert_eq!(scaled_size(400, 300, 100, 100, ImageScaling::Fit), (100, 75));
+        assert_eq!(scaled_size(400, 300, 100, 100, ImageScaling::Cover), (133, 100));
+    }
+}

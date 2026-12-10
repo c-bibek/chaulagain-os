@@ -53,6 +53,9 @@ pub mod image;
 pub mod image_decoder;
 pub mod image_formats;
 pub mod raster_image;
+mod background;
+pub mod animated_image;
+pub mod image_info;
 
 /// The catalog of the kit's own text (its text menu's rows), whatever the
 /// program's domain.
