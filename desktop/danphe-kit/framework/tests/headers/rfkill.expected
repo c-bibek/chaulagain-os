@@ -1,0 +1,9 @@
+sizeof.rfkill_event 8
+rfkill_event.idx 0
+rfkill_event.type 4
+rfkill_event.op 5
+rfkill_event.soft 6
+rfkill_event.hard 7
+const.RFKILL_TYPE_BLUETOOTH 2
+const.RFKILL_OP_DEL 1
+const.RFKILL_OP_CHANGE_ALL 3

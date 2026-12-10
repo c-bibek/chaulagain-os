@@ -91,3 +91,15 @@ impl StandIn {
         self.declare("org.freedesktop.DBus.Properties", types);
     }
 }
+
+impl StandIn {
+    /// Declares org.freedesktop.DBus.ObjectManager, for a stand-in that
+    /// answers GetManagedObjects in a way of its own.
+    pub fn declare_object_manager(&self) {
+        let mut types = InterfaceTypes::default();
+        types.methods.insert("GetManagedObjects".into(), (String::new(), "a{oa{sa{sv}}}".into()));
+        types.signals.insert("InterfacesAdded".into(), "oa{sa{sv}}".into());
+        types.signals.insert("InterfacesRemoved".into(), "oas".into());
+        self.declare("org.freedesktop.DBus.ObjectManager", types);
+    }
+}
