@@ -164,6 +164,14 @@ impl Gpu {
         true
     }
 
+    pub(crate) fn egl_display(&self) -> egl::Display {
+        self.display
+    }
+
+    pub(crate) fn egl_config(&self) -> egl::Config {
+        self.config
+    }
+
     /// A drawing surface for `surface`, `width` by `height` buffer pixels.
     /// Swaps never wait for a frame callback: windows pace themselves.
     pub fn create_surface(&self, surface: &WlSurface, width: i32, height: i32) -> Result<WindowSurface, String> {

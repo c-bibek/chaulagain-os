@@ -300,6 +300,7 @@ pub struct WindowInner {
     rendering: Cell<bool>,
     frame_damage: RefCell<compositing::FrameDamage>,
     headless_buffers: RefCell<compositing::BufferChain>,
+    subsurfaces: RefCell<Vec<std::sync::Weak<crate::subsurface::SubsurfaceShared>>>,
     keyboard_focus: Cell<bool>,
     pointer: Cell<PointF>,
     pointer_inside: Cell<bool>,
@@ -521,6 +522,7 @@ impl Window {
             rendering: Cell::new(false),
             frame_damage: RefCell::new(compositing::FrameDamage::default()),
             headless_buffers: RefCell::new(compositing::BufferChain::default()),
+            subsurfaces: RefCell::new(Vec::new()),
             keyboard_focus: Cell::new(false),
             pointer: Cell::new(PointF::default()),
             pointer_inside: Cell::new(false),
@@ -1898,6 +1900,7 @@ impl WindowInner {
         }
         let toplevel = self.toplevel.borrow_mut().take();
         if let Some(toplevel) = toplevel {
+            self.notify_subsurfaces_gone();
             if let Some(side) = &self.wayland {
                 side.connection.unregister(toplevel.key());
             }
@@ -2269,22 +2272,24 @@ impl WindowInner {
         // visible progress ticks, keeps the frame callbacks coming without
         // drawing.
         if !self.has_pending_damage() {
-            let unchanged = {
+            let can_unchanged = {
                 let toplevel = self.toplevel.borrow();
                 let surface = self.surface.borrow();
                 match (toplevel.as_ref(), surface.as_ref()) {
-                    (Some(toplevel), Some(surface))
-                        if surface.size() == (width.max(1), height.max(1))
-                            && toplevel.can_commit_unchanged(size.width as i32, size.height as i32, opaque) =>
-                    {
-                        toplevel.commit_unchanged();
-                        toplevel.connection().flush();
-                        true
+                    (Some(toplevel), Some(surface)) => {
+                        surface.size() == (width.max(1), height.max(1))
+                            && toplevel.can_commit_unchanged(size.width as i32, size.height as i32, opaque)
                     }
                     _ => false,
                 }
             };
-            if unchanged {
+            if can_unchanged {
+                self.notify_subsurfaces_committing();
+                if let Some(toplevel) = self.toplevel.borrow().as_ref() {
+                    toplevel.commit_unchanged();
+                    toplevel.connection().flush();
+                }
+                self.notify_subsurfaces_committed();
                 self.rendering.set(false);
                 self.frame_pending.set(true);
                 self.frame_pending_unchanged.set(true);
@@ -2344,6 +2349,7 @@ impl WindowInner {
             offscreen,
             |target, age| self.paint_frame(target.canvas(), age),
             || {
+                self.notify_subsurfaces_committing();
                 if let Some(toplevel) = self.toplevel.borrow().as_ref() {
                     toplevel.prepare_commit(size.width as i32, size.height as i32, opaque);
                 }
@@ -2353,7 +2359,58 @@ impl WindowInner {
             eprintln!("A window couldn't draw a frame: {error}");
             return false;
         }
+        self.notify_subsurfaces_committed();
         true
+    }
+
+    pub(crate) fn wayland_side(&self) -> Option<(&Rc<Connection>, &Rc<Gpu>)> {
+        self.wayland.as_ref().map(|side| (&side.connection, &side.gpu))
+    }
+
+    pub(crate) fn scale(&self) -> f64 {
+        self.scale.get()
+    }
+
+    pub(crate) fn toplevel_surface(&self) -> Option<wayland_client::protocol::wl_surface::WlSurface> {
+        self.toplevel.borrow().as_ref().map(|toplevel| toplevel.surface().clone())
+    }
+
+    pub(crate) fn add_subsurface(&self, shared: &std::sync::Arc<crate::subsurface::SubsurfaceShared>) {
+        let mut list = self.subsurfaces.borrow_mut();
+        list.retain(|entry| entry.strong_count() > 0);
+        list.push(std::sync::Arc::downgrade(shared));
+    }
+
+    pub(crate) fn remove_subsurface(&self, shared: &std::sync::Arc<crate::subsurface::SubsurfaceShared>) {
+        self.subsurfaces
+            .borrow_mut()
+            .retain(|entry| entry.strong_count() > 0 && !std::ptr::eq(entry.as_ptr(), std::sync::Arc::as_ptr(shared)));
+    }
+
+    fn live_subsurfaces(&self) -> Vec<std::sync::Arc<crate::subsurface::SubsurfaceShared>> {
+        let mut list = self.subsurfaces.borrow_mut();
+        list.retain(|entry| entry.strong_count() > 0);
+        list.iter().filter_map(std::sync::Weak::upgrade).collect()
+    }
+
+    fn notify_subsurfaces_committing(&self) {
+        let scale = self.scale.get();
+        for sub in self.live_subsurfaces() {
+            sub.parent_committing(scale);
+        }
+    }
+
+    fn notify_subsurfaces_committed(&self) {
+        for sub in self.live_subsurfaces() {
+            sub.parent_committed();
+        }
+    }
+
+    fn notify_subsurfaces_gone(&self) {
+        for sub in self.live_subsurfaces() {
+            sub.parent_gone();
+        }
+        self.subsurfaces.borrow_mut().clear();
     }
 
     // How text draws into this window's canvas, before it is painted.
