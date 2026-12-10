@@ -629,6 +629,112 @@ mod tests {
         assert!(lightest - darkest < 8, "{lightest} {darkest}");
     }
 
+    /// EGL_PLATFORM_SURFACELESS_MESA (EGL/eglext.h).
+    const PLATFORM_SURFACELESS_MESA: khronos_egl::Enum = 0x31DD;
+
+    #[test]
+    fn the_surfaceless_platform_matches_the_header() {
+        let Ok(header) = std::fs::read_to_string("/usr/include/EGL/eglext.h") else {
+            eprintln!("EGL/eglext.h is not installed; skipped");
+            return;
+        };
+        let line = header
+            .lines()
+            .find(|line| line.starts_with("#define EGL_PLATFORM_SURFACELESS_MESA "))
+            .expect("EGL_PLATFORM_SURFACELESS_MESA in the header");
+        let value = line.split_whitespace().nth(2).unwrap().trim_start_matches("0x");
+        assert_eq!(u32::from_str_radix(value, 16).unwrap(), PLATFORM_SURFACELESS_MESA as u32);
+    }
+
+    /// A GLES context without a surface, current, and Skia on it; none
+    /// where EGL has no surfaceless platform (no Mesa).
+    fn surfaceless_gpu() -> Option<(khronos_egl::Instance<khronos_egl::Static>, khronos_egl::Display, skia_safe::gpu::DirectContext)> {
+        use khronos_egl as egl;
+        let instance = egl::Instance::new(egl::Static);
+        // SAFETY: the default display of the surfaceless platform.
+        let display = unsafe {
+            instance.get_platform_display(PLATFORM_SURFACELESS_MESA, std::ptr::null_mut(), &[egl::ATTRIB_NONE])
+        }
+        .ok()?;
+        instance.initialize(display).ok()?;
+        instance.bind_api(egl::OPENGL_ES_API).ok()?;
+        let attributes = [
+            egl::SURFACE_TYPE,
+            egl::PBUFFER_BIT,
+            egl::RENDERABLE_TYPE,
+            egl::OPENGL_ES3_BIT,
+            egl::RED_SIZE,
+            8,
+            egl::GREEN_SIZE,
+            8,
+            egl::BLUE_SIZE,
+            8,
+            egl::ALPHA_SIZE,
+            8,
+            egl::NONE,
+        ];
+        let config = instance.choose_first_config(display, &attributes).ok()??;
+        let context =
+            instance.create_context(display, config, None, &[egl::CONTEXT_CLIENT_VERSION, 3, egl::NONE]).ok()?;
+        instance.make_current(display, None, None, Some(context)).ok()?;
+        let skia = crate::gpu::make_gl_interface()
+            .and_then(|interface| skia_safe::gpu::direct_contexts::make_gl(interface, None))?;
+        Some((instance, display, skia))
+    }
+
+    /// The window's content painted on the canvas as a frame paints it.
+    fn paint_window(scene: &Scene, canvas: &skia_safe::Canvas, scale: f64) {
+        canvas.clear(skia_safe::Color::WHITE);
+        let content = scene.window.content_view().unwrap();
+        let mut painter = Painter::new(canvas, scale);
+        view::paint_tree(&content, &mut painter);
+    }
+
+    // On the GPU the bar blurs through runtime shaders. Drawn there it shows
+    // what the CPU draws, to the GPU's coarser filtering: a level or two.
+    #[test]
+    fn blurs_on_the_gpu_as_on_the_cpu() {
+        let Some((_instance, _display, mut context)) = surfaceless_gpu() else {
+            eprintln!("no surfaceless GLES (Mesa) here; skipped");
+            return;
+        };
+        let scene = scene(true);
+        scene.view.set_scroll_position(PointF::new(0.0, UNDER_THE_BAR));
+        TestInput::layout(&scene.window);
+        let info = skia_safe::ImageInfo::new_n32_premul((1350, 120), None);
+        let properties = TextContext::current().surface_props(false);
+        let mut gpu = skia_safe::gpu::surfaces::render_target(
+            &mut context,
+            skia_safe::gpu::Budgeted::Yes,
+            &info,
+            None,
+            skia_safe::gpu::SurfaceOrigin::TopLeft,
+            Some(&properties),
+            false,
+            None,
+        )
+        .expect("a GPU surface");
+        let mut cpu = skia_safe::surfaces::raster(&info, None, Some(&properties)).unwrap();
+        paint_window(&scene, gpu.canvas(), 1.5);
+        context.flush_and_submit();
+        paint_window(&scene, cpu.canvas(), 1.5);
+        let read = |surface: &mut skia_safe::Surface| {
+            let mut bytes = vec![0u8; info.compute_min_byte_size()];
+            assert!(surface.read_pixels(&info, &mut bytes, info.min_row_bytes(), (0, 0)));
+            bytes
+        };
+        let (on_gpu, on_cpu) = (read(&mut gpu), read(&mut cpu));
+        // Only the bar's rows: 52 logical pixels at 1.5.
+        let rows = 78 * info.min_row_bytes();
+        let differences: Vec<i32> =
+            on_gpu[..rows].iter().zip(&on_cpu[..rows]).map(|(a, b)| (i32::from(*a) - i32::from(*b)).abs()).collect();
+        let largest = differences.iter().copied().max().unwrap();
+        let mean = differences.iter().sum::<i32>() as f64 / differences.len() as f64;
+        println!("header backdrop, GPU against CPU: largest {largest}, mean {mean:.3}");
+        assert!(largest <= 3, "{largest}");
+        assert!(mean < 0.5, "{mean}");
+    }
+
     // What the bar adds to a whole-window repaint, at 1.5.
     #[test]
     fn frame_cost() {
