@@ -260,6 +260,10 @@ impl Toplevel {
         matches!(self.role, Role::Popup(_))
     }
 
+    pub(crate) fn xdg_toplevel(&self) -> Option<&XdgToplevel> {
+        self.toplevel()
+    }
+
     fn toplevel(&self) -> Option<&XdgToplevel> {
         match &self.role {
             Role::Toplevel(toplevel) => Some(toplevel),

@@ -19,6 +19,7 @@ use danphe_base::event_loop::TimerId;
 
 use crate::application::{Application, Platform};
 use crate::colors::{ColorId, ColorProvider, ColorRecipe};
+use crate::drag::{ASK_ACTION, COPY_ACTION, DragEvent, DragSource, DropOffer, MOVE_ACTION, NO_ACTION};
 use crate::embedded_window::{EmbeddedPlatform, Frame};
 use crate::event::{
     ALT, CONTROL, CursorShape, FocusReason, GestureEvent, GestureType, KeyEvent, Modifiers, MouseButton, PointerDevice,
@@ -412,6 +413,17 @@ pub struct WindowInner {
     screen_position: Cell<Option<PointF>>,
     // Headless and embedded: the output's logical size.
     screen_size: Cell<SizeF>,
+    // The drag over the window, its target and the action the target took.
+    drop_offer: RefCell<Option<Rc<dyn DropOffer>>>,
+    drop_target: RefCell<Option<Rc<dyn View>>>,
+    drop_action: Cell<u32>,
+    drop_position: Cell<PointF>,
+    drop_modifiers: Cell<Modifiers>,
+}
+
+thread_local! {
+    // Windows without a compositor report glass as available, for tests.
+    static HEADLESS_GLASS: Cell<bool> = const { Cell::new(false) };
 }
 
 /// A toplevel window, or a popup of one. Cheap to clone: clones are the
@@ -586,6 +598,11 @@ impl Window {
             work_area: Cell::new(RectF::default()),
             screen_position: Cell::new(None),
             screen_size: Cell::new(SizeF::default()),
+            drop_offer: RefCell::new(None),
+            drop_target: RefCell::new(None),
+            drop_action: Cell::new(NO_ACTION),
+            drop_position: Cell::new(PointF::default()),
+            drop_modifiers: Cell::new(0),
         });
         if let Some((parent, placement, grab)) = popup {
             let root = &parent.0;
@@ -694,9 +711,24 @@ impl Window {
         self.0.schedule_frame();
     }
 
-    /// Whether the compositor draws the blur and glass asked for.
+    /// Whether the compositor draws the blur and glass asked for; windows
+    /// without one say what [`Window::set_headless_glass_available`] set.
     pub fn background_glass_available(&self) -> bool {
-        self.0.wayland.as_ref().is_some_and(|side| side.connection.globals().blur.is_some())
+        match &self.0.wayland {
+            Some(side) => side.connection.globals().blur.is_some(),
+            None => HEADLESS_GLASS.with(Cell::get),
+        }
+    }
+
+    /// For tests: windows without a compositor report glass as one that
+    /// draws it would.
+    pub fn set_headless_glass_available(available: bool) {
+        HEADLESS_GLASS.with(|glass| glass.set(available));
+    }
+
+    /// The glass last asked for, as tests read it.
+    pub fn requested_glass(&self) -> Option<GlassMaterial> {
+        self.0.glass.get()
     }
 
     /// The outline that masks the blur instead of the rounded rect, such as
@@ -872,6 +904,8 @@ impl Window {
         }
         self.0.pressed.borrow_mut().take();
         view.core().set_window(&Rc::downgrade(&self.0));
+        // Placed at once (the toolkit places it at the next layout, so
+        // input before a window's first frame finds nothing there).
         view.core().set_geometry(RectF::from_size(self.0.size.get()));
         view.core().request_layout();
         *self.0.content.borrow_mut() = Some(view);
@@ -904,9 +938,11 @@ impl Window {
             return;
         }
         let first = !inner.shown.replace(true);
+        // Headless: shown, drawn when grabbed.
         let Some(app) = Application::instance() else {
-            inner.hidden.set(true);
-            inner.shown.set(!first);
+            if first {
+                inner.fit_content_height();
+            }
             return;
         };
         if let Some(platform) = inner.embedded() {
@@ -918,6 +954,7 @@ impl Window {
                 }
             }
             if first {
+                inner.restore_size();
                 inner.fit_content_height();
             }
             let size = inner.size.get();
@@ -1494,6 +1531,12 @@ impl Window {
         if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
             toplevel.set_full_screen(full_screen);
         }
+    }
+
+    /// Hands the pointer to a drag of `source`, from the press in
+    /// progress; false when the platform cannot drag.
+    pub fn start_drag(&self, source: DragSource) -> bool {
+        self.0.start_drag(source)
     }
 
     /// Lets the person drag the window from the press in progress.
@@ -2121,6 +2164,10 @@ impl WindowInner {
         self.schedule_render();
     }
 
+    fn hover_stale(&self) -> bool {
+        self.this.upgrade().is_some_and(|inner| crate::animation::hover_stale(&Window::from_inner(inner)))
+    }
+
     fn ticking(&self) -> bool {
         self.this.upgrade().is_some_and(|inner| crate::animation::has_ticking_clients(&Window::from_inner(inner)))
     }
@@ -2145,15 +2192,29 @@ impl WindowInner {
     // views lay out; false when the window went in the ticks.
     fn prepare_frame(&self, frame_time_ns: u64) -> bool {
         let Some(this) = self.this.upgrade() else { return false };
+        let window = Window::from_inner(this.clone());
         self.frame_time_ns.set(frame_time_ns);
+        let mut deferred = false;
         if self.ticking() {
-            crate::animation::run_frame(&Window::from_inner(this.clone()), frame_time_ns);
+            deferred = !crate::animation::tick_clients(&window, frame_time_ns);
         }
         let handler = self.prepare_frame_handler.borrow().clone();
         if let Some(handler) = handler {
             handler();
         }
-        self.layout_if_needed();
+        // Hover follows what moved under the pointer in this frame, right
+        // after the layout: unless a client deferred it, as a fast scroll
+        // does, which keeps it stale until a frame that does not.
+        let laid_out = self.layout_if_needed();
+        if deferred {
+            // Stale; frames keep coming until one makes it.
+        } else if laid_out || crate::animation::hover_stale(&window) {
+            crate::animation::clear_hover_stale(&window);
+            self.update_hover();
+        } else if self.pointer_inside.get() {
+            // A scroll or an animation may have moved a view under the pointer.
+            self.update_hover_chain();
+        }
         true
     }
 
@@ -2213,7 +2274,7 @@ impl WindowInner {
                 return true;
             }
         }
-        let presented = self.present(width, height, opaque);
+        let presented = self.present(width, height, opaque, paint);
         self.rendering.set(false);
         if !presented {
             self.needs_paint.set(true);
@@ -2234,7 +2295,10 @@ impl WindowInner {
     }
 
     // Draws the frame on the GPU into the window's buffer and commits it.
-    fn present(&self, width: i32, height: i32, opaque: bool) -> bool {
+    // The whole window is drawn; the damage says what changed: all of it
+    // for a frame with something to paint, one pixel for one that only
+    // answers a configure, as the toolkit reports an unchanged frame.
+    fn present(&self, width: i32, height: i32, opaque: bool, changed: bool) -> bool {
         let Some(side) = &self.wayland else { return false };
         let size = self.size.get();
         let scale = self.scale.get();
@@ -2262,7 +2326,7 @@ impl WindowInner {
             &props,
             |target, _age| {
                 self.paint_content(target.canvas(), scale);
-                vec![Rect::new(0, 0, width.max(1), height.max(1))]
+                if changed { vec![Rect::new(0, 0, width.max(1), height.max(1))] } else { vec![Rect::new(0, 0, 1, 1)] }
             },
             || {
                 if let Some(toplevel) = self.toplevel.borrow().as_ref() {
@@ -2418,7 +2482,9 @@ impl WindowInner {
         view::view_at(&content, point, input)
     }
 
-    fn update_hover(&self) {
+    // The views tracking hover that the pointer is within, deepest first,
+    // told when they come and go and as the pointer moves over them.
+    fn update_hover_chain(&self) {
         let inside = self.pointer_inside.get();
         let point = self.pointer.get();
         let has_content = self.content.borrow().is_some();
@@ -2460,7 +2526,13 @@ impl WindowInner {
             view.core().hover_position.set(Some(event.position));
             view.hover_move(&event);
         }
+    }
 
+    fn update_hover(&self) {
+        self.update_hover_chain();
+        let inside = self.pointer_inside.get();
+        let point = self.pointer.get();
+        let has_content = self.content.borrow().is_some();
         let target = if has_content && inside { self.view_at(point, true) } else { None };
         let changed = match (&*self.hovered.borrow(), &target) {
             (Some(a), Some(b)) => !Rc::ptr_eq(a, b),
@@ -3097,7 +3169,7 @@ impl WindowInner {
         }
         self.frame_pending.set(false);
         self.configure_answered.set(false);
-        if self.needs_paint.get() || self.ticking() {
+        if self.needs_paint.get() || self.ticking() || self.hover_stale() {
             self.post_render();
         }
     }
@@ -3140,7 +3212,141 @@ impl WindowInner {
     }
 }
 
+// Drags over the window and drags from it.
+impl WindowInner {
+    pub(crate) fn drag_enter(&self, point: PointF, offer: Rc<dyn DropOffer>, modifiers: Modifiers) -> u32 {
+        self.drag_leave();
+        *self.drop_offer.borrow_mut() = Some(offer);
+        self.hide_tool_tip();
+        self.drag_motion(point, modifiers)
+    }
+
+    pub(crate) fn drag_motion(&self, point: PointF, modifiers: Modifiers) -> u32 {
+        let Some(offer) = self.drop_offer.borrow().clone() else { return NO_ACTION };
+        self.drop_position.set(point);
+        self.drop_modifiers.set(modifiers);
+        let mut target = None;
+        if self.content.borrow().is_some() {
+            let mut current = self.view_at(point, false);
+            while let Some(view) = current {
+                if view.core().is_enabled() && view.can_drop(&*offer) {
+                    target = Some(view);
+                    break;
+                }
+                current = view.core().parent();
+            }
+        }
+        let event = |view: &Rc<dyn View>| DragEvent {
+            position: view.core().map_from_window(point),
+            offer: Some(offer.clone()),
+            modifiers,
+        };
+        let changed = match (&*self.drop_target.borrow(), &target) {
+            (Some(a), Some(b)) => !Rc::ptr_eq(a, b),
+            (None, None) => false,
+            _ => true,
+        };
+        if changed {
+            let previous = self.drop_target.replace(target.clone());
+            self.drop_action.set(NO_ACTION);
+            if let Some(previous) = previous {
+                previous.drag_leave();
+            }
+            // The leave may have moved the drag on.
+            let still = match (&*self.drop_target.borrow(), &target) {
+                (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+                _ => false,
+            };
+            if let (Some(target), true) = (&target, still) {
+                target.drag_enter(&event(target));
+            }
+        }
+        let target = self.drop_target.borrow().clone();
+        let action = target.map_or(NO_ACTION, |target| target.drag_update(&event(&target)));
+        self.drop_action.set(action);
+        action
+    }
+
+    pub(crate) fn drag_leave(&self) {
+        let target = self.drop_target.borrow_mut().take();
+        self.drop_offer.borrow_mut().take();
+        self.drop_action.set(NO_ACTION);
+        if let Some(target) = target {
+            target.drag_leave();
+        }
+    }
+
+    pub(crate) fn drop_here(&self) -> u32 {
+        let target = self.drop_target.borrow_mut().take();
+        let action = self.drop_action.replace(NO_ACTION);
+        let offer = self.drop_offer.borrow_mut().take();
+        let Some(target) = target else { return NO_ACTION };
+        // A target that would take nothing hears a leave.
+        if action == NO_ACTION {
+            target.drag_leave();
+            return NO_ACTION;
+        }
+        View::drop(&*target, &DragEvent {
+            position: target.core().map_from_window(self.drop_position.get()),
+            offer,
+            modifiers: self.drop_modifiers.get(),
+        })
+    }
+
+    pub(crate) fn start_drag(&self, source: DragSource) -> bool {
+        let started = if let Some(platform) = self.embedded() {
+            match self.this.upgrade() {
+                Some(this) => platform.start_drag(&this, source),
+                None => false,
+            }
+        } else if let (Some(side), Some(toplevel)) = (&self.wayland, self.toplevel.borrow().as_ref()) {
+            let attached = source.attached_window.clone();
+            let attached = attached.as_ref().map(|window| window.0.toplevel.borrow());
+            side.connection.start_drag(toplevel, source, attached.as_ref().and_then(|shell| shell.as_ref()))
+        } else {
+            false
+        };
+        if started {
+            // The drag takes the pointer and sends no release.
+            self.pressed.borrow_mut().take();
+            self.hide_tool_tip();
+        }
+        started
+    }
+}
+
+/// The one action a drop finishes with, never ask: a target that left the
+/// choice open gets the source's copy, else its move.
+pub(crate) fn finished_drop_action(action: u32, allowed: u32) -> u32 {
+    if action != ASK_ACTION {
+        return action;
+    }
+    if allowed & COPY_ACTION != 0 {
+        COPY_ACTION
+    } else if allowed & MOVE_ACTION != 0 {
+        MOVE_ACTION
+    } else {
+        NO_ACTION
+    }
+}
+
 impl SurfaceHandler for WindowInner {
+    fn drag_enter(&self, point: PointF, offer: Rc<dyn DropOffer>, modifiers: Modifiers) -> u32 {
+        WindowInner::drag_enter(self, point, offer, modifiers)
+    }
+
+    fn drag_motion(&self, point: PointF, modifiers: Modifiers) -> u32 {
+        WindowInner::drag_motion(self, point, modifiers)
+    }
+
+    fn drag_leave(&self) {
+        WindowInner::drag_leave(self);
+    }
+
+    fn drop(&self) -> u32 {
+        self.drop_here()
+    }
+
     fn surface_event(&self, event: SurfaceEvent) {
         match event {
             SurfaceEvent::ConfigureSerial(serial) => {
@@ -3262,7 +3468,7 @@ impl WindowInner {
     }
 
     pub(crate) fn embedded_needs_render(&self) -> bool {
-        self.configured.get() && self.content.borrow().is_some() && (self.needs_paint.get() || self.ticking())
+        self.configured.get() && self.content.borrow().is_some() && (self.needs_paint.get() || self.ticking() || self.hover_stale())
     }
 
     pub(crate) fn embedded_renderable(&self) -> bool {
@@ -3270,7 +3476,7 @@ impl WindowInner {
     }
 
     pub(crate) fn embedded_wants_another_frame(&self) -> bool {
-        self.needs_paint.get() || self.ticking()
+        self.needs_paint.get() || self.ticking() || self.hover_stale()
     }
 
     // Ticks and lays out for a frame at that time; false when nothing is
@@ -3297,6 +3503,13 @@ impl WindowInner {
             return None;
         }
         let platform = self.embedded()?;
+        if let Some(since) = self.hold_since.get() {
+            if crate::animation::monotonic_ns().saturating_sub(since) < PRESENTATION_HOLD_LIMIT_NS {
+                self.needs_paint.set(true);
+                return Some(false);
+            }
+            self.hold_since.set(None);
+        }
         self.rendering.set(true);
         if !prepared && !self.prepare_frame(frame_time_ns) {
             self.rendering.set(false);
@@ -3515,6 +3728,7 @@ impl Drop for WindowInner {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
     use crate::test_input::TestInput;
     use crate::view::{ViewCore, new_view};
 
@@ -3563,4 +3777,252 @@ mod tests {
         assert_eq!(restore_store_name("danphe-text-editor"), "xt-editor");
         assert_eq!(restore_store_name("calculator"), "calculator");
     }
+
+    fn states(maximized: bool, fullscreen: bool, tiled: bool, activated: bool) -> WindowStates {
+        WindowStates { maximized, fullscreen, tiled, activated, ..WindowStates::default() }
+    }
+
+    fn plain() -> Rc<dyn View> {
+        crate::view::Container::new()
+    }
+
+    // WindowTest.UnconstrainedConfigureWithoutSizeRestoresTheNormalSize
+    #[test]
+    fn unconstrained_configure_without_size_restores_the_normal_size() {
+        for constrained in [states(true, false, false, false), states(false, true, false, false), states(false, false, true, false)] {
+            let window = Window::new();
+            window.set_content_view(plain());
+            window.resize(SizeF::new(400.0, 300.0));
+            window.show();
+            TestInput::configure(&window, 0, 0, WindowStates::default());
+            TestInput::configure(&window, 1280, 760, constrained);
+            assert_eq!(window.size().width, 1280.0);
+            TestInput::configure(&window, 0, 0, WindowStates::default());
+            assert_eq!(window.size(), SizeF::new(400.0, 300.0));
+        }
+    }
+
+    // WindowTest.FloatingConfigureKeepsTheWindowsLimits
+    #[test]
+    fn floating_configure_keeps_the_windows_limits() {
+        let window = Window::new();
+        window.set_content_view(plain());
+        window.resize(SizeF::new(179.0, 254.0));
+        window.set_minimum_size(SizeF::new(179.0, 254.0));
+        window.set_maximum_size(SizeF::new(179.0, 254.0));
+        window.show();
+        TestInput::configure(&window, 179, 254, WindowStates::default());
+        window.set_minimum_size(SizeF::new(179.0, 309.0));
+        window.set_maximum_size(SizeF::new(179.0, 309.0));
+        window.resize(SizeF::new(179.0, 309.0));
+        TestInput::configure(&window, 179, 254, states(false, false, false, true));
+        assert_eq!(window.size(), SizeF::new(179.0, 309.0));
+        // Without limits the suggestion still sizes the window.
+        window.set_minimum_size(SizeF::default());
+        window.set_maximum_size(SizeF::new(16_777_215.0, 16_777_215.0));
+        TestInput::configure(&window, 200, 260, states(false, false, false, true));
+        assert_eq!(window.size(), SizeF::new(200.0, 260.0));
+    }
+
+    // WindowTest.FloatingConfigureTreatsAZeroMaximumAsNoLimit
+    #[test]
+    fn floating_configure_treats_a_zero_maximum_as_no_limit() {
+        let window = Window::new();
+        window.set_content_view(plain());
+        window.resize(SizeF::new(300.0, 200.0));
+        window.set_minimum_size(SizeF::new(300.0, 200.0));
+        window.set_maximum_size(SizeF::new(0.0, 0.0));
+        window.show();
+        TestInput::configure(&window, 900, 600, WindowStates::default());
+        assert_eq!(window.size(), SizeF::new(900.0, 600.0));
+        window.set_maximum_size(SizeF::new(500.0, 0.0));
+        TestInput::configure(&window, 800, 700, states(false, false, false, true));
+        assert_eq!(window.size(), SizeF::new(500.0, 700.0));
+        TestInput::configure(&window, 100, 100, states(false, false, false, true));
+        assert_eq!(window.size(), SizeF::new(300.0, 200.0));
+    }
+
+    // WindowTest.HeadlessMaximizeKeepsTheStateAndTheSize
+    #[test]
+    fn headless_maximize_keeps_the_state_and_the_size() {
+        let window = Window::new();
+        window.set_content_view(plain());
+        window.resize(SizeF::new(400.0, 300.0));
+        window.show();
+        window.set_maximized(true);
+        assert!(window.states().maximized);
+        window.set_full_screen(true);
+        assert!(window.states().maximized && window.states().fullscreen);
+        window.set_full_screen(false);
+        assert!(window.states().maximized && !window.states().fullscreen);
+        window.set_maximized(false);
+        assert!(!window.states().maximized);
+        assert_eq!(window.size(), SizeF::new(400.0, 300.0));
+    }
+
+    // WindowTest.ResizeFromLayoutLaysTheContentOutAtTheNewSize
+    struct Resizing {
+        core: ViewCore,
+    }
+
+    impl View for Resizing {
+        fn core(&self) -> &ViewCore {
+            &self.core
+        }
+
+        fn layout(&self) {
+            if let Some(window) = self.core.window() {
+                window.resize(SizeF::new(300.0, 200.0));
+            }
+        }
+    }
+
+    #[test]
+    fn resize_from_layout_lays_the_content_out_at_the_new_size() {
+        let window = Window::new();
+        let content = new_view(|core| Resizing { core });
+        window.resize(SizeF::new(480.0, 144.0));
+        window.set_content_view(content.clone());
+        window.show();
+        TestInput::layout(&window);
+        assert_eq!(window.size(), SizeF::new(300.0, 200.0));
+        assert_eq!(content.core().geometry().size(), SizeF::new(300.0, 200.0));
+    }
+
+    // WindowTest.DialogShowsItsParentsMainMenu
+    #[test]
+    fn dialog_shows_its_parents_main_menu() {
+        let parent = Window::new();
+        let dialog = Window::new();
+        dialog.set_transient_parent(Some(&parent), true);
+        assert!(dialog.main_menu().is_none());
+        let parent_menu = Menu::new();
+        parent.set_main_menu(Some(&parent_menu));
+        assert!(dialog.main_menu().is_some_and(|menu| menu.same(&parent_menu)));
+        let dialog_menu = Menu::new();
+        dialog.set_main_menu(Some(&dialog_menu));
+        assert!(dialog.main_menu().is_some_and(|menu| menu.same(&dialog_menu)));
+        dialog.set_main_menu(None);
+        assert!(dialog.main_menu().is_some_and(|menu| menu.same(&parent_menu)));
+        dialog.set_transient_parent(None, false);
+        assert!(dialog.main_menu().is_none());
+    }
+
+    // An embedded application on this test's thread, for what needs one.
+    fn embedded_application() -> Application {
+        Application::instance().unwrap_or_else(|| Application::new_embedded().expect("an embedded application"))
+    }
+
+    fn settle(app: &Application) {
+        for _ in 0..5 {
+            app.event_loop().turn(Some(Duration::from_millis(1)));
+        }
+    }
+
+    // WindowTest.ParentStaysActiveWhileItsDialogIsFocused
+    #[test]
+    fn parent_stays_active_while_its_dialog_is_focused() {
+        let app = embedded_application();
+        let parent = crate::embedded_window::EmbeddedWindow::new();
+        parent.set_size(SizeF::new(200.0, 100.0));
+        let dialog = crate::embedded_window::EmbeddedWindow::new();
+        dialog.set_transient_parent(Some(&parent), true);
+        dialog.set_size(SizeF::new(100.0, 50.0));
+        let other = crate::embedded_window::EmbeddedWindow::new();
+        other.set_size(SizeF::new(100.0, 50.0));
+        parent.set_active(true);
+        settle(&app);
+        assert!(parent.is_active() && dialog.is_active() && !other.is_active());
+        parent.set_active(false);
+        dialog.set_active(true);
+        settle(&app);
+        assert!(parent.is_active() && dialog.is_active());
+        dialog.set_active(false);
+        other.set_active(true);
+        settle(&app);
+        assert!(!parent.is_active() && !dialog.is_active() && other.is_active());
+    }
+
+    // WindowTest.HeldPresentationShowsNothingNew, and
+    // WindowTest.PrepareFrameHandlerRunsBeforeTheFrameLaysOut.
+    #[test]
+    fn held_presentation_shows_nothing_new_and_prepare_runs_before_layout() {
+        let _app = embedded_application();
+        let window = crate::embedded_window::EmbeddedWindow::new();
+        let root = crate::view::Container::new();
+        let child = crate::view::Container::new();
+        root.core().add_child(child.clone());
+        window.set_content_view(root);
+        window.set_size(SizeF::new(40.0, 30.0));
+        let start = crate::animation::monotonic_ns();
+        assert!(!window.render(start).damage.is_empty());
+        window.hold_presentation();
+        window.request_paint();
+        assert!(window.render(start + 16_000_000).damage.is_empty());
+        window.release_presentation();
+        window.request_paint();
+        assert!(!window.render(start + 32_000_000).damage.is_empty());
+
+        let prepared = Rc::new(Cell::new(0));
+        let (count, moved) = (prepared.clone(), child.clone());
+        window.set_prepare_frame_handler(move || {
+            count.set(count.get() + 1);
+            moved.core().set_geometry(RectF::new(10.0, 10.0, 50.0, 20.0));
+        });
+        child.core().request_paint();
+        drop(window.render(start + 48_000_000));
+        assert_eq!(prepared.get(), 1);
+        assert_eq!(child.core().geometry().width, 50.0);
+    }
+
+    // WindowRestoreTest: the size the person left, kept where the toolkit
+    // keeps it, and a resize right before closing still saved.
+    #[test]
+    fn keeps_the_size_the_person_left() {
+        let app = embedded_application();
+        let name = format!("danphe-kit-restore-test-{}", std::process::id());
+        app.set_application_id(&name);
+        let path = danphe_base::paths::danphe_config(&restore_store_name(&name));
+        let _ = std::fs::remove_file(&path);
+        {
+            let window = crate::embedded_window::EmbeddedWindow::new();
+            window.set_minimum_size(SizeF::new(300.0, 200.0));
+            window.set_restores_size("Main");
+            window.resize(SizeF::new(640.0, 480.0));
+            window.show();
+            assert_eq!(window.size(), SizeF::new(640.0, 480.0));
+            // A size the window was given is not the person's choice.
+            TestInput::configure(&window, 660, 490, window.states());
+            settle(&app);
+            assert!(!std::path::Path::new(&path).exists());
+            TestInput::resize_interactively(&window, SizeF::new(700.0, 500.0));
+            // Closed right after: still saved.
+        }
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "[WindowSize]\nMain=@Size(700 500)\n");
+        {
+            let window = crate::embedded_window::EmbeddedWindow::new();
+            window.set_minimum_size(SizeF::new(300.0, 200.0));
+            window.set_restores_size("Main");
+            window.show();
+            assert_eq!(window.size(), SizeF::new(700.0, 500.0));
+        }
+        {
+            // Another id has its own size.
+            let window = crate::embedded_window::EmbeddedWindow::new();
+            window.set_restores_size("Other");
+            window.resize(SizeF::new(400.0, 300.0));
+            window.show();
+            assert_eq!(window.size(), SizeF::new(400.0, 300.0));
+        }
+        // Inside the work area the compositor bounds the window by.
+        {
+            let window = crate::embedded_window::EmbeddedWindow::new();
+            window.set_minimum_size(SizeF::new(300.0, 200.0));
+            window.set_restores_size("Main");
+            window.show();
+            TestInput::configure_bounds(&window, 640, 400);
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+
 }
