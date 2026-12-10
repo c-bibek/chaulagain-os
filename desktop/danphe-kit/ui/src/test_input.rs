@@ -183,6 +183,14 @@ impl TestInput {
         window.inner().grab_frame()
     }
 
+    /// A frame at `frame_time_ns` as the window prepares one on screen (its
+    /// clients ticked, laid out, the hover taken again), then drawn as
+    /// [`TestInput::frame`] draws it.
+    pub fn present_frame(window: &Window, frame_time_ns: u64) -> Option<sk::Image> {
+        window.inner().prepare_frame(frame_time_ns);
+        window.inner().grab_frame()
+    }
+
     /// How many times the window asked the compositor to let the person
     /// move it.
     pub fn move_requests(window: &Window) -> u32 {
