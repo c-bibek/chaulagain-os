@@ -55,6 +55,13 @@ pub trait EmbeddedHost {
     /// [`EmbeddedWindow::blur_radius`] and [`EmbeddedWindow::blur_shape`],
     /// as danphe_surface_blur_v1 takes them.
     fn blur_changed(&self, _window: &EmbeddedWindow) {}
+    /// A view starts a drag from a press in the window: the host's drag
+    /// controller takes the pointer, draws the icon and offers the data to
+    /// targets, and calls the source's finished (or ended) handler once.
+    /// False refuses the drag.
+    fn start_drag(&self, _window: &EmbeddedWindow, _source: crate::drag::DragSource) -> bool {
+        false
+    }
 }
 
 thread_local! {
@@ -243,6 +250,13 @@ impl EmbeddedPlatform {
         let from_input_method = self.input_method_cause.replace(false);
         if let (true, Some(host)) = (self.owned.get(), host()) {
             host.text_input_changed(&EmbeddedWindow(Window::from_inner(window.clone())), state, from_input_method);
+        }
+    }
+
+    pub(crate) fn start_drag(&self, window: &Rc<WindowInner>, source: crate::drag::DragSource) -> bool {
+        match (self.owned.get(), host()) {
+            (true, Some(host)) => host.start_drag(&EmbeddedWindow(Window::from_inner(window.clone())), source),
+            _ => false,
         }
     }
 
@@ -693,6 +707,29 @@ impl EmbeddedWindow {
         }
     }
 
+    /// A drag over the window, in logical coordinates. The offer is the
+    /// host's and stays valid until leave or drop. Enter and motion return
+    /// the action the target would take (one drop action or a drop_actions
+    /// answer; none refuses); drop returns the one it took.
+    pub fn drag_enter(&self, position: PointF, offer: Rc<dyn crate::drag::DropOffer>, modifiers: Modifiers) -> u32 {
+        if self.0.is_hidden() {
+            return crate::drag::NO_ACTION;
+        }
+        self.0.inner().drag_enter(position, offer, modifiers)
+    }
+
+    pub fn drag_motion(&self, position: PointF, modifiers: Modifiers) -> u32 {
+        self.0.inner().drag_motion(position, modifiers)
+    }
+
+    pub fn drag_leave(&self) {
+        self.0.inner().drag_leave();
+    }
+
+    pub fn drop(&self) -> u32 {
+        self.0.inner().drop_here()
+    }
+
     /// What the pointer asks for over the view under it, or the view
     /// holding a press.
     pub fn cursor_shape(&self) -> CursorShape {
@@ -719,4 +756,548 @@ impl Drop for EmbeddedPlatform {
 
 pub(crate) fn frame_of(platform: &EmbeddedPlatform) -> Ref<'_, Frame> {
     platform.frame.borrow()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+    use std::time::Duration;
+
+    use super::*;
+    use crate::application::{Application, Platform};
+    use crate::event::{CONTROL, KeyEvent, MouseButton, NO_MODIFIER, SHIFT, TextInputEvent};
+    use crate::geometry::{Color, PointF, RectF, SizeF};
+    use crate::painter::Painter;
+    use crate::text_field::TextField;
+    use crate::view::{Container, View, ViewCore, new_view};
+    use crate::window::{PopupAnchor, PopupPlacement, Window};
+
+    const START: u64 = 1_000_000_000;
+
+    fn at(milliseconds: u64) -> u64 {
+        START + milliseconds * 1_000_000
+    }
+
+    // An embedded application on this test's thread, as the compositor has.
+    fn application() -> Application {
+        Application::instance().unwrap_or_else(|| Application::new_embedded().expect("an embedded application"))
+    }
+
+    // A rect of one colour.
+    struct Patch {
+        core: ViewCore,
+        color: Cell<Color>,
+        shape: Cell<CursorShape>,
+    }
+
+    impl View for Patch {
+        fn core(&self) -> &ViewCore {
+            &self.core
+        }
+
+        fn paint(&self, painter: &mut Painter) {
+            painter.fill_rect(self.core.local_rect(), self.color.get());
+        }
+
+        fn accepts_pointer(&self) -> bool {
+            true
+        }
+
+        fn cursor_shape(&self) -> CursorShape {
+            self.shape.get()
+        }
+    }
+
+    fn patch(color: Color, geometry: RectF) -> Rc<Patch> {
+        let patch = new_view(|core| Patch { core, color: Cell::new(color), shape: Cell::new(CursorShape::Default) });
+        patch.core().set_geometry(geometry);
+        patch
+    }
+
+    fn free() -> Rc<Container> {
+        Container::new()
+    }
+
+    fn pixel(frame: &Frame, x: i32, y: i32) -> [u8; 4] {
+        let pixels = frame.pixels().expect("pixels");
+        let at = y as usize * frame.stride + x as usize * 4;
+        [pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3]]
+    }
+
+    #[test]
+    fn needs_no_session_bus() {
+        let app = application();
+        assert_eq!(app.platform(), Platform::Embedded);
+        assert!(!app.has_connection());
+    }
+
+    #[test]
+    fn uses_the_host_loop() {
+        let host = danphe_base::EventLoop::new().unwrap();
+        let app = application();
+        assert!(app.event_loop().handle().post(|| {}));
+        // The thread's current loop, the host's, is the one it uses.
+        let _ = host;
+        assert!(danphe_base::EventLoop::current().is_some());
+    }
+
+    #[test]
+    fn renders_premultiplied_rgba_at_the_scale() {
+        let _app = application();
+        for scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
+            let window = EmbeddedWindow::new();
+            let content = free();
+            content.core().add_child(patch(Color::new(255, 0, 0, 128), RectF::new(10.0, 10.0, 20.0, 20.0)));
+            window.set_content_view(content);
+            window.set_scale(scale);
+            window.set_size(SizeF::new(101.0, 51.0));
+            let frame = window.render(at(0));
+            assert_eq!(frame.width, (101.0 * scale).round() as i32);
+            assert_eq!(frame.height, (51.0 * scale).round() as i32);
+            assert_eq!(frame.stride, frame.width as usize * 4);
+            // Premultiplied red at half alpha, over nothing.
+            assert_eq!(pixel(&frame, (20.0 * scale) as i32, (20.0 * scale) as i32), [128, 0, 0, 128]);
+            assert_eq!(pixel(&frame, 1, 1)[3], 0);
+            // The first frame is new everywhere.
+            assert_eq!(frame.damage, [Rect::new(0, 0, frame.width, frame.height)]);
+        }
+    }
+
+    #[test]
+    fn damage_says_when_something_changed() {
+        let _app = application();
+        let window = EmbeddedWindow::new();
+        let content = free();
+        let left = patch(Color::rgb(0x0000ff), RectF::new(0.0, 0.0, 10.0, 10.0));
+        let right = patch(Color::rgb(0x00ff00), RectF::new(50.0, 0.0, 10.0, 10.0));
+        content.core().add_child(left.clone());
+        content.core().add_child(right.clone());
+        window.set_content_view(content);
+        window.set_scale(1.5);
+        window.set_size(SizeF::new(100.0, 20.0));
+        drop(window.render(at(0)));
+        assert!(!window.needs_render());
+        // Nothing changed: nothing to upload.
+        assert!(window.render(at(16)).damage.is_empty());
+
+        let requests = Rc::new(Cell::new(0));
+        let counted = requests.clone();
+        window.set_on_render_requested(move || counted.set(counted.get() + 1));
+        right.color.set(Color::rgb(0xff0000));
+        right.core().request_paint();
+        assert_eq!(requests.get(), 1);
+        assert!(window.needs_render());
+        let frame = window.render(at(33));
+        // The whole frame (see the report: the toolkit's damage is per view).
+        assert!(frame.damage.iter().any(|rect| rect.x <= 80 && rect.x + rect.width > 80));
+        assert_eq!(pixel(&frame, 80, 5)[0], 255);
+        // The rest of the buffer still holds what it held.
+        assert_eq!(pixel(&frame, 5, 5)[2], 255);
+        drop(frame);
+        assert!(!window.needs_render());
+    }
+
+    #[test]
+    fn asks_once_until_rendered() {
+        let _app = application();
+        let window = EmbeddedWindow::new();
+        let content = free();
+        let square = patch(Color::rgb(0), RectF::new(0.0, 0.0, 10.0, 10.0));
+        content.core().add_child(square.clone());
+        window.set_content_view(content);
+        window.set_size(SizeF::new(20.0, 20.0));
+        drop(window.render(at(0)));
+        let requests = Rc::new(Cell::new(0));
+        let counted = requests.clone();
+        window.set_on_render_requested(move || counted.set(counted.get() + 1));
+        square.core().request_paint();
+        square.core().request_paint();
+        window.request_layout();
+        assert_eq!(requests.get(), 1);
+        drop(window.render(at(16)));
+        square.core().request_paint();
+        assert_eq!(requests.get(), 2);
+    }
+
+    #[test]
+    fn scale_and_appearance_repaint() {
+        let _app = application();
+        let window = EmbeddedWindow::new();
+        window.set_content_view(free());
+        window.set_size(SizeF::new(40.0, 30.0));
+        drop(window.render(at(0)));
+        let requests = Rc::new(Cell::new(0));
+        let counted = requests.clone();
+        window.set_on_render_requested(move || counted.set(counted.get() + 1));
+        window.set_scale(1.75);
+        assert_eq!(requests.get(), 1);
+        {
+            let frame = window.render(at(16));
+            assert_eq!((frame.width, frame.height), (70, 53));
+            assert_eq!(frame.damage, [Rect::new(0, 0, 70, 53)]);
+        }
+        let previous = crate::theme::Theme::current();
+        let mut dark = crate::theme::Theme::dark();
+        dark.highlight = Color::rgb(0x3cb371);
+        crate::theme::Theme::set_current(dark);
+        assert_eq!(requests.get(), 2);
+        assert_eq!(window.render(at(33)).damage.len(), 1);
+        crate::theme::Theme::set_current(previous);
+    }
+
+    #[test]
+    fn animations_follow_the_hosts_frames() {
+        let _app = application();
+        let window = EmbeddedWindow::new();
+        window.set_content_view(free());
+        window.set_size(SizeF::new(10.0, 10.0));
+        drop(window.render(at(0)));
+        let requests = Rc::new(Cell::new(0));
+        let counted = requests.clone();
+        window.set_on_render_requested(move || counted.set(counted.get() + 1));
+        let animation = crate::animation::Animation::new(Some(&window));
+        animation.set_duration(Duration::from_millis(200));
+        animation.set_easing(crate::animation::Easing::Linear);
+        let value = Rc::new(Cell::new(-1.0));
+        let seen = value.clone();
+        animation.set_on_update(move |v| seen.set(v));
+        animation.start();
+        assert_eq!(requests.get(), 1);
+        assert!(window.needs_render());
+        // The first frame anchors the start; each render asks for the next.
+        drop(window.render(at(100)));
+        assert_eq!(value.get(), 0.0);
+        assert_eq!(requests.get(), 2);
+        drop(window.render(at(150)));
+        assert_eq!(value.get(), 0.25);
+        assert_eq!(requests.get(), 3);
+        drop(window.render(at(300)));
+        assert_eq!(value.get(), 1.0);
+        assert!(!animation.is_running());
+        // Finished: no more frames wanted.
+        assert_eq!(requests.get(), 3);
+        assert!(!window.needs_render());
+    }
+
+    #[test]
+    fn beginning_a_frame_runs_its_animations_before_the_host_sizes_it() {
+        let _app = application();
+        let window = EmbeddedWindow::new();
+        window.set_content_view(free());
+        window.set_size(SizeF::new(10.0, 10.0));
+        drop(window.render(at(0)));
+        let animation = crate::animation::Animation::new(Some(&window));
+        animation.set_duration(Duration::from_millis(200));
+        animation.set_easing(crate::animation::Easing::Linear);
+        let updates = Rc::new(Cell::new(0));
+        let (counted, resized) = (updates.clone(), window.clone());
+        animation.set_on_update(move |v| {
+            counted.set(counted.get() + 1);
+            resized.resize(SizeF::new(10.0, 10.0 + 20.0 * v));
+        });
+        animation.start();
+        drop(window.render(at(100)));
+        assert_eq!(updates.get(), 1);
+        // The animation grows the window before the host reads its size,
+        // and the render of that frame only paints it.
+        window.begin_frame(at(200));
+        assert_eq!(updates.get(), 2);
+        assert_eq!(window.pixel_height(), 20);
+        assert_eq!(window.render(at(200)).height, 20);
+        assert_eq!(updates.get(), 2);
+        // A render at another time than the begun frame runs its own.
+        window.begin_frame(at(250));
+        assert_eq!(updates.get(), 3);
+        drop(window.render(at(300)));
+        assert_eq!(updates.get(), 4);
+        assert_eq!(window.render(at(300)).height, 30);
+    }
+
+    #[test]
+    fn pointer_and_cursor_shape() {
+        let _app = application();
+        let window = EmbeddedWindow::new();
+        let content = free();
+        let button = patch(Color::rgb(0x888888), RectF::new(10.0, 10.0, 80.0, 30.0));
+        let field = patch(Color::rgb(0xffffff), RectF::new(10.0, 50.0, 200.0, 35.0));
+        field.shape.set(CursorShape::Text);
+        content.core().add_child(button.clone());
+        content.core().add_child(field.clone());
+        window.set_content_view(content);
+        window.set_scale(1.5);
+        window.set_size(SizeF::new(220.0, 100.0));
+        drop(window.render(at(0)));
+        let shapes = Rc::new(RefCell::new(Vec::new()));
+        let seen = shapes.clone();
+        window.set_on_cursor_shape_changed(move |shape| seen.borrow_mut().push(shape));
+        window.pointer_enter(PointF::new(50.0, 25.0));
+        window.pointer_button(MouseButton::Left, true, NO_MODIFIER);
+        window.pointer_button(MouseButton::Left, false, NO_MODIFIER);
+        assert_eq!(window.cursor_shape(), CursorShape::Default);
+        window.pointer_move(PointF::new(50.0, 60.0));
+        assert_eq!(window.cursor_shape(), CursorShape::Text);
+        window.pointer_move(PointF::new(215.0, 95.0));
+        assert_eq!(window.cursor_shape(), CursorShape::Default);
+        window.pointer_move(PointF::new(50.0, 60.0));
+        window.pointer_leave();
+        assert_eq!(window.cursor_shape(), CursorShape::Default);
+        assert_eq!(*shapes.borrow(), [CursorShape::Text, CursorShape::Default, CursorShape::Text, CursorShape::Default]);
+    }
+
+    fn key(keysym: u32, text: &str, modifiers: u32) -> KeyEvent {
+        KeyEvent { key: keysym, keycode: 0, text: text.to_owned(), modifiers, repeat: false }
+    }
+
+    #[test]
+    fn keys_as_the_hosts_xkb_gives_them() {
+        let _app = application();
+        let window = EmbeddedWindow::new();
+        let content = free();
+        let field = TextField::new("");
+        field.core().set_geometry(RectF::new(10.0, 10.0, 200.0, 35.0));
+        content.core().add_child(field.clone());
+        window.set_content_view(content);
+        window.set_size(SizeF::new(220.0, 60.0));
+        window.set_active(true);
+        window.set_keyboard_focus(true);
+        field.core().set_focus(crate::event::FocusReason::Other);
+        let type_key = |keysym: u32, text: &str, modifiers: u32| {
+            window.key(&key(keysym, text, modifiers), true);
+            window.key(&key(keysym, text, modifiers), false);
+        };
+        type_key(0x41, "A", SHIFT);
+        type_key(0x62, "b", NO_MODIFIER);
+        assert_eq!(field.text(), "Ab");
+        // Ctrl+A as xkb gives it: the control character, which is no text.
+        type_key(0x61, "\u{1}", CONTROL);
+        assert!(field.has_selection());
+        type_key(0xff08, "\u{8}", NO_MODIFIER);
+        assert_eq!(field.text(), "");
+        // A repeat from the host.
+        window.key(&key(0x78, "x", NO_MODIFIER), true);
+        let mut repeat = key(0x78, "x", NO_MODIFIER);
+        repeat.repeat = true;
+        window.key(&repeat, true);
+        window.key(&repeat, false);
+        assert_eq!(field.text(), "xx");
+    }
+
+    #[test]
+    fn several_windows_share_the_application() {
+        let _app = application();
+        let first = EmbeddedWindow::new();
+        let second = EmbeddedWindow::new();
+        for window in [&first, &second] {
+            let content = free();
+            content.core().add_child(patch(Color::rgb(0xffffff), RectF::new(0.0, 0.0, 4.0, 4.0)));
+            window.set_content_view(content);
+        }
+        first.set_scale(1.25);
+        first.set_size(SizeF::new(8.0, 8.0));
+        second.set_scale(2.0);
+        second.set_size(SizeF::new(8.0, 8.0));
+        assert_eq!(first.render(at(0)).width, 10);
+        assert_eq!(second.render(at(0)).width, 16);
+        assert_eq!(pixel(&second.frame(), 7, 7)[3], 255);
+        assert_eq!(pixel(&second.frame(), 8, 8)[3], 0);
+    }
+
+    // What a host hears, in order.
+    #[derive(Default)]
+    struct Host {
+        heard: RefCell<Vec<String>>,
+        text_inputs: RefCell<Vec<(Option<TextInputState>, bool)>>,
+    }
+
+    impl EmbeddedHost for Host {
+        fn popup_shown(&self, popup: &EmbeddedWindow) {
+            self.heard.borrow_mut().push(format!("shown {}x{}", popup.size().width, popup.size().height));
+            // Placed below its anchor, as a positioner would.
+            let placement = popup.popup_placement();
+            popup.set_popup_geometry(RectF::new(
+                placement.anchor_rect.x,
+                placement.anchor_rect.bottom(),
+                popup.size().width,
+                popup.size().height,
+            ));
+        }
+        fn popup_repositioned(&self, popup: &EmbeddedWindow) {
+            self.heard.borrow_mut().push(format!("repositioned {}x{}", popup.size().width, popup.size().height));
+        }
+        fn popup_hidden(&self, _popup: &EmbeddedWindow) {
+            self.heard.borrow_mut().push("hidden".to_owned());
+        }
+        fn activation_requested(&self, _window: &EmbeddedWindow) {
+            self.heard.borrow_mut().push("activate".to_owned());
+        }
+        fn text_input_changed(&self, _window: &EmbeddedWindow, state: Option<&TextInputState>, from_input_method: bool) {
+            self.text_inputs.borrow_mut().push((state.cloned(), from_input_method));
+        }
+        fn blur_changed(&self, window: &EmbeddedWindow) {
+            let rect = window.blur_rect();
+            self.heard.borrow_mut().push(format!("blur {} {} {} {} {}", rect.x, rect.y, rect.width, rect.height, window.blur_radius()));
+        }
+    }
+
+    #[test]
+    fn popups_go_through_the_host_and_with_their_window() {
+        let _app = application();
+        let host = Rc::new(Host::default());
+        EmbeddedWindow::set_host(Some(host.clone()));
+        let window = EmbeddedWindow::new();
+        window.set_content_view(free());
+        window.set_size(SizeF::new(200.0, 100.0));
+        let placement = PopupPlacement {
+            anchor_rect: RectF::new(10.0, 20.0, 30.0, 5.0),
+            anchor: PopupAnchor::BottomLeft,
+            gravity: PopupAnchor::BottomRight,
+            ..PopupPlacement::default()
+        };
+        let popup = Window::new_popup(&window, placement, true);
+        popup.set_content_view(free());
+        popup.resize(SizeF::new(60.0, 40.0));
+        popup.show();
+        let popup = EmbeddedWindow::from_window(&popup).expect("an embedded popup");
+        assert!(popup.is_grabbing_popup());
+        assert!(popup.popup_parent().is_some_and(|parent| parent.same(&window)));
+        assert_eq!(popup.popup_geometry(), RectF::new(10.0, 25.0, 60.0, 40.0));
+        assert_eq!(popup.render(at(0)).width, 60);
+        popup.resize(SizeF::new(70.0, 40.0));
+        // Dismissed as a broken grab dismisses it.
+        let closed = Rc::new(Cell::new(false));
+        let seen = closed.clone();
+        popup.set_on_close_requested(move || seen.set(true));
+        window.close_popups();
+        assert!(closed.get());
+        assert!(popup.is_hidden());
+        assert_eq!(*host.heard.borrow(), ["shown 60x40", "repositioned 70x40", "hidden"]);
+        EmbeddedWindow::set_host(None);
+    }
+
+    #[test]
+    fn activation_and_blur_reach_the_host() {
+        let _app = application();
+        let host = Rc::new(Host::default());
+        EmbeddedWindow::set_host(Some(host.clone()));
+        let window = EmbeddedWindow::new();
+        window.set_content_view(free());
+        window.set_size(SizeF::new(100.0, 50.0));
+        window.activate();
+        window.set_background_blur(RectF::new(0.0, 0.0, 100.0, 50.0), 12.0);
+        window.set_background_blur(RectF::new(0.0, 0.0, 100.0, 50.0), 12.0);
+        assert_eq!(*host.heard.borrow(), ["activate", "blur 0 0 100 50 12"]);
+        EmbeddedWindow::set_host(None);
+    }
+
+    #[test]
+    fn text_input_drives_the_input_method() {
+        let _app = application();
+        let host = Rc::new(Host::default());
+        EmbeddedWindow::set_host(Some(host.clone()));
+        let window = EmbeddedWindow::new();
+        let content = free();
+        let field = TextField::new("");
+        field.core().set_geometry(RectF::new(10.0, 10.0, 200.0, 35.0));
+        content.core().add_child(field.clone());
+        window.set_content_view(content);
+        window.set_size(SizeF::new(220.0, 60.0));
+        window.set_keyboard_focus(true);
+        field.core().set_focus(crate::event::FocusReason::Other);
+        assert!(host.text_inputs.borrow().last().is_some_and(|(state, cause)| state.is_some() && !cause));
+        window.text_input(&TextInputEvent { commit: "hi".to_owned(), ..TextInputEvent::default() });
+        assert_eq!(field.text(), "hi");
+        let last = host.text_inputs.borrow().last().cloned().unwrap();
+        assert_eq!(last.0.map(|state| state.surrounding_text), Some("hi".to_owned()));
+        assert!(last.1);
+        window.set_keyboard_focus(false);
+        assert_eq!(host.text_inputs.borrow().last().map(|(state, _)| state.is_none()), Some(true));
+        EmbeddedWindow::set_host(None);
+    }
+
+    // Counts presses and gestures.
+    struct Pad {
+        core: ViewCore,
+        presses: Cell<u32>,
+        releases: Cell<u32>,
+        device: Cell<crate::event::PointerDevice>,
+        gestures: RefCell<Vec<crate::event::GestureType>>,
+    }
+
+    impl View for Pad {
+        fn core(&self) -> &ViewCore {
+            &self.core
+        }
+        fn accepts_pointer(&self) -> bool {
+            true
+        }
+        fn pointer_press(&self, event: &crate::event::PointerEvent) {
+            self.presses.set(self.presses.get() + 1);
+            self.device.set(event.device);
+        }
+        fn pointer_release(&self, event: &crate::event::PointerEvent) {
+            if self.core.local_rect().contains(event.position) {
+                self.releases.set(self.releases.get() + 1);
+            }
+        }
+        fn gesture(&self, event: &crate::event::GestureEvent) -> bool {
+            self.gestures.borrow_mut().push(event.kind);
+            true
+        }
+    }
+
+    fn pad() -> Rc<Pad> {
+        let pad = new_view(|core| Pad {
+            core,
+            presses: Cell::new(0),
+            releases: Cell::new(0),
+            device: Cell::new(crate::event::PointerDevice::Mouse),
+            gestures: RefCell::new(Vec::new()),
+        });
+        pad.core().set_geometry(RectF::new(0.0, 0.0, 50.0, 50.0));
+        pad
+    }
+
+    #[test]
+    fn touch_drives_the_pointer() {
+        let _app = application();
+        let window = EmbeddedWindow::new();
+        let content = free();
+        let pad = pad();
+        content.core().add_child(pad.clone());
+        window.set_content_view(content);
+        window.set_size(SizeF::new(100.0, 100.0));
+        window.touch_down(3, PointF::new(10.0, 10.0));
+        // A second finger is not taken.
+        window.touch_down(4, PointF::new(20.0, 20.0));
+        window.touch_up(3);
+        assert_eq!((pad.presses.get(), pad.releases.get()), (1, 1));
+        assert_eq!(pad.device.get(), crate::event::PointerDevice::TouchScreen);
+        assert!(!window.pointer_inside());
+        // Cancelled: released where nothing is clicked.
+        window.touch_down(5, PointF::new(10.0, 10.0));
+        window.touch_cancel();
+        assert_eq!((pad.presses.get(), pad.releases.get()), (2, 1));
+    }
+
+    #[test]
+    fn gestures_stay_with_the_view_that_took_them() {
+        use crate::event::{GestureEvent, GestureType};
+        let _app = application();
+        let window = EmbeddedWindow::new();
+        let content = free();
+        let pad = pad();
+        content.core().add_child(pad.clone());
+        window.set_content_view(content);
+        window.set_size(SizeF::new(100.0, 100.0));
+        window.pointer_enter(PointF::new(10.0, 10.0));
+        let event = |kind| GestureEvent { kind, ..GestureEvent::default() };
+        window.gesture(&event(GestureType::PinchBegin));
+        // Wherever the pointer goes meanwhile.
+        window.pointer_move(PointF::new(90.0, 90.0));
+        window.gesture(&event(GestureType::PinchUpdate));
+        window.gesture(&event(GestureType::PinchEnd));
+        window.gesture(&event(GestureType::PinchUpdate));
+        assert_eq!(*pad.gestures.borrow(), [GestureType::PinchBegin, GestureType::PinchUpdate, GestureType::PinchEnd]);
+    }
 }

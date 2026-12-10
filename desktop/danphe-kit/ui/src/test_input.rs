@@ -27,6 +27,18 @@ impl TestInput {
         Self::send(window, SurfaceEvent::Configure { width, height, states });
     }
 
+    /// The person dragging an edge of the window to `size`.
+    pub fn resize_interactively(window: &Window, size: SizeF) {
+        Self::send(window, SurfaceEvent::InteractiveResize(true));
+        Self::configure(window, size.width as i32, size.height as i32, window.states());
+        Self::send(window, SurfaceEvent::InteractiveResize(false));
+    }
+
+    /// The largest size the compositor lets the window take.
+    pub fn configure_bounds(window: &Window, width: i32, height: i32) {
+        Self::send(window, SurfaceEvent::ConfigureBounds { width, height });
+    }
+
     /// The compositor's preferred scale.
     pub fn set_scale(window: &Window, scale: f64) {
         Self::send(window, SurfaceEvent::Scale(scale));
@@ -55,6 +67,16 @@ impl TestInput {
     pub fn scroll(window: &Window, position: PointF, event: ScrollEvent) {
         Self::move_pointer(window, position);
         Self::send(window, SurfaceEvent::Scroll(event));
+    }
+
+    /// A touchpad gesture over the window, as the compositor sends it.
+    pub fn gesture(window: &Window, event: crate::event::GestureEvent) {
+        Self::send(window, SurfaceEvent::Gesture(event));
+    }
+
+    /// Fingers coming to rest on the touchpad.
+    pub fn hold(window: &Window) {
+        Self::send(window, SurfaceEvent::Hold);
     }
 
     pub fn leave_pointer(window: &Window) {
@@ -107,6 +129,25 @@ impl TestInput {
     /// As an input method sends it to the focused view.
     pub fn input_method(window: &Window, event: TextInputEvent) {
         Self::send(window, SurfaceEvent::TextInput(event));
+    }
+
+    /// A drag entering the window at `position`, offered `offer`; the
+    /// action the target would take.
+    pub fn drag_enter(window: &Window, position: PointF, offer: std::rc::Rc<dyn crate::drag::DropOffer>) -> u32 {
+        window.inner().drag_enter(position, offer, NO_MODIFIER)
+    }
+
+    pub fn drag_move(window: &Window, position: PointF) -> u32 {
+        window.inner().drag_motion(position, NO_MODIFIER)
+    }
+
+    pub fn drag_leave(window: &Window) {
+        window.inner().drag_leave();
+    }
+
+    /// The drop; the action the target took.
+    pub fn drop(window: &Window) -> u32 {
+        window.inner().drop_here()
     }
 
     /// The compositor asking the window to close, as its close control or
