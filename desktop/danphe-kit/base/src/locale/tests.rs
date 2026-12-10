@@ -434,6 +434,7 @@ fn regional_choices_override_the_region() {
 
 #[test]
 fn system_follows_the_preferences() {
+    let _serial = SYSTEM_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let before = Locale::system().formats_id();
     Locale::set_system_preferences(Some(RegionalPreferences {
         region: "SG".to_owned(),
