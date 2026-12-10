@@ -69,6 +69,16 @@ impl TestInput {
         Self::send(window, SurfaceEvent::Scroll(event));
     }
 
+    /// A touchpad gesture over the window, as the compositor sends it.
+    pub fn gesture(window: &Window, event: crate::event::GestureEvent) {
+        Self::send(window, SurfaceEvent::Gesture(event));
+    }
+
+    /// Fingers coming to rest on the touchpad.
+    pub fn hold(window: &Window) {
+        Self::send(window, SurfaceEvent::Hold);
+    }
+
     pub fn leave_pointer(window: &Window) {
         Self::send(window, SurfaceEvent::PointerLeave);
     }
