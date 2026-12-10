@@ -421,6 +421,11 @@ pub struct WindowInner {
     drop_modifiers: Cell<Modifiers>,
 }
 
+thread_local! {
+    // Windows without a compositor report glass as available, for tests.
+    static HEADLESS_GLASS: Cell<bool> = const { Cell::new(false) };
+}
+
 /// A toplevel window, or a popup of one. Cheap to clone: clones are the
 /// same window.
 #[derive(Clone)]
@@ -706,9 +711,24 @@ impl Window {
         self.0.schedule_frame();
     }
 
-    /// Whether the compositor draws the blur and glass asked for.
+    /// Whether the compositor draws the blur and glass asked for; windows
+    /// without one say what [`Window::set_headless_glass_available`] set.
     pub fn background_glass_available(&self) -> bool {
-        self.0.wayland.as_ref().is_some_and(|side| side.connection.globals().blur.is_some())
+        match &self.0.wayland {
+            Some(side) => side.connection.globals().blur.is_some(),
+            None => HEADLESS_GLASS.with(Cell::get),
+        }
+    }
+
+    /// For tests: windows without a compositor report glass as one that
+    /// draws it would.
+    pub fn set_headless_glass_available(available: bool) {
+        HEADLESS_GLASS.with(|glass| glass.set(available));
+    }
+
+    /// The glass last asked for, as tests read it.
+    pub fn requested_glass(&self) -> Option<GlassMaterial> {
+        self.0.glass.get()
     }
 
     /// The outline that masks the blur instead of the rounded rect, such as
@@ -918,9 +938,11 @@ impl Window {
             return;
         }
         let first = !inner.shown.replace(true);
+        // Headless: shown, drawn when grabbed.
         let Some(app) = Application::instance() else {
-            inner.hidden.set(true);
-            inner.shown.set(!first);
+            if first {
+                inner.fit_content_height();
+            }
             return;
         };
         if let Some(platform) = inner.embedded() {
@@ -2141,6 +2163,10 @@ impl WindowInner {
         self.schedule_render();
     }
 
+    fn hover_stale(&self) -> bool {
+        self.this.upgrade().is_some_and(|inner| crate::animation::hover_stale(&Window::from_inner(inner)))
+    }
+
     fn ticking(&self) -> bool {
         self.this.upgrade().is_some_and(|inner| crate::animation::has_ticking_clients(&Window::from_inner(inner)))
     }
@@ -2165,17 +2191,28 @@ impl WindowInner {
     // views lay out; false when the window went in the ticks.
     fn prepare_frame(&self, frame_time_ns: u64) -> bool {
         let Some(this) = self.this.upgrade() else { return false };
+        let window = Window::from_inner(this.clone());
         self.frame_time_ns.set(frame_time_ns);
+        let mut deferred = false;
         if self.ticking() {
-            crate::animation::run_frame(&Window::from_inner(this.clone()), frame_time_ns);
+            deferred = !crate::animation::tick_clients(&window, frame_time_ns);
         }
         let handler = self.prepare_frame_handler.borrow().clone();
         if let Some(handler) = handler {
             handler();
         }
-        // What moved under the pointer as the views laid out is hovered now.
-        if self.layout_if_needed() {
+        // Hover follows what moved under the pointer in this frame, right
+        // after the layout: unless a client deferred it, as a fast scroll
+        // does, which keeps it stale until a frame that does not.
+        let laid_out = self.layout_if_needed();
+        if deferred {
+            // Stale; frames keep coming until one makes it.
+        } else if laid_out || crate::animation::hover_stale(&window) {
+            crate::animation::clear_hover_stale(&window);
             self.update_hover();
+        } else if self.pointer_inside.get() {
+            // A scroll or an animation may have moved a view under the pointer.
+            self.update_hover_chain();
         }
         true
     }
@@ -2444,7 +2481,9 @@ impl WindowInner {
         view::view_at(&content, point, input)
     }
 
-    fn update_hover(&self) {
+    // The views tracking hover that the pointer is within, deepest first,
+    // told when they come and go and as the pointer moves over them.
+    fn update_hover_chain(&self) {
         let inside = self.pointer_inside.get();
         let point = self.pointer.get();
         let has_content = self.content.borrow().is_some();
@@ -2486,7 +2525,13 @@ impl WindowInner {
             view.core().hover_position.set(Some(event.position));
             view.hover_move(&event);
         }
+    }
 
+    fn update_hover(&self) {
+        self.update_hover_chain();
+        let inside = self.pointer_inside.get();
+        let point = self.pointer.get();
+        let has_content = self.content.borrow().is_some();
         let target = if has_content && inside { self.view_at(point, true) } else { None };
         let changed = match (&*self.hovered.borrow(), &target) {
             (Some(a), Some(b)) => !Rc::ptr_eq(a, b),
@@ -3123,7 +3168,7 @@ impl WindowInner {
         }
         self.frame_pending.set(false);
         self.configure_answered.set(false);
-        if self.needs_paint.get() || self.ticking() {
+        if self.needs_paint.get() || self.ticking() || self.hover_stale() {
             self.post_render();
         }
     }
@@ -3422,7 +3467,7 @@ impl WindowInner {
     }
 
     pub(crate) fn embedded_needs_render(&self) -> bool {
-        self.configured.get() && self.content.borrow().is_some() && (self.needs_paint.get() || self.ticking())
+        self.configured.get() && self.content.borrow().is_some() && (self.needs_paint.get() || self.ticking() || self.hover_stale())
     }
 
     pub(crate) fn embedded_renderable(&self) -> bool {
@@ -3430,7 +3475,7 @@ impl WindowInner {
     }
 
     pub(crate) fn embedded_wants_another_frame(&self) -> bool {
-        self.needs_paint.get() || self.ticking()
+        self.needs_paint.get() || self.ticking() || self.hover_stale()
     }
 
     // Ticks and lays out for a frame at that time; false when nothing is
