@@ -134,9 +134,10 @@ fn next_id() -> u64 {
 }
 
 // Forgets a pending call; its callback, if it was still waiting.
+// The tables may be gone already when a call is dropped as the thread ends.
 fn take_reply(id: u64) -> Option<ReplyCallback> {
-    let pending = REPLIES.with(|replies| replies.borrow_mut().remove(&id))?;
-    SERIALS.with(|serials| serials.borrow_mut().remove(&(pending.connection, pending.serial)));
+    let pending = REPLIES.try_with(|replies| replies.borrow_mut().remove(&id)).ok().flatten()?;
+    let _ = SERIALS.try_with(|serials| serials.borrow_mut().remove(&(pending.connection, pending.serial)));
     Some(pending.callback)
 }
 
@@ -234,7 +235,8 @@ impl Match {
 
     pub fn reset(&mut self) {
         if let Some(id) = self.id.take() {
-            MATCHES.with(|matches| matches.borrow_mut().remove(&id));
+            // Gone already when the match is dropped as the thread ends.
+            let _ = MATCHES.try_with(|matches| matches.borrow_mut().remove(&id));
         }
         if let Some((connection, rule)) = self.remove.take() {
             // Nobody waits for the bus to forget the rule.
@@ -461,9 +463,10 @@ impl Bus {
         tried.with(|tried| tried.set(true));
         let bus = Bus::open(kind);
         slot.with(|slot| *slot.borrow_mut() = bus.clone());
+        // The loop may go as the thread ends, after these.
         event_loop.add_destroy_hook(move || {
-            slot.with(|slot| slot.borrow_mut().take());
-            tried.with(|tried| tried.set(false));
+            let _ = slot.try_with(|slot| slot.borrow_mut().take());
+            let _ = tried.try_with(|tried| tried.set(false));
         });
         bus
     }
