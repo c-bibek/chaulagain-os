@@ -1389,6 +1389,43 @@ mod tests {
         assert!(each < 5000.0);
     }
 
+    // Code lines as an editor draws them: one layout per line, 2000 laid
+    // out and then drawn at 1.5.
+    #[test]
+    fn code_lines_cost() {
+        let font = system_fixed_font();
+        let start = std::time::Instant::now();
+        let mut layouts = Vec::new();
+        for i in 0..2000 {
+            let mut line = TextLayout::new(
+                format!("    if (value_{i} > limit) {{ return compute(value, \"text\", 0x{}); }}", i * 31),
+                &font,
+                1.5,
+                true,
+            );
+            line.set_formats(vec![
+                TextFormatRange { start: 4, length: 2, color: Some(Color::from_argb(0xff0000ff)), bold: true, ..Default::default() },
+                TextFormatRange { start: 30, length: 7, color: Some(Color::from_argb(0xff008000)), ..Default::default() },
+            ]);
+            line.begin_layout();
+            line.create_line(780.0, PointF::default());
+            line.end_layout();
+            layouts.push(line);
+        }
+        let laid_out = start.elapsed().as_secs_f64() * 1e3;
+        let info = skia_safe::ImageInfo::new_n32_premul((1200, 900), None);
+        let mut surface = skia_safe::surfaces::raster(&info, None, None).unwrap();
+        let start = std::time::Instant::now();
+        {
+            let mut painter = Painter::new(surface.canvas(), 1.5);
+            for (i, layout) in layouts.iter_mut().take(600 / 18).enumerate() {
+                layout.draw(&mut painter, PointF::new(0.0, i as f64 * 18.0));
+            }
+        }
+        let drawn = start.elapsed().as_secs_f64() * 1e3;
+        println!("code lines: 2000 laid out {laid_out:.2} ms, a screen drawn {drawn:.2} ms");
+    }
+
     #[test]
     fn system_fixed_font_follows_the_theme() {
         let font = system_fixed_font();

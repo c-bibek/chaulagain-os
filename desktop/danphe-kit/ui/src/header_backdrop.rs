@@ -576,6 +576,59 @@ mod tests {
         assert_eq!(scene.bar.as_ref().unwrap().fade(), 0.5);
     }
 
+    /// Black stripes, 4 of every 8 pixels.
+    struct Stripes {
+        core: ViewCore,
+    }
+
+    impl View for Stripes {
+        fn core(&self) -> &ViewCore {
+            &self.core
+        }
+        fn size_hint(&self) -> SizeF {
+            SizeF::new(200.0, 1000.0)
+        }
+        fn paint(&self, painter: &mut Painter) {
+            let mut y = 0.0;
+            while y < 1000.0 {
+                painter.fill_rect(RectF::new(0.0, y, 200.0, 4.0), Color::rgb(0));
+                y += 8.0;
+            }
+        }
+    }
+
+    // Invisible at rest, it fades in over 16 pixels of scrolling: a blur of
+    // the content under the tint, here black stripes greyed under it.
+    #[test]
+    fn fades_in_over_scrolled_content() {
+        let window = Window::new();
+        let root = Container::new();
+        let view = ScrollView::new();
+        view.set_content(new_view(|core| Stripes { core }));
+        root.core().add_child(view.clone());
+        let backdrop = HeaderBackdrop::new(&view, Edge::Top);
+        root.core().add_child(backdrop.clone());
+        window.resize(SizeF::new(200.0, 100.0));
+        window.set_content_view(root);
+        TestInput::layout(&window);
+        view.core().set_geometry(RectF::new(0.0, 0.0, 200.0, 100.0));
+        backdrop.core().set_geometry(RectF::new(0.0, 0.0, 200.0, 40.0));
+        let row = |y: usize| {
+            let image = TestInput::frame(&window).expect("a frame");
+            let pixmap = image.peek_pixels().expect("raster pixels");
+            let bytes = pixmap.bytes().unwrap();
+            let greens: Vec<u8> = (0..200).map(|x| bytes[y * pixmap.row_bytes() + x * 4 + 1]).collect();
+            (*greens.iter().min().unwrap(), *greens.iter().max().unwrap())
+        };
+        // At rest the stripes show through.
+        assert_eq!(row(1).0, 0);
+        view.set_scroll_position(PointF::new(0.0, 16.0));
+        // Blurred to an even grey, nothing as dark as a stripe.
+        let (darkest, lightest) = row(10);
+        assert!(darkest > 60, "{darkest}");
+        assert!(lightest - darkest < 8, "{lightest} {darkest}");
+    }
+
     // What the bar adds to a whole-window repaint, at 1.5.
     #[test]
     fn frame_cost() {
