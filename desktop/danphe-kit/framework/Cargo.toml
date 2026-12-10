@@ -23,6 +23,9 @@ packagekit = []
 powerprofiles = []
 timedate = []
 upower = []
+# Files: listing, operations, the trash and volumes; the Applications
+# folder takes applications out through PackageKit.
+files = ["packagekit"]
 
 [dependencies]
 danphe-base = { path = "../base" }
