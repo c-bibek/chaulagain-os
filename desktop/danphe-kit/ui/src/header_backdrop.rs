@@ -427,3 +427,180 @@ impl View for HeaderBackdrop {
         painter.restore();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geometry::SizeF;
+    use crate::test_input::TestInput;
+    use crate::view::Container;
+    use crate::window::Window;
+
+    /// A settings-like page: cards of rows, and a swatch whose colour
+    /// changes on request.
+    struct Page {
+        core: ViewCore,
+        swatch: Cell<Color>,
+    }
+
+    impl View for Page {
+        fn core(&self) -> &ViewCore {
+            &self.core
+        }
+
+        fn height_for_width(&self, _width: f64) -> f64 {
+            1400.0
+        }
+
+        fn paint(&self, painter: &mut Painter) {
+            let width = self.core.geometry().width;
+            let (second, text) = Theme::with(|theme| (theme.second_background, theme.text));
+            for card in 0..10 {
+                let top = 64.0 + card as f64 * 130.0;
+                painter.draw_rounded_rect(
+                    RectF::new(24.0, top, width - 48.0, 116.0),
+                    RoundedShape::new(12.0, 0.0, Corners::Continuous),
+                    second,
+                    1.0 / painter.scale(),
+                    text.with_alpha(0.08),
+                );
+                for row in 0..4 {
+                    let y = top + 12.0 + row as f64 * 26.0;
+                    painter.fill_rect(RectF::new(40.0, y, 120.0 + row as f64 * 30.0, 10.0), text.with_alpha(0.7));
+                    painter.draw_rounded_rect(
+                        RectF::new(width - 90.0, y - 4.0, 42.0, 22.0),
+                        RoundedShape::new(11.0, 0.0, Corners::Circular),
+                        Color::rgb(0x34C759),
+                        0.0,
+                        Color::TRANSPARENT,
+                    );
+                }
+            }
+            painter.fill_rect(RectF::new(24.0, 180.0, width - 48.0, 40.0), self.swatch.get());
+        }
+    }
+
+    struct Scene {
+        window: Window,
+        view: Rc<ScrollView>,
+        page: Rc<Page>,
+        button: Rc<Container>,
+        bar: Option<Rc<HeaderBackdrop>>,
+    }
+
+    fn scene(backdrop: bool) -> Scene {
+        let window = Window::new();
+        TestInput::set_scale(&window, 1.5);
+        let root = Container::new();
+        let view = ScrollView::new();
+        let page = new_view(|core| Page { core, swatch: Cell::new(Color::rgb(0x3080F0)) });
+        view.set_content_view(page.clone());
+        root.core().add_child(view.clone());
+        let bar = backdrop.then(|| HeaderBackdrop::new(&view, Edge::Top));
+        if let Some(bar) = &bar {
+            root.core().add_child(bar.clone());
+        }
+        let button = Container::new();
+        root.core().add_child(button.clone());
+        window.set_content_view(root.clone());
+        window.resize(SizeF::new(900.0, 700.0));
+        view.core().set_geometry(RectF::new(0.0, 0.0, 900.0, 700.0));
+        if let Some(bar) = &bar {
+            bar.core().set_geometry(RectF::new(0.0, 0.0, 900.0, 52.0));
+        }
+        button.core().set_geometry(RectF::new(840.0, 10.0, 32.0, 32.0));
+        TestInput::layout(&window);
+        Scene { window, view, page, button, bar }
+    }
+
+    /// The swatch under the bar.
+    const UNDER_THE_BAR: f64 = 170.0;
+
+    fn grab(scene: &Scene) -> Vec<u8> {
+        let image = TestInput::frame(&scene.window).expect("a frame");
+        let pixmap = image.peek_pixels().expect("raster pixels");
+        pixmap.bytes().unwrap().to_vec()
+    }
+
+    // Repaints that leave the content under the bar as it was draw the same
+    // blur; a change there, or a scroll, shows at once.
+    #[test]
+    fn blurs_what_the_content_shows_now() {
+        let scene = scene(true);
+        scene.view.set_scroll_position(PointF::new(0.0, UNDER_THE_BAR));
+        let scrolled = grab(&scene);
+
+        scene.button.core().request_paint();
+        assert!(grab(&scene) == scrolled);
+
+        scene.page.swatch.set(Color::rgb(0xF04020));
+        scene.page.core.request_paint();
+        let changed = grab(&scene);
+        assert!(changed != scrolled);
+        let fresh = self::scene(true);
+        fresh.page.swatch.set(Color::rgb(0xF04020));
+        fresh.view.set_scroll_position(PointF::new(0.0, UNDER_THE_BAR));
+        assert!(changed == grab(&fresh));
+
+        scene.view.set_scroll_position(PointF::new(0.0, UNDER_THE_BAR + 1.0));
+        fresh.view.set_scroll_position(PointF::new(0.0, UNDER_THE_BAR + 1.0));
+        assert!(grab(&scene) == grab(&fresh));
+        assert!(scene.bar.is_some());
+    }
+
+    // A theme change repaints what the content shows under the bar.
+    #[test]
+    fn follows_the_theme() {
+        let scene = scene(true);
+        scene.view.set_scroll_position(PointF::new(0.0, UNDER_THE_BAR));
+        grab(&scene);
+        Theme::set_current(Theme::dark());
+        let dark = grab(&scene);
+        let fresh = self::scene(true);
+        fresh.view.set_scroll_position(PointF::new(0.0, UNDER_THE_BAR));
+        let expected = grab(&fresh);
+        Theme::set_current(Theme::light());
+        assert!(dark == expected);
+    }
+
+    // At rest the bar shows nothing; it fades in over 16 pixels of content
+    // scrolling under it.
+    #[test]
+    fn fades_in_with_the_scroll() {
+        let plain = scene(false);
+        let scene = scene(true);
+        assert!(grab(&scene) == grab(&plain));
+        scene.view.set_scroll_position(PointF::new(0.0, 8.0));
+        plain.view.set_scroll_position(PointF::new(0.0, 8.0));
+        assert!(grab(&scene) != grab(&plain));
+        assert_eq!(scene.bar.as_ref().unwrap().fade(), 0.5);
+    }
+
+    // What the bar adds to a whole-window repaint, at 1.5.
+    #[test]
+    fn frame_cost() {
+        let cost = |scene: &Scene, frames: u32, step: &dyn Fn(u32)| {
+            grab(scene);
+            let start = std::time::Instant::now();
+            for i in 0..frames {
+                step(i);
+                grab(scene);
+            }
+            start.elapsed().as_secs_f64() * 1e3 / f64::from(frames)
+        };
+        let plain = scene(false);
+        plain.view.set_scroll_position(PointF::new(0.0, UNDER_THE_BAR));
+        let page = scene(true);
+        page.view.set_scroll_position(PointF::new(0.0, UNDER_THE_BAR));
+        let without = cost(&plain, 10, &|_| {});
+        let still = cost(&page, 10, &|_| {});
+        let changing = cost(&page, 10, &|i| {
+            page.page.swatch.set(Color::rgb(if i % 2 == 1 { 0xF04020 } else { 0x3080F0 }));
+        });
+        let scrolling = cost(&page, 10, &|i| page.view.set_scroll_position(PointF::new(0.0, UNDER_THE_BAR + f64::from(i))));
+        println!(
+            "header backdrop at 1.5: page {without:.2} ms, with the bar {still:.2} ms still, {changing:.2} ms content \
+             changing, {scrolling:.2} ms scrolling"
+        );
+    }
+}

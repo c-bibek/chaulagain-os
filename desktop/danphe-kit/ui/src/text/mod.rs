@@ -13,6 +13,7 @@
 mod block;
 mod context;
 mod fontconfig;
+pub mod font_file;
 mod freetype;
 pub mod glyph_run;
 pub(crate) mod icu;
@@ -29,6 +30,7 @@ pub use lines::{AdvanceRule, LineGlyphs, LineWrap, PositionedRun, TextGeometry, 
 pub use metrics::{FontFallback, FontFamilyInfo, FontMetrics, FontSpec, font_families};
 pub use layout::{TextFormatRange, TextLayout, system_fixed_font};
 pub use glyph_run::{GlyphCluster, GlyphRenderer, fill_device_rect};
+pub use font_file::{FontFace, FontSample, default_font_face, installed_font_files, read_font_faces, render_font_glyphs};
 
 /// A POSIX locale name ("de_DE.UTF-8", "sr_RS@latin", "zh_CN") as Danphe
 /// names the locale: its language and territory, the territory filled in
