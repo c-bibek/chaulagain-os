@@ -1176,7 +1176,7 @@ impl Menu {
         self.open(&window, placement, from_keyboard, true);
     }
 
-    fn run_about_to_show(&self) {
+    pub(crate) fn run_about_to_show(&self) {
         let handler = self.0.about_to_show.borrow().clone();
         if let Some(handler) = handler {
             handler();

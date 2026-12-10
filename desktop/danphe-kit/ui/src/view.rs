@@ -200,6 +200,15 @@ pub fn new_view<T: View>(make: impl FnOnce(ViewCore) -> T) -> Rc<T> {
     })
 }
 
+/// As [`new_view`], `make` also given the view's own weak reference, for
+/// parts that point back at it.
+pub fn new_view_cyclic<T: View>(make: impl FnOnce(ViewCore, &Weak<T>) -> T) -> Rc<T> {
+    Rc::new_cyclic(|this: &Weak<T>| {
+        let view: Weak<dyn View> = this.clone();
+        make(ViewCore::new(view), this)
+    })
+}
+
 /// A view that only holds and places others, with a layout function.
 pub struct Container {
     core: ViewCore,
@@ -450,6 +459,11 @@ impl ViewCore {
     pub fn set_clips_children(&self, clips: bool) {
         self.clips_children.set(clips);
         self.request_paint();
+    }
+
+    /// Whether the children are clipped to the view's rectangle.
+    pub fn clips_children(&self) -> bool {
+        self.clips_children.get()
     }
 
     pub fn set_child_clip_radius(&self, radius: f64) {

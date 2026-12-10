@@ -57,6 +57,10 @@ pub mod search_field;
 pub mod styled_label;
 pub mod sidebar_divider;
 pub mod list_view;
+pub mod toast;
+pub mod window_tab_bar;
+pub mod shortcut_convention;
+pub mod test_driver;
 
 /// The catalog of the kit's own text (its text menu's rows), whatever the
 /// program's domain.
@@ -95,3 +99,6 @@ pub use search_field::SearchField;
 pub use styled_label::StyledLabel;
 pub use sidebar_divider::SidebarDivider;
 pub use list_view::ListView;
+pub use toast::Toast;
+pub use window_tab_bar::WindowTabBar;
+pub use test_driver::TestDriver;

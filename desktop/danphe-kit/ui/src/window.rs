@@ -30,6 +30,12 @@ use crate::wayland::{SurfaceEvent, SurfaceHandler, WindowStates};
 
 // Presses this close in time and place count up, for double clicks.
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
+
+thread_local! {
+    // Every window made on the thread, for what looks for its dialogs and
+    // popups.
+    static ALL_WINDOWS: RefCell<Vec<Weak<WindowInner>>> = const { RefCell::new(Vec::new()) };
+}
 const DOUBLE_CLICK_DISTANCE: f64 = 4.0;
 // How far a press on a window's header must move to drag the window.
 const WINDOW_DRAG_DISTANCE: f64 = 8.0;
@@ -228,6 +234,8 @@ pub struct WindowInner {
     tool_tip_dismissed: RefCell<Option<Weak<dyn View>>>,
     tool_tip_timer: Cell<Option<danphe_base::event_loop::TimerId>>,
     tool_tip_pinned: Cell<bool>,
+    // Views over the content, such as toasts: each covers the window.
+    overlay: RefCell<Option<Rc<dyn View>>>,
 }
 
 /// A toplevel window. Cheap to clone: clones are the same window.
@@ -308,12 +316,18 @@ impl Window {
             tool_tip_dismissed: RefCell::new(None),
             tool_tip_timer: Cell::new(None),
             tool_tip_pinned: Cell::new(false),
+            overlay: RefCell::new(None),
         });
         // On screen, the scale the window most likely shows at, until the
         // compositor tells it its own, so what it measures first holds.
         if let Some(app) = Application::instance() {
             inner.scale.set(app.connection().expected_scale());
         }
+        ALL_WINDOWS.with(|windows| {
+            let mut windows = windows.borrow_mut();
+            windows.retain(|window| window.strong_count() > 0);
+            windows.push(Rc::downgrade(&inner));
+        });
         let weak = Rc::downgrade(&inner);
         *inner.theme_subscription.borrow_mut() = Some(crate::theme::Theme::changed().connect(move |_| {
             crate::text::lines::clear_subpixel_coverage();
@@ -321,6 +335,9 @@ impl Window {
                 // Font sizes may have changed: everything measures again.
                 if let Some(content) = inner.content.borrow().clone() {
                     content.core().invalidate_tree();
+                }
+                if let Some(overlay) = inner.overlay_view() {
+                    overlay.core().invalidate_tree();
                 }
                 inner.request_paint();
             }
@@ -481,6 +498,28 @@ impl Window {
 
     pub fn content_view(&self) -> Option<Rc<dyn View>> {
         self.0.content.borrow().clone()
+    }
+
+    /// The view over the content, made on first use: each child covers
+    /// the window and places its own views, as toasts do. Only views that
+    /// take the pointer stop it; elsewhere it reaches the content.
+    pub fn overlay(&self) -> Rc<dyn View> {
+        if let Some(overlay) = self.0.overlay_view() {
+            return overlay;
+        }
+        let overlay: Rc<dyn View> = crate::view::new_view(|core| OverlayView { core });
+        overlay.core().set_window(&Rc::downgrade(&self.0));
+        overlay.core().set_geometry(RectF::from_size(self.0.size.get()));
+        overlay.core().request_layout();
+        *self.0.overlay.borrow_mut() = Some(overlay.clone());
+        self.0.request_paint();
+        overlay
+    }
+
+    /// The topmost view at a point of the window, the overlay's first;
+    /// with `input`, the one that takes the pointer there.
+    pub fn view_at(&self, point: PointF, input: bool) -> Option<Rc<dyn View>> {
+        self.0.view_at(point, input)
     }
 
     pub fn show(&self) {
@@ -715,6 +754,20 @@ impl Window {
     }
 
     /// The menu the menu bar shows while this window is active.
+    pub fn main_menu(&self) -> Option<Menu> {
+        self.0.main_menu.borrow().clone()
+    }
+
+    /// The window this one is a dialog of, if any.
+    pub fn transient_parent(&self) -> Option<Window> {
+        self.0.transient_parent.borrow().as_ref().and_then(|(parent, _)| parent.upgrade()).map(Window)
+    }
+
+    /// The thread's windows that are still there, oldest first.
+    pub fn all_windows() -> Vec<Window> {
+        ALL_WINDOWS.with(|windows| windows.borrow().iter().filter_map(Weak::upgrade).map(Window).collect())
+    }
+
     pub fn set_main_menu(&self, menu: Option<&Menu>) {
         *self.0.main_menu.borrow_mut() = menu.cloned();
         self.0.attach_main_menu();
@@ -1022,6 +1075,9 @@ impl WindowInner {
         }
         let mut chain = Vec::new();
         collect(&content, &mut chain);
+        if let Some(overlay) = self.overlay_view() {
+            collect(&overlay, &mut chain);
+        }
         if chain.is_empty() {
             return;
         }
@@ -1113,12 +1169,49 @@ impl WindowInner {
         self.fit_content_height();
         let Some(content) = self.content.borrow().clone() else { return };
         content.core().set_geometry(RectF::from_size(self.size.get()));
+        let overlay = self.overlay_view();
+        if let Some(overlay) = &overlay {
+            overlay.core().set_geometry(RectF::from_size(self.size.get()));
+        }
         // Laying out may ask for more layout; a few rounds settle it.
         for _ in 0..8 {
-            if !view::tree_needs_layout(&content) {
+            let overlay_pending = overlay.as_ref().is_some_and(view::tree_needs_layout);
+            if !view::tree_needs_layout(&content) && !overlay_pending {
                 break;
             }
             view::layout_tree(&content);
+            if let Some(overlay) = &overlay {
+                view::layout_tree(overlay);
+            }
+        }
+    }
+
+    pub(crate) fn overlay_view(&self) -> Option<Rc<dyn View>> {
+        self.overlay.borrow().clone()
+    }
+
+    // The overlay's views first: one that takes the pointer stops it, and
+    // the topmost view there answers; elsewhere the content's.
+    pub(crate) fn view_at(&self, point: PointF, input: bool) -> Option<Rc<dyn View>> {
+        if let Some(overlay) = self.overlay_view() {
+            if let Some(view) = view::view_at(&overlay, point, true) {
+                return if input { Some(view) } else { view::view_at(&overlay, point, false) };
+            }
+        }
+        let content = self.content.borrow().clone()?;
+        view::view_at(&content, point, input)
+    }
+
+    // The content, then the overlay, then the tool tip.
+    pub(crate) fn paint_views(&self, painter: &mut Painter) {
+        let content = self.content.borrow().clone();
+        let Some(content) = content else { return };
+        view::paint_tree(&content, painter);
+        if let Some(overlay) = self.overlay_view() {
+            view::paint_tree(&overlay, painter);
+        }
+        if let Some(tip) = self.tool_tip_view() {
+            view::paint_tree(&tip, painter);
         }
     }
 
@@ -1208,19 +1301,15 @@ impl WindowInner {
         });
         let props = text.surface_props(true);
         let content = self.content.borrow().clone();
-        let tip: Option<Rc<dyn View>> = self.tool_tip.borrow().clone().map(|tip| tip as Rc<dyn View>);
         let mut surface = self.surface.borrow_mut();
         let Some(surface) = surface.as_mut() else { return };
         self.frame_pending.set(true);
         let result = app.gpu().render(surface, width, height, &props, |target| {
             let canvas = target.canvas();
             canvas.clear(skia_safe::Color::from_argb(background.a, background.r, background.g, background.b));
-            if let Some(content) = &content {
+            if content.is_some() {
                 let mut painter = Painter::new(canvas, scale);
-                view::paint_tree(content, &mut painter);
-                if let Some(tip) = &tip {
-                    view::paint_tree(tip, &mut painter);
-                }
+                self.paint_views(&mut painter);
             }
         });
         if let Err(error) = result {
@@ -1317,7 +1406,8 @@ impl WindowInner {
         // The views that track hover under the pointer, innermost first.
         let mut chain = Vec::new();
         if let (Some(content), true) = (&content, inside) {
-            let mut current = view::view_at(content, point, false);
+            let _ = content;
+            let mut current = self.view_at(point, false);
             while let Some(candidate) = current {
                 let core = candidate.core();
                 if core.tracks_hover() && core.is_enabled() && core.local_rect().contains(core.map_from_window(point)) {
@@ -1354,7 +1444,7 @@ impl WindowInner {
         }
 
         let target = match (&content, inside) {
-            (Some(content), true) => view::view_at(content, point, true),
+            (Some(_), true) => self.view_at(point, true),
             _ => None,
         };
         let changed = match (&*self.hovered.borrow(), &target) {
@@ -1379,7 +1469,7 @@ impl WindowInner {
         // The innermost view with a tip under the pointer, while nothing is
         // pressed.
         let mut owner = match (&content, inside && self.pressed.borrow().is_none()) {
-            (Some(content), true) => view::view_at(content, point, false),
+            (Some(_), true) => self.view_at(point, false),
             _ => None,
         };
         while let Some(view) = &owner {
@@ -1480,13 +1570,8 @@ impl WindowInner {
         let mut surface = skia_safe::surfaces::raster(&info, None, Some(&props))?;
         let canvas = surface.canvas();
         canvas.clear(skia_safe::Color::from_argb(background.a, background.r, background.g, background.b));
-        if let Some(content) = self.content.borrow().clone() {
-            let mut painter = Painter::new(canvas, scale);
-            view::paint_tree(&content, &mut painter);
-            if let Some(tip) = self.tool_tip_view() {
-                view::paint_tree(&tip, &mut painter);
-            }
-        }
+        let mut painter = Painter::new(canvas, scale);
+        self.paint_views(&mut painter);
         Some(surface.image_snapshot())
     }
 
@@ -1509,7 +1594,7 @@ impl WindowInner {
         let pressed = self.pressed.borrow().clone();
         let mut current = pressed.or_else(|| {
             let content = self.content.borrow().clone();
-            content.and_then(|content| view::view_at(&content, self.pointer.get(), false))
+            content.and_then(|_| self.view_at(self.pointer.get(), false))
         });
         let mut shape = CursorShape::Default;
         while let Some(view) = current {
@@ -1574,7 +1659,8 @@ impl WindowInner {
         self.press_position.set(point);
         // A second button while one is held goes to the view holding the first.
         let held = self.pressed.borrow().clone();
-        let target = held.clone().or_else(|| view::view_at(&content, point, true));
+        let _ = &content;
+        let target = held.clone().or_else(|| self.view_at(point, true));
         if held.is_none() {
             *self.pressed.borrow_mut() = target.clone();
             self.pressed_button.set(button);
@@ -1632,7 +1718,8 @@ impl WindowInner {
         if event.precise && !event.stop {
             self.interrupt(crate::animation::Interruption::ScrollBegan);
         }
-        let mut current = view::view_at(&content, self.pointer.get(), false);
+        let _ = &content;
+        let mut current = self.view_at(self.pointer.get(), false);
         while let Some(view) = current {
             if view.core().is_enabled() && view.scroll(event) {
                 if event.precise && !event.stop {
@@ -1758,6 +1845,9 @@ impl SurfaceHandler for WindowInner {
                     if let Some(content) = self.content.borrow().clone() {
                         content.core().invalidate_tree();
                     }
+                    if let Some(overlay) = self.overlay_view() {
+                        overlay.core().invalidate_tree();
+                    }
                     self.request_paint();
                 }
             }
@@ -1865,5 +1955,23 @@ mod tests {
         TestInput::set_scale(&window, 1.25);
         TestInput::layout(&window);
         assert_eq!(inner.layouts.get(), inner_before + 1);
+    }
+}
+
+// The window's overlay: every child covers the window and places its own
+// views.
+struct OverlayView {
+    core: crate::view::ViewCore,
+}
+
+impl View for OverlayView {
+    fn core(&self) -> &crate::view::ViewCore {
+        &self.core
+    }
+
+    fn layout(&self) {
+        for child in self.core.children() {
+            child.core().set_geometry(self.core.local_rect());
+        }
     }
 }

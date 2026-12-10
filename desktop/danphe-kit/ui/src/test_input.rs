@@ -11,7 +11,6 @@ use skia_safe as sk;
 use crate::event::{CursorShape, KeyEvent, Modifiers, MouseButton, NO_MODIFIER, ScrollEvent, TextInputEvent};
 use crate::geometry::{PointF, SizeF};
 use crate::painter::Painter;
-use crate::view;
 use crate::wayland::{SurfaceEvent, SurfaceHandler, WindowStates};
 use crate::window::Window;
 
@@ -131,13 +130,8 @@ impl TestInput {
         let mut surface = sk::surfaces::raster_n32_premul((width, height)).expect("a raster surface");
         let background = window.background_color();
         surface.canvas().clear(sk::Color::from_argb(background.a, background.r, background.g, background.b));
-        if let Some(content) = window.content_view() {
-            let mut painter = Painter::new(surface.canvas(), scale);
-            view::paint_tree(&content, &mut painter);
-            if let Some(tip) = window.inner().tool_tip_view() {
-                view::paint_tree(&tip, &mut painter);
-            }
-        }
+        let mut painter = Painter::new(surface.canvas(), scale);
+        window.inner().paint_views(&mut painter);
         surface.image_snapshot()
     }
 
