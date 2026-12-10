@@ -44,6 +44,15 @@ pub mod wayland;
 pub mod window;
 pub mod window_controls;
 pub mod window_header;
+pub mod bitmap;
+pub mod drag;
+mod codecs;
+pub mod color_profile;
+pub mod gif_decoder;
+pub mod image;
+pub mod image_decoder;
+pub mod image_formats;
+pub mod raster_image;
 
 /// The catalog of the kit's own text (its text menu's rows), whatever the
 /// program's domain.
@@ -70,3 +79,4 @@ pub use progress_bar::ProgressBar;
 pub use text_area::TextArea;
 pub use layout::BoxLayout;
 pub use text_field::{EchoMode, TextField};
+pub use bitmap::Bitmap;
