@@ -215,6 +215,24 @@ impl Rect {
     }
 }
 
+/// A width and a height in whole pixels, such as a bitmap's.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Size {
+    pub width: i32,
+    pub height: i32,
+}
+
+impl Size {
+    pub const fn new(width: i32, height: i32) -> Self {
+        Size { width, height }
+    }
+
+    /// No pixels: a side of 0 or less.
+    pub const fn is_empty(self) -> bool {
+        self.width <= 0 || self.height <= 0
+    }
+}
+
 /// Eight bits a channel, not premultiplied.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Color {
