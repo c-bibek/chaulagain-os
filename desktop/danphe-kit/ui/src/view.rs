@@ -212,6 +212,15 @@ pub struct ViewCore {
     needs_layout: Cell<bool>,
     descendant_needs_layout: Cell<bool>,
     text_layout_mode: Cell<Option<crate::text::TextLayoutMode>>,
+    // Drawn through a texture of its own (see `set_layered`), the texture,
+    // and what of the view changed since the last frame: what it shows, or
+    // only how it is composited (opacity, transform, a move).
+    pub(crate) layered: Cell<bool>,
+    pub(crate) opaque_layer: Cell<bool>,
+    pub(crate) keeps_layer_on_resize: Cell<bool>,
+    pub(crate) layer: RefCell<Option<Box<crate::window::compositing::Layer>>>,
+    pub(crate) dirty: Cell<bool>,
+    pub(crate) composite_dirty: Cell<bool>,
 }
 
 /// Makes a view: `make` gets the new view's core and builds the view
@@ -288,6 +297,12 @@ impl ViewCore {
             needs_layout: Cell::new(true),
             descendant_needs_layout: Cell::new(false),
             text_layout_mode: Cell::new(None),
+            layered: Cell::new(false),
+            opaque_layer: Cell::new(false),
+            keeps_layer_on_resize: Cell::new(false),
+            layer: RefCell::new(None),
+            dirty: Cell::new(false),
+            composite_dirty: Cell::new(false),
         }
     }
 
@@ -338,39 +353,43 @@ impl ViewCore {
         self.children.borrow_mut().push(child.clone());
         child.core().needs_layout.set(true);
         self.mark_descendant_layout();
+        // Damaged where it lands, once the frame places it.
+        child.core().invalidate();
         self.request_layout();
-        self.request_paint();
     }
 
     /// Removes `child`; it stays alive while someone holds it.
     pub fn take_child(&self, child: &Rc<dyn View>) {
-        let removed = {
-            let mut children = self.children.borrow_mut();
-            let before = children.len();
-            children.retain(|other| !Rc::ptr_eq(other, child));
-            children.len() != before
-        };
-        if !removed {
+        if !self.children.borrow().iter().any(|other| Rc::ptr_eq(other, child)) {
             return;
         }
+        // Damaged where it was, while it is still in the window.
+        child.core().invalidate();
         if let Some(window) = self.window_inner() {
             window.view_removed(child);
         }
+        self.children.borrow_mut().retain(|other| !Rc::ptr_eq(other, child));
         *child.core().parent.borrow_mut() = no_view();
         child.core().set_window(&Weak::new());
         self.request_layout();
-        self.request_paint();
     }
 
     /// Moves `child` above its siblings.
     pub fn raise_child(&self, child: &Rc<dyn View>) {
+        let index = {
+            let children = self.children.borrow();
+            match children.iter().position(|other| Rc::ptr_eq(other, child)) {
+                Some(index) if index + 1 < children.len() => index,
+                _ => return,
+            }
+        };
+        child.core().invalidate();
         let mut children = self.children.borrow_mut();
-        if let Some(index) = children.iter().position(|other| Rc::ptr_eq(other, child)) {
-            let child = children.remove(index);
-            children.push(child);
-        }
+        let child = children.remove(index);
+        children.push(child);
         drop(children);
-        self.request_paint();
+        // Layouts place children in their order.
+        self.request_layout();
     }
 
     pub(crate) fn set_window(&self, window: &Weak<WindowInner>) {
@@ -391,12 +410,21 @@ impl ViewCore {
     }
 
     pub fn set_geometry(&self, geometry: RectF) {
-        let old = self.geometry.replace(geometry);
+        let old = self.geometry.get();
         if old == geometry {
             return;
         }
-        self.request_paint();
-        if old.size() != geometry.size() {
+        let resized = old.size() != geometry.size();
+        // A texture moved whole device pixels is kept, as is one resized
+        // about its top left that asks for its changes itself.
+        let kept = !resized || (self.keeps_layer_on_resize.get() && geometry.top_left() == old.top_left());
+        if kept && self.needs_layer() {
+            self.invalidate_composite();
+        } else {
+            self.invalidate();
+        }
+        self.geometry.set(geometry);
+        if resized {
             self.needs_layout.set(true);
             if let Some(parent) = self.parent() {
                 parent.core().mark_descendant_layout();
@@ -410,19 +438,21 @@ impl ViewCore {
     }
 
     pub fn set_visible(&self, visible: bool) {
-        if self.visible.replace(visible) == visible {
+        if self.visible.get() == visible {
             return;
         }
+        // Damaged where it is now; a hidden view stays dirty and is damaged
+        // where it shows again.
+        self.invalidate();
+        self.visible.set(visible);
         // Hidden, a view keeps neither the focus nor the pointer.
         if !visible {
             if let (Some(window), Some(view)) = (self.window_inner(), self.view()) {
                 window.view_removed(&view);
             }
         }
-        if let Some(parent) = self.parent() {
-            parent.core().request_layout();
-            parent.core().request_paint();
-        }
+        // Hidden views take no space in layouts.
+        self.request_layout();
         if let Some(window) = self.window_inner() {
             window.hover_maybe_changed();
         }
@@ -468,27 +498,115 @@ impl ViewCore {
         self.opacity.get()
     }
 
+    /// Applies to the view and its children: to each thing they draw, or,
+    /// layered, to their texture as one.
     pub fn set_opacity(&self, opacity: f64) {
-        if self.opacity.replace(opacity) != opacity {
-            self.request_paint();
+        if self.opacity.get() == opacity {
+            return;
         }
+        self.invalidate_composite();
+        self.opacity.set(opacity);
     }
 
     pub fn transform(&self) -> Transform {
         self.transform.get()
     }
 
+    /// Applied as the view and its children are painted and hit; layout
+    /// ignores it. Anything but the identity draws the view through a
+    /// texture, as [`ViewCore::set_layered`] does.
     pub fn set_transform(&self, transform: Transform) {
-        if self.transform.replace(transform) != transform {
-            self.request_paint();
+        if self.transform.get() == transform {
+            return;
+        }
+        self.invalidate_composite();
+        self.transform.set(transform);
+        // Hit testing follows the transform.
+        if let Some(window) = self.window_inner() {
+            window.schedule_layout();
+        }
+    }
+
+    /// Paints the view and its children into a texture of their own, kept
+    /// until they change, so opacity and transform changes cost no repaint.
+    /// Opacity then applies to them as one, and text loses subpixel colour.
+    pub fn set_layered(&self, layered: bool) {
+        if self.layered.get() == layered {
+            return;
+        }
+        self.invalidate_composite();
+        self.layered.set(layered);
+    }
+
+    pub fn is_layered(&self) -> bool {
+        self.layered.get()
+    }
+
+    /// A layered view that paints every pixel of its rect opaquely keeps
+    /// subpixel colour in its text; its texture holds that rect only, so
+    /// nothing it or its children paint reaches outside.
+    pub fn set_opaque_layer(&self, opaque: bool) {
+        if self.opaque_layer.get() == opaque {
+            return;
+        }
+        self.opaque_layer.set(opaque);
+        if let Some(layer) = self.layer.borrow_mut().as_mut() {
+            layer.surface = None;
+        }
+        self.invalidate();
+    }
+
+    pub fn has_opaque_layer(&self) -> bool {
+        self.opaque_layer.get()
+    }
+
+    /// A layered view that asks itself for the parts a change of its size
+    /// changes keeps its texture when it grows or shrinks about its top
+    /// left: only what the new size uncovers is painted then, with whatever
+    /// it asked for. Otherwise a change of size paints it whole.
+    pub fn set_keeps_layer_on_resize(&self, keeps: bool) {
+        self.keeps_layer_on_resize.set(keeps);
+    }
+
+    pub fn keeps_layer_on_resize(&self) -> bool {
+        self.keeps_layer_on_resize.get()
+    }
+
+    /// Moves what the view last painted inside `rect`, in its coordinates,
+    /// by (`dx`, `dy`) and paints only what that uncovers, along with
+    /// whatever was waiting to be painted there, moved with it. A view
+    /// without a layer, or a move that is not whole device pixels, paints
+    /// the rect again.
+    pub fn scroll_painted(&self, rect: RectF, dx: f64, dy: f64) {
+        let scrolled = match (self.window_inner(), self.view()) {
+            (Some(window), Some(view)) if !self.dirty.get() => window.scroll_layer(&view, rect, dx, dy),
+            _ => false,
+        };
+        if !scrolled {
+            self.request_paint_rect(rect);
+        }
+    }
+
+    /// A layered view's backdrop: in each rounded rect, in the view's
+    /// coordinates, what the window composites under the view is blurred
+    /// by `blur` logical pixels and its saturation multiplied before the
+    /// view's texture goes over it. No areas, or no blur, composite the
+    /// texture alone.
+    pub fn set_backdrop(&self, areas: &[BackdropArea], blur: f64, saturation: f64) {
+        let Some(view) = self.view() else { return };
+        if crate::window::compositing::set_backdrop(&view, areas, blur, saturation) {
+            self.invalidate_composite();
         }
     }
 
     /// Clips the children (not the view's own paint) to its rectangle,
     /// rounded by `radius`.
     pub fn set_clips_children(&self, clips: bool) {
+        if self.clips_children.get() == clips {
+            return;
+        }
+        self.invalidate();
         self.clips_children.set(clips);
-        self.request_paint();
     }
 
     /// Whether the children are clipped to the view's rectangle.
@@ -497,8 +615,79 @@ impl ViewCore {
     }
 
     pub fn set_child_clip_radius(&self, radius: f64) {
+        if self.child_clip_radius.get() == radius {
+            return;
+        }
+        self.invalidate();
         self.child_clip_radius.set(radius);
-        self.request_paint();
+    }
+
+    pub fn child_clip_radius(&self) -> f64 {
+        self.child_clip_radius.get()
+    }
+
+    // Drawn through a texture: layered or transformed.
+    pub(crate) fn needs_layer(&self) -> bool {
+        self.layered.get() || !self.transform.get().is_identity()
+    }
+
+    // Drawn from its texture: as last painted, or as it will be.
+    pub(crate) fn is_composited(&self, painted: bool) -> bool {
+        if painted { self.layer.borrow().is_some() } else { self.needs_layer() }
+    }
+
+    /// Before a change: damages where the view and its children are now,
+    /// once until the next frame, which damages where they are then.
+    pub(crate) fn invalidate(&self) {
+        let window = self.window_inner();
+        if let Some(window) = &window {
+            if !self.dirty.get() && !self.composite_dirty.get() {
+                if let Some(view) = self.view() {
+                    window.damage_now(&view);
+                }
+            }
+        }
+        self.dirty.set(true);
+        if let Some(window) = window {
+            window.schedule_frame();
+        }
+    }
+
+    /// As [`ViewCore::invalidate`], but keeps a layer's texture: its
+    /// opacity or transform changed, not what it shows.
+    pub(crate) fn invalidate_composite(&self) {
+        let window = self.window_inner();
+        if let Some(window) = &window {
+            if !self.dirty.get() && !self.composite_dirty.get() {
+                if let Some(view) = self.view() {
+                    window.damage_now(&view);
+                }
+            }
+        }
+        self.composite_dirty.set(true);
+        if let Some(window) = window {
+            window.schedule_frame();
+        }
+    }
+
+    /// Only part of the view, in its coordinates, is painted again: the
+    /// rest of the window keeps what the last frame drew there.
+    pub fn request_paint_rect(&self, rect: RectF) {
+        let Some(window) = self.window_inner() else {
+            self.invalidate();
+            return;
+        };
+        if !self.dirty.get() {
+            if let Some(view) = self.view() {
+                if self.layer.borrow().is_some() {
+                    window.damage_layer(&view, rect);
+                }
+                if !self.composite_dirty.get() {
+                    window.damage_rect(&view, rect);
+                }
+            }
+        }
+        window.schedule_frame();
     }
 
     pub fn set_tracks_hover(&self, tracks: bool) {
@@ -555,9 +744,7 @@ impl ViewCore {
             return;
         }
         *self.layout_hints.borrow_mut() = hints;
-        if let Some(parent) = self.parent() {
-            parent.core().request_layout();
-        }
+        self.request_layout();
     }
 
     pub fn has_focus(&self) -> bool {
@@ -629,6 +816,8 @@ impl ViewCore {
     /// Asks for this view to be laid out again, and those above it to
     /// place it again.
     pub fn request_layout(&self) {
+        // What it measures may change what it shows.
+        self.invalidate();
         self.needs_layout.set(true);
         let mut parent = self.parent();
         while let Some(view) = parent {
@@ -653,10 +842,9 @@ impl ViewCore {
         }
     }
 
+    /// The view and its children are painted again in the next frame.
     pub fn request_paint(&self) {
-        if let Some(window) = self.window_inner() {
-            window.request_paint();
-        }
+        self.invalidate();
     }
 
     /// `point` in the parent's coordinates, in this view's.
