@@ -1,44 +1,65 @@
 // SPDX-FileCopyrightText: 2026 Chaulagain OS
 // SPDX-License-Identifier: BSD-3-Clause
 
-//! Toplevel windows: a content view drawn on the GPU into a compositor
-//! surface, frame by frame as the compositor asks, and the input that
-//! comes to it, routed to the views.
+//! Toplevel windows and their popups: a content view drawn into a surface,
+//! frame by frame as the compositor (or the embedding host) asks, and the
+//! input that comes to it, routed to the views.
+//!
+//! On Wayland a toplevel's surface is made with the window, so what is set
+//! on it before it shows reaches the compositor in the order it was set; a
+//! popup's is made when it shows, once its size is known. A configure is
+//! answered by the next commit with a buffer of the new size.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, Ref, RefCell};
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
 use danphe_base::Signal;
+use danphe_base::event_loop::TimerId;
 
-use crate::application::Application;
+use crate::application::{Application, Platform};
 use crate::colors::{ColorId, ColorProvider, ColorRecipe};
+use crate::embedded_window::{EmbeddedPlatform, Frame};
 use crate::event::{
-    ALT, CONTROL, CursorShape, FocusReason, KeyEvent, Modifiers, MouseButton, PointerEvent, SHIFT, SUPER, ScrollEvent,
-    TextInputEvent,
+    ALT, CONTROL, CursorShape, FocusReason, GestureEvent, GestureType, KeyEvent, Modifiers, MouseButton, PointerDevice,
+    PointerEvent, SHIFT, SUPER, ScrollEvent, TextInputEvent,
 };
-use crate::geometry::{Color, PointF, RectF, SizeF};
-use crate::path::Path;
-use crate::gpu::WindowSurface;
+use crate::geometry::{Color, PointF, Rect, RectF, SizeF};
+use crate::gpu::{Gpu, WindowSurface};
 use crate::keys;
 use crate::menu::Menu;
-use crate::wayland::main_menu::MainMenuMirror;
 use crate::painter::Painter;
+use crate::path::Path;
 use crate::view::{self, View};
+use crate::wayland::main_menu::MainMenuMirror;
 use crate::wayland::toplevel::Toplevel;
-use crate::wayland::{SurfaceEvent, SurfaceHandler, WindowStates};
+use crate::wayland::{Connection, SurfaceEvent, SurfaceHandler, WindowStates};
 
 // Presses this close in time and place count up, for double clicks.
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 
 thread_local! {
-    // Every window made on the thread, for what looks for its dialogs and
-    // popups.
+    // Every window made on the thread, with an application or without, for
+    // what looks for its dialogs and popups.
     static ALL_WINDOWS: RefCell<Vec<Weak<WindowInner>>> = const { RefCell::new(Vec::new()) };
 }
 const DOUBLE_CLICK_DISTANCE: f64 = 4.0;
 // How far a press on a window's header must move to drag the window.
 const WINDOW_DRAG_DISTANCE: f64 = 8.0;
+// How long a held window presents nothing new at most.
+const PRESENTATION_HOLD_LIMIT_NS: u64 = 1_000_000_000;
+// The end of a resize comes before the configure carrying its last size.
+const SAVE_DELAY: Duration = Duration::from_millis(300);
+
+/// Where a window stacks: among ordinary windows, above them, or above the
+/// dock as well.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum WindowLevel {
+    #[default]
+    Normal,
+    Floating,
+    AboveDock,
+}
 
 /// Where a popup hangs from its anchor rect, and the way it grows from
 /// there; the values follow xdg_positioner's anchors and gravities.
@@ -84,6 +105,21 @@ impl Default for PopupPlacement {
             slide: true,
             resize: false,
         }
+    }
+}
+
+/// Where a toplevel opens: next to `rect`, in the compositor's global
+/// logical coordinates, placed as a popup with this anchor and gravity is.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct PlacementAnchor {
+    pub rect: RectF,
+    pub anchor: PopupAnchor,
+    pub gravity: PopupAnchor,
+}
+
+impl Default for PlacementAnchor {
+    fn default() -> Self {
+        PlacementAnchor { rect: RectF::default(), anchor: PopupAnchor::Bottom, gravity: PopupAnchor::Bottom }
     }
 }
 
@@ -141,6 +177,51 @@ impl Default for GlassMaterial {
     }
 }
 
+/// How a blur behind part of a window's fill is blended: the W3C
+/// compositing modes, None for no fill.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+#[repr(u32)]
+pub enum BackdropBlend {
+    #[default]
+    None = 0,
+    Normal,
+    Multiply,
+    Screen,
+    Overlay,
+    Darken,
+    Lighten,
+    ColorDodge,
+    ColorBurn,
+    HardLight,
+    SoftLight,
+    Difference,
+    Exclusion,
+    Hue,
+    Saturation,
+    Color,
+    Luminosity,
+}
+
+/// What a blur behind part of a window lays over the blurred backdrop: a
+/// tint, then a colour blended over that. Straight colours, 0 to 1.
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub struct BackdropFill {
+    pub tint: [f64; 4],
+    pub blend: BackdropBlend,
+    pub color: [f64; 4],
+}
+
+/// How a window's frames went.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct FrameStatistics {
+    /// CLOCK_MONOTONIC.
+    pub first_swap_ns: u64,
+    pub first_presented_ns: u64,
+    pub rendered: u64,
+    pub presented: u64,
+    pub discarded: u64,
+}
+
 struct Shortcut {
     id: u64,
     modifiers: Modifiers,
@@ -148,11 +229,46 @@ struct Shortcut {
     action: Rc<dyn Fn()>,
 }
 
+// Every child of the overlay covers the window and places its own views.
+struct OverlayView {
+    core: crate::view::ViewCore,
+}
+
+impl View for OverlayView {
+    fn core(&self) -> &crate::view::ViewCore {
+        &self.core
+    }
+
+    fn layout(&self) {
+        let rect = self.core.local_rect();
+        for child in self.core.children() {
+            child.core().set_geometry(rect);
+        }
+    }
+
+    fn accepts_pointer(&self) -> bool {
+        false
+    }
+}
+
+// The window's surface on the compositor, and the connection and GPU it
+// lives on: the application's, or a trusted connection's.
+// The GPU goes before the connection whose display it was made on.
+struct WaylandSide {
+    gpu: Rc<Gpu>,
+    connection: Rc<Connection>,
+}
+
 pub struct WindowInner {
     this: Weak<WindowInner>,
+    // On Wayland; none headless and embedded.
+    wayland: Option<WaylandSide>,
+    // On an embedded application.
+    embedded: Option<Rc<EmbeddedPlatform>>,
     toplevel: RefCell<Option<Toplevel>>,
     surface: RefCell<Option<WindowSurface>>,
     content: RefCell<Option<Rc<dyn View>>>,
+    overlay: RefCell<Option<Rc<dyn View>>>,
     title: RefCell<String>,
     size: Cell<SizeF>,
     minimum_size: Cell<SizeF>,
@@ -162,10 +278,23 @@ pub struct WindowInner {
     blur: Cell<Option<(RectF, f64)>>,
     states: Cell<WindowStates>,
     configured: Cell<bool>,
+    // Shown once; hidden since (or not shown yet).
+    shown: Cell<bool>,
     hidden: Cell<bool>,
+    // show() called since the last hide(), whether or not anything could
+    // show it: without a compositor a window stays hidden but is open.
+    show_requested: Cell<bool>,
     frame_pending: Cell<bool>,
+    // The frame callback waited for came with a commit that drew nothing.
+    frame_pending_unchanged: Cell<bool>,
+    // A configure not yet answered by a frame, and whether a frame since
+    // the last frame callback answered one.
+    configure_unanswered: Cell<bool>,
+    configure_answered: Cell<bool>,
+    configure_timer: Cell<Option<TimerId>>,
     needs_paint: Cell<bool>,
     render_scheduled: Cell<bool>,
+    rendering: Cell<bool>,
     keyboard_focus: Cell<bool>,
     pointer: Cell<PointF>,
     pointer_inside: Cell<bool>,
@@ -186,8 +315,12 @@ pub struct WindowInner {
     shortcuts: RefCell<Vec<Shortcut>>,
     next_shortcut: Cell<u64>,
     on_close_requested: RefCell<Option<Rc<dyn Fn()>>>,
+    on_pointer_pressed: RefCell<Option<Rc<dyn Fn(PointF, MouseButton)>>>,
     active_changed: Signal<()>,
     states_changed: Signal<()>,
+    interactive_resize_changed: Signal<()>,
+    work_area_changed: Signal<()>,
+    screen_position_changed: Signal<()>,
     theme_subscription: RefCell<Option<danphe_base::Subscription>>,
     main_menu: RefCell<Option<Menu>>,
     menu_mirror: RefCell<Option<Rc<MainMenuMirror>>>,
@@ -195,12 +328,24 @@ pub struct WindowInner {
     // rhythm, and that rhythm.
     frame_time_ns: Cell<u64>,
     refresh_ns: Cell<u64>,
-    // The view a touchpad gesture goes to until the fingers lift.
+    statistics: Cell<FrameStatistics>,
+    // While held, nothing new is presented; when the hold began.
+    hold_since: Cell<Option<u64>>,
+    prepare_frame_handler: RefCell<Option<Rc<dyn Fn()>>>,
+    full_screen_reveal_handler: RefCell<Option<Rc<dyn Fn(i32, i32)>>>,
+    // The view the current touchpad scroll goes to until the fingers lift,
+    // and the view that took the current pinch, swipe or hold.
     gesture_target: RefCell<Option<Rc<dyn View>>>,
+    gesture_view: RefCell<Option<Rc<dyn View>>>,
+    // What pointer events say they come from, and the touch point that
+    // drives the pointer, the first one down.
+    pointer_device: Cell<PointerDevice>,
+    touch_id: Cell<Option<i32>>,
     // Subpixel text over translucent parts, blended per channel.
     translucent_subpixel: Cell<bool>,
     user_resizable: Cell<bool>,
     fits_content_height: Cell<bool>,
+    fitted_size: Cell<SizeF>,
     transient_parent: RefCell<Option<(Weak<WindowInner>, bool)>>,
     // Active: the compositor's activation, of this window or of one of
     // its family (its dialogs, the window it's a dialog of).
@@ -208,9 +353,6 @@ pub struct WindowInner {
     // Text laid out with advances and line metrics on whole pixels where
     // the scale allows (the default), or unrounded at every scale.
     hinted_text_layout: Cell<bool>,
-    // The window hints asked for, applied once the window shows.
-    skip_taskbar: Cell<Option<bool>>,
-    always_on_top: Cell<Option<bool>>,
     // A popup's parent, its placement and whether it grabs.
     parent: RefCell<Weak<WindowInner>>,
     placement: Cell<PopupPlacement>,
@@ -218,8 +360,26 @@ pub struct WindowInner {
     // Popups keep no keyboard focus of their own: the root window's keys go
     // to the innermost grabbing popup, as the compositor leaves them.
     grabbing_popups: RefCell<Vec<Weak<WindowInner>>>,
+    // Every popup of this window, grabbing or not, oldest first.
+    popups: RefCell<Vec<Weak<WindowInner>>>,
     glass: Cell<Option<GlassMaterial>>,
     blur_shape: RefCell<Path>,
+    subsurface_blur: Cell<(RectF, f64)>,
+    subsurface_blur_shape: RefCell<Path>,
+    subsurface_blur_fill: Cell<BackdropFill>,
+    opacity: Cell<f64>,
+    input_transparent: Cell<bool>,
+    // What was asked of the compositor before the surface came, for one
+    // made again after a hide.
+    skip_taskbar: Cell<Option<bool>>,
+    always_on_top: Cell<Option<bool>>,
+    level: Cell<Option<WindowLevel>>,
+    resize_around_center: Cell<Option<bool>>,
+    restore_id_hint: RefCell<Option<String>>,
+    placement_anchor: Cell<Option<Option<PlacementAnchor>>>,
+    body_shape: RefCell<Option<Path>>,
+    casts_shadow: Cell<Option<bool>>,
+    full_screen_bars: Cell<Option<(i32, bool)>>,
     // The header's mode apart from the theme's, as over a dark picture.
     header_dark_mode: Cell<Option<bool>>,
     // Moves asked of the compositor, counted for tests.
@@ -234,11 +394,28 @@ pub struct WindowInner {
     tool_tip_dismissed: RefCell<Option<Weak<dyn View>>>,
     tool_tip_timer: Cell<Option<danphe_base::event_loop::TimerId>>,
     tool_tip_pinned: Cell<bool>,
-    // Views over the content, such as toasts: each covers the window.
-    overlay: RefCell<Option<Rc<dyn View>>>,
+    // The size the window had before it went maximized, full screen or
+    // tiled, for a configure that leaves the size to the window on the way
+    // back.
+    normal_size: Cell<SizeF>,
+    // The work area's size as the compositor bounds the window, which a
+    // restored size stays inside.
+    bounds: Cell<SizeF>,
+    bounds_applied: Cell<bool>,
+    interactive_resize: Cell<bool>,
+    resized: Cell<bool>,
+    // The id the window's size is kept under, and the save's timer.
+    restore_id: RefCell<String>,
+    save_timer: Cell<Option<TimerId>>,
+    // A desktop window's work area, and where the compositor has the window.
+    work_area: Cell<RectF>,
+    screen_position: Cell<Option<PointF>>,
+    // Headless and embedded: the output's logical size.
+    screen_size: Cell<SizeF>,
 }
 
-/// A toplevel window. Cheap to clone: clones are the same window.
+/// A toplevel window, or a popup of one. Cheap to clone: clones are the
+/// same window.
 #[derive(Clone)]
 pub struct Window(Rc<WindowInner>);
 
@@ -249,12 +426,63 @@ impl Default for Window {
 }
 
 impl Window {
+    /// A toplevel. On Wayland its surface is made at once.
     pub fn new() -> Window {
-        let inner = Rc::new_cyclic(|this| WindowInner {
+        Window::build(None, None)
+    }
+
+    /// A toplevel on another connection than the application's, such as the
+    /// session's trusted one, for the desktop.
+    pub fn new_on(connection: &crate::trusted_connection::TrustedConnection) -> Window {
+        Window::build(None, Some((connection.connection().clone(), connection.gpu().clone())))
+    }
+
+    /// A popup of `parent`. With `grab` it takes the keyboard, and a press
+    /// anywhere else closes it. Its size is the one given to
+    /// [`Window::resize`] before [`Window::show`]. On an embedded
+    /// application it is an embedded window, which the host places and
+    /// draws.
+    pub fn new_popup(parent: &Window, placement: PopupPlacement, grab: bool) -> Window {
+        let window = Window::build(Some((parent, placement, grab)), None);
+        if let Some(platform) = window.0.embedded() {
+            // Drawn by the host, as an embedded window.
+            platform.owned.set(true);
+            window.set_hinted_text_layout(false);
+            window.set_background_color(Some(ColorRecipe::from(Color::new(0, 0, 0, 0))));
+        }
+        window
+    }
+
+    /// [`Window::new_popup`], as the toolkit names it.
+    pub fn create_popup(parent: &Window, placement: PopupPlacement, grab: bool) -> Window {
+        Window::new_popup(parent, placement, grab)
+    }
+
+    fn build(popup: Option<(&Window, PopupPlacement, bool)>, target: Option<(Rc<Connection>, Rc<Gpu>)>) -> Window {
+        let app = Application::instance();
+        let platform = app.as_ref().map(Application::platform);
+        let wayland = match (target, &app) {
+            (Some((connection, gpu)), _) => Some(WaylandSide { connection, gpu }),
+            (None, Some(app)) if platform == Some(Platform::Wayland) => {
+                match (app.try_connection(), app.try_gpu()) {
+                    (Some(connection), Some(gpu)) => Some(WaylandSide { connection, gpu }),
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        let embedded = (platform == Some(Platform::Embedded)).then(|| {
+            let (is_popup, placement, grab) = popup.map(|(_, placement, grab)| (true, placement, grab)).unwrap_or_default();
+            Rc::new(EmbeddedPlatform::new(is_popup, placement, grab))
+        });
+        let inner = Rc::new_cyclic(|this: &Weak<WindowInner>| WindowInner {
             this: this.clone(),
+            wayland,
+            embedded,
             toplevel: RefCell::new(None),
             surface: RefCell::new(None),
             content: RefCell::new(None),
+            overlay: RefCell::new(None),
             title: RefCell::new(String::new()),
             size: Cell::new(SizeF::new(640.0, 480.0)),
             minimum_size: Cell::new(SizeF::default()),
@@ -264,10 +492,17 @@ impl Window {
             blur: Cell::new(None),
             states: Cell::new(WindowStates::default()),
             configured: Cell::new(false),
+            shown: Cell::new(false),
+            show_requested: Cell::new(false),
             hidden: Cell::new(true),
             frame_pending: Cell::new(false),
+            frame_pending_unchanged: Cell::new(false),
+            configure_unanswered: Cell::new(false),
+            configure_answered: Cell::new(false),
+            configure_timer: Cell::new(None),
             needs_paint: Cell::new(true),
             render_scheduled: Cell::new(false),
+            rendering: Cell::new(false),
             keyboard_focus: Cell::new(false),
             pointer: Cell::new(PointF::default()),
             pointer_inside: Cell::new(false),
@@ -286,28 +521,53 @@ impl Window {
             shortcuts: RefCell::new(Vec::new()),
             next_shortcut: Cell::new(1),
             on_close_requested: RefCell::new(None),
+            on_pointer_pressed: RefCell::new(None),
             active_changed: Signal::new(),
             states_changed: Signal::new(),
+            interactive_resize_changed: Signal::new(),
+            work_area_changed: Signal::new(),
+            screen_position_changed: Signal::new(),
             theme_subscription: RefCell::new(None),
             main_menu: RefCell::new(None),
             menu_mirror: RefCell::new(None),
             frame_time_ns: Cell::new(0),
             refresh_ns: Cell::new(16_666_667),
+            statistics: Cell::new(FrameStatistics::default()),
+            hold_since: Cell::new(None),
+            prepare_frame_handler: RefCell::new(None),
+            full_screen_reveal_handler: RefCell::new(None),
             gesture_target: RefCell::new(None),
+            gesture_view: RefCell::new(None),
+            pointer_device: Cell::new(PointerDevice::TouchPad),
+            touch_id: Cell::new(None),
             translucent_subpixel: Cell::new(true),
             user_resizable: Cell::new(true),
             fits_content_height: Cell::new(false),
+            fitted_size: Cell::new(SizeF::default()),
             transient_parent: RefCell::new(None),
             active: Cell::new(false),
             hinted_text_layout: Cell::new(true),
-            skip_taskbar: Cell::new(None),
-            always_on_top: Cell::new(None),
             parent: RefCell::new(Weak::new()),
             placement: Cell::new(PopupPlacement::default()),
             grab: Cell::new(false),
             grabbing_popups: RefCell::new(Vec::new()),
+            popups: RefCell::new(Vec::new()),
             glass: Cell::new(None),
             blur_shape: RefCell::new(Path::new()),
+            subsurface_blur: Cell::new((RectF::default(), 0.0)),
+            subsurface_blur_shape: RefCell::new(Path::new()),
+            subsurface_blur_fill: Cell::new(BackdropFill::default()),
+            opacity: Cell::new(1.0),
+            input_transparent: Cell::new(false),
+            skip_taskbar: Cell::new(None),
+            always_on_top: Cell::new(None),
+            level: Cell::new(None),
+            resize_around_center: Cell::new(None),
+            restore_id_hint: RefCell::new(None),
+            placement_anchor: Cell::new(None),
+            body_shape: RefCell::new(None),
+            casts_shadow: Cell::new(None),
+            full_screen_bars: Cell::new(None),
             header_dark_mode: Cell::new(None),
             move_requests: Cell::new(0),
             foreign_parent: RefCell::new(None),
@@ -316,55 +576,67 @@ impl Window {
             tool_tip_dismissed: RefCell::new(None),
             tool_tip_timer: Cell::new(None),
             tool_tip_pinned: Cell::new(false),
-            overlay: RefCell::new(None),
+            normal_size: Cell::new(SizeF::default()),
+            bounds: Cell::new(SizeF::default()),
+            bounds_applied: Cell::new(false),
+            interactive_resize: Cell::new(false),
+            resized: Cell::new(false),
+            restore_id: RefCell::new(String::new()),
+            save_timer: Cell::new(None),
+            work_area: Cell::new(RectF::default()),
+            screen_position: Cell::new(None),
+            screen_size: Cell::new(SizeF::default()),
         });
-        // On screen, the scale the window most likely shows at, until the
-        // compositor tells it its own, so what it measures first holds.
-        if let Some(app) = Application::instance() {
-            inner.scale.set(app.connection().expected_scale());
+        if let Some((parent, placement, grab)) = popup {
+            let root = &parent.0;
+            *inner.parent.borrow_mut() = Rc::downgrade(root);
+            inner.placement.set(placement);
+            inner.grab.set(grab);
+            root.popups.borrow_mut().push(Rc::downgrade(&inner));
+            if grab {
+                root.grabbing_popups.borrow_mut().push(Rc::downgrade(&inner));
+            }
+            // The keyboard goes where the root's goes, and a popup's text is
+            // drawn as its window's, at its scale until it hears its own.
+            inner.keyboard_focus.set(root.keyboard_focus.get());
+            inner.hinted_text_layout.set(root.hinted_text_layout.get());
+            inner.translucent_subpixel.set(root.translucent_subpixel.get());
+            inner.scale.set(root.scale.get());
+        } else if let Some(side) = &inner.wayland {
+            // On screen, the scale the window most likely shows at, until
+            // the compositor tells it its own, so what it measures first
+            // holds.
+            inner.scale.set(side.connection.expected_scale());
+            let handler: Weak<dyn SurfaceHandler> = Rc::downgrade(&inner) as Weak<WindowInner>;
+            let key = side.connection.register(handler);
+            let toplevel = Toplevel::new(&side.connection, key);
+            if let Some(app) = &app {
+                toplevel.set_app_id(&app.application_id());
+            }
+            *inner.toplevel.borrow_mut() = Some(toplevel);
+            inner.update_main_menu();
+        }
+        if let Some(app) = &app {
+            app.window_made(&inner);
         }
         ALL_WINDOWS.with(|windows| {
             let mut windows = windows.borrow_mut();
             windows.retain(|window| window.strong_count() > 0);
             windows.push(Rc::downgrade(&inner));
         });
+        if popup.is_some() {
+            inner.active.set(inner.family_activated());
+        }
         let weak = Rc::downgrade(&inner);
         *inner.theme_subscription.borrow_mut() = Some(crate::theme::Theme::changed().connect(move |_| {
             crate::text::lines::clear_subpixel_coverage();
             if let Some(inner) = weak.upgrade() {
                 // Font sizes may have changed: everything measures again.
-                if let Some(content) = inner.content.borrow().clone() {
-                    content.core().invalidate_tree();
-                }
-                if let Some(overlay) = inner.overlay_view() {
-                    overlay.core().invalidate_tree();
-                }
+                inner.invalidate_trees();
                 inner.request_paint();
             }
         }));
         Window(inner)
-    }
-
-    /// A popup of `parent`. With `grab` it takes the keyboard, and a press
-    /// anywhere else closes it. Its size is the one given to
-    /// [`Window::resize`] before [`Window::show`].
-    pub fn new_popup(parent: &Window, placement: PopupPlacement, grab: bool) -> Window {
-        let window = Window::new();
-        let (inner, root) = (&window.0, &parent.0);
-        *inner.parent.borrow_mut() = Rc::downgrade(root);
-        inner.placement.set(placement);
-        inner.grab.set(grab);
-        if grab {
-            root.grabbing_popups.borrow_mut().push(Rc::downgrade(inner));
-        }
-        // The keyboard goes where the root's goes, and a popup's text is
-        // drawn as its window's, at its scale until it hears its own.
-        inner.keyboard_focus.set(root.keyboard_focus.get());
-        inner.hinted_text_layout.set(root.hinted_text_layout.get());
-        inner.translucent_subpixel.set(root.translucent_subpixel.get());
-        inner.scale.set(root.scale.get());
-        inner.active.set(root.active.get());
-        window
     }
 
     pub fn is_popup(&self) -> bool {
@@ -376,61 +648,150 @@ impl Window {
         self.0.parent.borrow().upgrade().map(Window)
     }
 
+    /// The window this is a dialog of.
+    pub fn transient_parent(&self) -> Option<Window> {
+        self.0.transient_parent.borrow().as_ref().and_then(|(parent, _)| parent.upgrade()).map(Window)
+    }
+
+    /// The thread's windows that are still there, oldest first.
+    pub fn all_windows() -> Vec<Window> {
+        ALL_WINDOWS.with(|windows| windows.borrow().iter().filter_map(Weak::upgrade).map(Window).collect())
+    }
+
+    /// The topmost view at a point of the window, the overlay's first; with
+    /// `input`, the one that takes the pointer there.
+    pub fn view_at(&self, point: PointF, input: bool) -> Option<Rc<dyn View>> {
+        self.0.view_at(point, input)
+    }
+
     /// A popup placed again by `placement` at its size now, shown or not.
+    /// Resize first to move and resize it at once.
     pub fn set_popup_placement(&self, placement: PopupPlacement) {
+        if !self.is_popup() {
+            return;
+        }
         self.0.placement.set(placement);
-        let Some(app) = Application::instance() else { return };
+        if let Some(platform) = self.0.embedded() {
+            platform.set_placement(&self.0, placement);
+            return;
+        }
         if let Some(popup) = self.0.toplevel.borrow().as_ref() {
             let size = self.0.size.get();
-            popup.reposition(&app.connection(), &placement, size.width.ceil() as i32, size.height.ceil() as i32);
-            app.connection().flush();
+            popup.reposition(&placement, size.width as i32, size.height as i32);
+            popup.connection().flush();
         }
     }
 
     /// Glass instead of the plain blur over the blur rect, or the plain blur
-    /// again without one.
+    /// again without one. Wayland only; applies with the next frame.
     pub fn set_background_glass(&self, material: Option<GlassMaterial>) {
         if self.0.glass.replace(material) == material {
             return;
         }
-        if let (Some(app), Some(shell)) = (Application::instance(), self.0.toplevel.borrow().as_ref()) {
-            shell.set_glass(&app.connection(), material.as_ref());
+        if let Some(shell) = self.0.toplevel.borrow().as_ref() {
+            shell.set_glass(material.as_ref());
         }
-        self.0.request_paint();
+        self.0.schedule_frame();
     }
 
     /// Whether the compositor draws the blur and glass asked for.
     pub fn background_glass_available(&self) -> bool {
-        Application::instance().is_some_and(|app| app.connection().globals().blur.is_some())
+        self.0.wayland.as_ref().is_some_and(|side| side.connection.globals().blur.is_some())
     }
 
-    /// The outline that masks the blur instead of the rounded rect; an empty
-    /// path for none.
+    /// The outline that masks the blur instead of the rounded rect, such as
+    /// a bubble's; an empty path for none. Several subpaths blur several
+    /// areas; the blur rect must cover them.
     pub fn set_background_blur_shape(&self, path: &Path) {
+        if let Some(platform) = self.0.embedded() {
+            *self.0.blur_shape.borrow_mut() = path.clone();
+            platform.set_blur_shape(&self.0, path);
+            self.0.schedule_frame();
+            return;
+        }
         if *self.0.blur_shape.borrow() == *path {
             return;
         }
         *self.0.blur_shape.borrow_mut() = path.clone();
-        if let (Some(app), Some(shell)) = (Application::instance(), self.0.toplevel.borrow().as_ref()) {
-            shell.set_blur_shape(&app.connection(), path);
+        if let Some(shell) = self.0.toplevel.borrow().as_ref() {
+            shell.set_blur_shape(path);
         }
-        self.0.request_paint();
+        // The shape is surface state the next commit carries.
+        self.0.schedule_frame();
+    }
+
+    /// A rounded rect the compositor blurs over the subsurfaces placed below
+    /// the window (a video under translucent content), together with what
+    /// is behind the window; an empty rect for none. Wayland only.
+    pub fn set_subsurface_blur(&self, rect: RectF, radius: f64) {
+        if self.0.subsurface_blur.replace((rect, radius)) == (rect, radius) {
+            return;
+        }
+        if let Some(shell) = self.0.toplevel.borrow().as_ref() {
+            shell.set_subsurface_blur(rect, radius);
+        }
+        self.0.schedule_frame();
+    }
+
+    /// The outline masking that blur instead of its rounded rect; empty for
+    /// none. Wayland only.
+    pub fn set_subsurface_blur_shape(&self, path: &Path) {
+        if *self.0.subsurface_blur_shape.borrow() == *path {
+            return;
+        }
+        *self.0.subsurface_blur_shape.borrow_mut() = path.clone();
+        if let Some(shell) = self.0.toplevel.borrow().as_ref() {
+            shell.set_subsurface_blur_shape(path);
+        }
+        self.0.schedule_frame();
+    }
+
+    /// What that blur lays over what it blurred, before the window's pixels.
+    /// Wayland only.
+    pub fn set_subsurface_blur_fill(&self, fill: BackdropFill) {
+        if self.0.subsurface_blur_fill.replace(fill) == fill {
+            return;
+        }
+        if let Some(shell) = self.0.toplevel.borrow().as_ref() {
+            shell.set_subsurface_blur_fill(&fill);
+        }
+        self.0.schedule_frame();
     }
 
     /// The logical size of the screen the window is on, the whole output;
     /// empty when unknown.
     pub fn screen_size(&self) -> SizeF {
-        let Some(app) = Application::instance() else { return SizeF::default() };
-        let connection = app.connection();
-        if let Some(key) = self.0.toplevel.borrow().as_ref().map(Toplevel::key) {
-            if let Some(size) = connection.surface_output_size(key) {
-                return size;
+        if let Some(side) = &self.0.wayland {
+            if let Some(key) = self.0.toplevel.borrow().as_ref().map(Toplevel::key) {
+                if let Some(size) = side.connection.surface_output_size(key) {
+                    return size;
+                }
+            }
+            if let Some(parent) = self.parent_window() {
+                return parent.screen_size();
+            }
+            return side.connection.primary_output_size();
+        }
+        let size = self.0.screen_size.get();
+        if size.width <= 0.0 {
+            if let Some(parent) = self.parent_window() {
+                return parent.screen_size();
             }
         }
-        if let Some(parent) = self.parent_window() {
-            return parent.screen_size();
-        }
-        connection.primary_output_size()
+        size
+    }
+
+    /// Headless and embedded windows: the output's logical size; popups
+    /// take their parent's while they have none.
+    pub fn set_screen_size(&self, size: SizeF) {
+        self.0.screen_size.set(size);
+    }
+
+    /// The largest size the compositor lets the window take (the work
+    /// area's), else the screen's.
+    pub fn available_size(&self) -> SizeF {
+        let bounds = self.0.bounds.get();
+        if bounds.width > 0.0 && bounds.height > 0.0 { bounds } else { self.screen_size() }
     }
 
     pub(crate) fn from_inner(inner: Rc<WindowInner>) -> Window {
@@ -448,12 +809,22 @@ impl Window {
         }
     }
 
+    /// The size the window asks for when the compositor leaves it the
+    /// choice; whole logical pixels.
     pub fn resize(&self, size: SizeF) {
+        let previous = self.0.size.get();
+        let size = SizeF::new(size.width.round(), size.height.round());
         self.0.size.set(self.0.clamped(size));
         if let Some(content) = self.content_view() {
             content.core().set_geometry(RectF::from_size(self.0.size.get()));
         }
         self.0.request_paint();
+        // An embedded popup's host places it again.
+        if let (true, true, Some(platform)) = (self.0.shown.get(), self.is_popup(), self.0.embedded()) {
+            if previous != self.0.size.get() {
+                platform.repositioned(&self.0);
+            }
+        }
     }
 
     pub fn size(&self) -> SizeF {
@@ -475,20 +846,31 @@ impl Window {
     }
 
     /// The colour the window clears to before its views paint; the theme's
-    /// background without one.
+    /// background without one. A colour with alpha makes the window
+    /// translucent.
     pub fn set_background_color(&self, color: Option<ColorRecipe>) {
         self.0.background.set(color);
         self.0.request_paint();
     }
 
     /// The window's rounded body, which the compositor blurs behind,
-    /// outlines and shadows.
+    /// outlines and shadows; an empty rect for none.
     pub fn set_background_blur(&self, rect: RectF, radius: f64) {
         self.0.blur.set(Some((rect, radius)));
+        if let Some(platform) = self.0.embedded() {
+            platform.set_blur(&self.0, rect, radius);
+        } else if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
+            toplevel.set_blur(rect, radius);
+        }
         self.0.request_paint();
     }
 
     pub fn set_content_view(&self, view: Rc<dyn View>) {
+        self.0.hovered.borrow_mut().take();
+        for hovered in self.0.hover_chain.borrow_mut().drain(..) {
+            hovered.core().hover_tracked.set(false);
+        }
+        self.0.pressed.borrow_mut().take();
         view.core().set_window(&Rc::downgrade(&self.0));
         view.core().set_geometry(RectF::from_size(self.0.size.get()));
         view.core().request_layout();
@@ -500,35 +882,55 @@ impl Window {
         self.0.content.borrow().clone()
     }
 
-    /// The view over the content, made on first use: each child covers
-    /// the window and places its own views, as toasts do. Only views that
-    /// take the pointer stop it; elsewhere it reaches the content.
+    /// Views over the content: each child covers the window and places its
+    /// own views, painted above the content, taking the pointer where one of
+    /// them accepts it and leaving it to the content elsewhere.
     pub fn overlay(&self) -> Rc<dyn View> {
-        if let Some(overlay) = self.0.overlay_view() {
+        if let Some(overlay) = self.0.overlay.borrow().clone() {
             return overlay;
         }
-        let overlay: Rc<dyn View> = crate::view::new_view(|core| OverlayView { core });
+        let overlay: Rc<dyn View> = view::new_view(|core| OverlayView { core });
         overlay.core().set_window(&Rc::downgrade(&self.0));
         overlay.core().set_geometry(RectF::from_size(self.0.size.get()));
-        overlay.core().request_layout();
         *self.0.overlay.borrow_mut() = Some(overlay.clone());
         self.0.request_paint();
         overlay
     }
 
-    /// The topmost view at a point of the window, the overlay's first;
-    /// with `input`, the one that takes the pointer there.
-    pub fn view_at(&self, point: PointF, input: bool) -> Option<Rc<dyn View>> {
-        self.0.view_at(point, input)
-    }
-
     pub fn show(&self) {
         let inner = &self.0;
+        inner.show_requested.set(true);
         if !inner.hidden.replace(false) {
             return;
         }
-        let Some(app) = Application::instance() else { return };
-        let connection = app.connection();
+        let first = !inner.shown.replace(true);
+        let Some(app) = Application::instance() else {
+            inner.hidden.set(true);
+            inner.shown.set(!first);
+            return;
+        };
+        if let Some(platform) = inner.embedded() {
+            // Its popups go back to the parent's grabbing list when mapped
+            // again; the host hears of it once it is sized.
+            if let Some(parent) = inner.parent.borrow().upgrade() {
+                if inner.grab.get() && !parent.grabbing_popups.borrow().iter().any(|p| std::ptr::eq(p.as_ptr(), Rc::as_ptr(inner))) {
+                    parent.grabbing_popups.borrow_mut().push(Rc::downgrade(inner));
+                }
+            }
+            if first {
+                inner.fit_content_height();
+            }
+            let size = inner.size.get();
+            inner.handle_configure(size.width.ceil() as i32, size.height.ceil() as i32, inner.states.get());
+            platform.shown(inner);
+            app.window_shown(inner);
+            return;
+        }
+        let Some(side) = &inner.wayland else {
+            inner.hidden.set(true);
+            return;
+        };
+        let connection = side.connection.clone();
         if let Some(parent) = inner.parent.borrow().upgrade() {
             if inner.grab.get() && !parent.grabbing_popups.borrow().iter().any(|p| std::ptr::eq(p.as_ptr(), Rc::as_ptr(inner))) {
                 parent.grabbing_popups.borrow_mut().push(Rc::downgrade(inner));
@@ -551,11 +953,29 @@ impl Window {
                 size.height.ceil() as i32,
                 grab,
             );
-            if let Some(glass) = inner.glass.get() {
-                popup.set_glass(&connection, Some(&glass));
-            }
+            let (rect, radius) = inner.blur.get().unwrap_or_default();
+            popup.set_blur(rect, radius);
             if !inner.blur_shape.borrow().is_empty() {
-                popup.set_blur_shape(&connection, &inner.blur_shape.borrow());
+                popup.set_blur_shape(&inner.blur_shape.borrow());
+            }
+            let (rect, radius) = inner.subsurface_blur.get();
+            if rect.width > 0.0 && rect.height > 0.0 {
+                popup.set_subsurface_blur(rect, radius);
+            }
+            if !inner.subsurface_blur_shape.borrow().is_empty() {
+                popup.set_subsurface_blur_shape(&inner.subsurface_blur_shape.borrow());
+            }
+            if inner.subsurface_blur_fill.get().blend != BackdropBlend::None {
+                popup.set_subsurface_blur_fill(&inner.subsurface_blur_fill.get());
+            }
+            if let Some(glass) = inner.glass.get() {
+                popup.set_glass(Some(&glass));
+            }
+            if inner.opacity.get() < 1.0 {
+                popup.set_opacity(inner.opacity.get());
+            }
+            if inner.input_transparent.get() {
+                popup.set_input_transparent(true);
             }
             popup.map();
             *inner.toplevel.borrow_mut() = Some(popup);
@@ -564,64 +984,52 @@ impl Window {
             connection.flush();
             return;
         }
-        let handler: Weak<dyn SurfaceHandler> = Rc::downgrade(inner) as Weak<WindowInner>;
-        let key = connection.register(handler);
-        let toplevel = Toplevel::new(&connection, key);
-        toplevel.set_app_id(&app.application_id());
-        toplevel.set_title(&inner.title.borrow());
-        if let Some(skip) = inner.skip_taskbar.get() {
-            toplevel.set_skip_taskbar(&connection, skip);
+        // Shown again after a hide: a new surface, told again what the old
+        // one was.
+        if inner.toplevel.borrow().is_none() {
+            inner.make_surface_again(&app, &connection);
         }
-        if let Some(on_top) = inner.always_on_top.get() {
-            toplevel.set_always_on_top(&connection, on_top);
+        if first {
+            inner.restore_size();
         }
         inner.fit_content_height();
-        let (min, max) = (inner.minimum_size.get(), inner.maximum_size.get());
-        toplevel.set_minimum_size(min.width.ceil() as i32, min.height.ceil() as i32);
-        toplevel.set_maximum_size(max.width.floor() as i32, max.height.floor() as i32);
-        if !inner.user_resizable.get() {
-            toplevel.set_server_resize(&connection, false);
+        if let Some(toplevel) = inner.toplevel.borrow().as_ref() {
+            toplevel.map();
         }
-        if let Some(glass) = inner.glass.get() {
-            toplevel.set_glass(&connection, Some(&glass));
-        }
-        if !inner.blur_shape.borrow().is_empty() {
-            toplevel.set_blur_shape(&connection, &inner.blur_shape.borrow());
-        }
-        let mut toplevel = toplevel;
-        let parent = inner.transient_parent.borrow().clone();
-        if let Some((parent, modal)) = parent {
-            if let Some(parent) = parent.upgrade() {
-                toplevel.set_parent(&connection, parent.toplevel.borrow().as_ref(), modal);
-            }
-        }
-        if let Some((handle, modal)) = inner.foreign_parent.borrow().clone() {
-            toplevel.set_foreign_parent(&connection, &handle, modal);
-        }
-        toplevel.map();
-        *inner.toplevel.borrow_mut() = Some(toplevel);
-        inner.attach_main_menu();
         inner.configured.set(false);
         app.window_shown(inner);
+        // A modal dialog takes the pointer from its parent, which it blocks.
+        let parent = inner.transient_parent.borrow().clone();
+        if let Some((parent, true)) = parent {
+            if let Some(parent) = parent.upgrade() {
+                if parent.pointer_inside.get() {
+                    parent.pointer_leave();
+                }
+            }
+        }
         connection.flush();
     }
 
+    /// Off screen at once: the window's surface goes (an embedded window's
+    /// host stops drawing it), and [`Window::show`] maps it again.
     pub fn hide(&self) {
         self.0.hide();
     }
 
-    /// Whether the person can resize the window by its edges; they can at first.
+    /// Whether the person can resize the window by its edges (the
+    /// default); off, the compositor offers no resize edges or cursors.
     pub fn set_user_resizable(&self, resizable: bool) {
         self.0.user_resizable.set(resizable);
-        if let (Some(app), Some(toplevel)) = (Application::instance(), self.0.toplevel.borrow().as_ref()) {
-            toplevel.set_server_resize(&app.connection(), resizable);
+        if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
+            toplevel.set_server_resize(resizable);
         }
     }
 
-    /// Keeps the window as tall as its content is at its width, and that
-    /// size fixed.
+    /// Keeps the window as tall as its content is at its width, measured
+    /// at the window's scale, and that size fixed.
     pub fn set_fits_content_height(&self, fits: bool) {
         self.0.fits_content_height.set(fits);
+        self.0.fitted_size.set(SizeF::default());
         self.0.request_paint();
     }
 
@@ -632,9 +1040,7 @@ impl Window {
         if self.0.hinted_text_layout.replace(hinted) == hinted {
             return;
         }
-        if let Some(content) = self.content_view() {
-            content.core().invalidate_tree();
-        }
+        self.0.invalidate_trees();
         self.0.request_paint();
     }
 
@@ -645,25 +1051,209 @@ impl Window {
     /// Kept out of the dock and the window switcher, as tool windows are.
     pub fn set_skip_taskbar(&self, skip: bool) {
         self.0.skip_taskbar.set(Some(skip));
-        if let (Some(app), Some(toplevel)) = (Application::instance(), self.0.toplevel.borrow().as_ref()) {
-            toplevel.set_skip_taskbar(&app.connection(), skip);
+        if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
+            toplevel.set_skip_taskbar(skip);
         }
     }
 
     /// Above ordinary windows.
     pub fn set_always_on_top(&self, on_top: bool) {
         self.0.always_on_top.set(Some(on_top));
-        if let (Some(app), Some(toplevel)) = (Application::instance(), self.0.toplevel.borrow().as_ref()) {
-            toplevel.set_always_on_top(&app.connection(), on_top);
+        if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
+            toplevel.set_always_on_top(on_top);
         }
+    }
+
+    /// A window above the dock may also reach over the area the dock keeps.
+    pub fn set_level(&self, level: WindowLevel) {
+        self.0.level.set(Some(level));
+        if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
+            toplevel.set_level(level);
+        }
+    }
+
+    /// A size the window picks itself keeps its centre where it was,
+    /// instead of its top left corner.
+    pub fn set_resize_around_center(&self, around_center: bool) {
+        self.0.resize_around_center.set(Some(around_center));
+        if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
+            toplevel.set_resize_around_center(around_center);
+        }
+    }
+
+    /// The compositor reopens the window where the last window of this
+    /// application with the same id was closed. Before show().
+    pub fn set_restore_id(&self, id: &str) {
+        *self.0.restore_id_hint.borrow_mut() = Some(id.to_owned());
+        if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
+            toplevel.set_restore_id(id);
+        }
+    }
+
+    /// Opens next to a rectangle on the screen that came from the
+    /// compositor, each time it is shown; the compositor keeps it inside
+    /// the work area. Before show(). Unset by default.
+    pub fn set_placement_anchor(&self, anchor: Option<PlacementAnchor>) {
+        self.0.placement_anchor.set(Some(anchor));
+        if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
+            toplevel.set_placement_anchor(anchor.as_ref());
+        }
+    }
+
+    /// The outline a window draws its body in, inside a transparent window,
+    /// such as a bubble with an arrow; window coordinates, empty for the
+    /// window's rectangle. At once.
+    pub fn set_body_shape(&self, path: &Path) {
+        *self.0.body_shape.borrow_mut() = Some(path.clone());
+        if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
+            toplevel.set_body_shape(path);
+        }
+    }
+
+    /// Whether the compositor casts the window's shadow (the default). At
+    /// once.
+    pub fn set_casts_shadow(&self, casts_shadow: bool) {
+        self.0.casts_shadow.set(Some(casts_shadow));
+        if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
+            toplevel.set_casts_shadow(casts_shadow);
+        }
+    }
+
+    /// The whole window, frame and shadow included, at this opacity from 0
+    /// to 1. At 0 it is unseen but still takes the pointer. At once.
+    pub fn set_opacity(&self, opacity: f64) {
+        self.0.opacity.set(opacity);
+        if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
+            toplevel.set_opacity(opacity);
+        }
+    }
+
+    /// Whether the pointer passes through the window to what is below it.
+    /// With the next frame.
+    pub fn set_input_transparent(&self, transparent: bool) {
+        self.0.input_transparent.set(transparent);
+        if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
+            toplevel.set_input_transparent(transparent);
+        }
+        self.0.schedule_frame();
+    }
+
+    /// While full screen: the bars the window draws along its top, `height`
+    /// logical pixels tall; with `push` the compositor moves the whole
+    /// window down under the panel. At once.
+    pub fn set_full_screen_bars(&self, height: i32, push: bool) {
+        self.0.full_screen_bars.set(Some((height, push)));
+        if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
+            toplevel.set_full_screen_bars(height, push);
+        }
+    }
+
+    /// While full screen: called as the panel along the top of the screen
+    /// starts to slide over the window, reaching `offset` logical pixels
+    /// into it, or away when 0; the slide takes the milliseconds given.
+    pub fn set_full_screen_reveal_handler(&self, handler: impl Fn(i32, i32) + 'static) {
+        *self.0.full_screen_reveal_handler.borrow_mut() = Some(Rc::new(handler));
+    }
+
+    /// Called for every frame the window renders, after its frame clients
+    /// ticked and before it lays out.
+    pub fn set_prepare_frame_handler(&self, handler: impl Fn() + 'static) {
+        *self.0.prepare_frame_handler.borrow_mut() = Some(Rc::new(handler));
+    }
+
+    /// While held, the window presents nothing new, so a change made in
+    /// steps shows in one frame. A hold lapses after a second; releasing it
+    /// draws what changed meanwhile.
+    pub fn hold_presentation(&self) {
+        if self.0.hold_since.get().is_none() {
+            self.0.hold_since.set(Some(crate::animation::monotonic_ns()));
+        }
+    }
+
+    pub fn release_presentation(&self) {
+        if self.0.hold_since.take().is_some() {
+            self.0.schedule_frame();
+        }
+    }
+
+    /// Puts the window's top left at a point in the compositor's global
+    /// logical coordinates: before show() it opens there, afterwards it
+    /// moves there. False where the compositor places windows itself.
+    pub fn set_screen_position(&self, position: PointF) -> bool {
+        self.0.toplevel.borrow().as_ref().is_some_and(|toplevel| toplevel.set_screen_position(position))
+    }
+
+    /// Where the window's top left is on the screen, where the compositor
+    /// tells.
+    pub fn screen_position(&self) -> Option<PointF> {
+        self.0.screen_position.get()
+    }
+
+    /// After [`Window::screen_position`] changed.
+    pub fn screen_position_changed(&self) -> &Signal<()> {
+        &self.0.screen_position_changed
+    }
+
+    /// On a trusted connection: the desktop role on the output (its
+    /// wl_output name), normal focus; before show(). False without the
+    /// shell interface.
+    pub fn set_desktop_role(&self, output_name: &str) -> bool {
+        self.0.toplevel.borrow().as_ref().is_some_and(|toplevel| toplevel.set_desktop(output_name))
+    }
+
+    /// Moves a desktop window to another output.
+    pub fn set_desktop_output(&self, output_name: &str) {
+        if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
+            toplevel.set_shell_output(output_name);
+        }
+    }
+
+    /// Gives a desktop window the keyboard, as the shell's activate.
+    pub fn activate_desktop(&self) {
+        if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
+            toplevel.activate_shell_surface();
+            toplevel.connection().flush();
+        }
+    }
+
+    /// A desktop window's work area, in its coordinates: the output less
+    /// the panels and reserved edges. Empty until the compositor tells.
+    pub fn work_area(&self) -> RectF {
+        self.0.work_area.get()
+    }
+
+    pub fn work_area_changed(&self) -> &Signal<()> {
+        &self.0.work_area_changed
+    }
+
+    /// Opens at the size the person last left a window of this id at, and
+    /// maximized when it was left maximized. Kept in
+    /// ~/.config/danphe/<name>.conf; windows of one id share it. Before
+    /// show().
+    pub fn set_restores_size(&self, window_id: &str) {
+        *self.0.restore_id.borrow_mut() = window_id.to_owned();
+    }
+
+    /// The person is dragging an edge of the window.
+    pub fn is_interactively_resized(&self) -> bool {
+        self.0.interactive_resize.get()
+    }
+
+    /// When a drag of the window's edge starts and when it ends.
+    pub fn interactive_resize_changed(&self) -> &Signal<()> {
+        &self.0.interactive_resize_changed
     }
 
     /// Asks the compositor to focus the window and raise it, through
     /// xdg-activation, with the last input.
     pub fn activate(&self) {
+        if let Some(platform) = self.0.embedded() {
+            platform.activate(&self.0);
+            return;
+        }
         let Some(app) = Application::instance() else { return };
-        if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
-            app.connection().activate(toplevel.surface(), &app.application_id());
+        if let (Some(side), Some(toplevel)) = (&self.0.wayland, self.0.toplevel.borrow().as_ref()) {
+            side.connection.activate(toplevel.surface(), &app.application_id());
         }
     }
 
@@ -675,9 +1265,8 @@ impl Window {
             self.activate();
             return;
         }
-        let Some(app) = Application::instance() else { return };
-        if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
-            app.connection().activate_with_token(toplevel.surface(), token);
+        if let (Some(side), Some(toplevel)) = (&self.0.wayland, self.0.toplevel.borrow().as_ref()) {
+            side.connection.activate_with_token(toplevel.surface(), token);
         }
     }
 
@@ -685,12 +1274,28 @@ impl Window {
     /// to activate its window with, from the last input on this window;
     /// `done` gets it, empty when there is none to be had.
     pub fn request_activation_token(&self, done: impl FnOnce(String) + 'static) {
-        let Some(app) = Application::instance() else {
+        let Some(side) = &self.0.wayland else {
             done(String::new());
             return;
         };
         let surface = self.0.toplevel.borrow().as_ref().map(|toplevel| toplevel.surface().clone());
-        app.connection().request_activation_token(surface.as_ref(), Box::new(done));
+        side.connection.request_activation_token(surface.as_ref(), Box::new(done));
+    }
+
+    /// The window's identifier for another process's dialog to be parented
+    /// to, as portals take it: "wayland:<handle>" through xdg-foreign, or
+    /// empty when the window cannot be exported.
+    pub fn export_handle(&self, done: impl FnOnce(String) + 'static) {
+        let toplevel = self.0.toplevel.borrow();
+        match (&self.0.wayland, toplevel.as_ref(), self.is_popup()) {
+            (Some(side), Some(toplevel), false) => {
+                side.connection.export_toplevel(toplevel.key(), toplevel.surface(), Box::new(done));
+            }
+            _ => {
+                drop(toplevel);
+                done(String::new());
+            }
+        }
     }
 
     /// Makes the window a dialog of another program's window, by the handle
@@ -698,9 +1303,9 @@ impl Window {
     /// through xdg-foreign; an empty handle unsets it.
     pub fn set_transient_for_foreign(&self, handle: &str, modal: bool) {
         *self.0.foreign_parent.borrow_mut() = Some((handle.to_owned(), modal));
-        if let (Some(app), Some(toplevel)) = (Application::instance(), self.0.toplevel.borrow_mut().as_mut()) {
-            toplevel.set_foreign_parent(&app.connection(), handle, modal);
-            app.connection().flush();
+        if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
+            toplevel.set_foreign_parent(handle, modal);
+            toplevel.connection().flush();
         }
     }
 
@@ -747,44 +1352,51 @@ impl Window {
         self.0.keyboard_focus.get()
     }
 
-    /// Makes the window a dialog of `parent`, kept above it; a modal one
-    /// blocks it. Applies when the window shows.
+    /// Makes the window a dialog of `parent`, kept above it and opened over
+    /// it; a modal one blocks it.
     pub fn set_transient_parent(&self, parent: Option<&Window>, modal: bool) {
         *self.0.transient_parent.borrow_mut() = parent.map(|parent| (Rc::downgrade(&parent.0), modal));
+        if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
+            let parent_toplevel = parent.map(|parent| parent.0.toplevel.borrow());
+            toplevel.set_parent(parent_toplevel.as_ref().and_then(|shell| shell.as_ref()), modal);
+        }
+        self.0.update_main_menu();
+        self.0.active.set(self.0.family_activated());
+        // Opened over the parent, it most likely shows at the parent's scale.
+        if let (Some(parent), false) = (parent, self.0.configured.get()) {
+            self.0.scale_changed(parent.0.scale.get());
+        }
     }
 
-    /// The menu the menu bar shows while this window is active.
-    pub fn main_menu(&self) -> Option<Menu> {
-        self.0.main_menu.borrow().clone()
-    }
-
-    /// The window this one is a dialog of, if any.
-    pub fn transient_parent(&self) -> Option<Window> {
-        self.0.transient_parent.borrow().as_ref().and_then(|(parent, _)| parent.upgrade()).map(Window)
-    }
-
-    /// The thread's windows that are still there, oldest first.
-    pub fn all_windows() -> Vec<Window> {
-        ALL_WINDOWS.with(|windows| windows.borrow().iter().filter_map(Weak::upgrade).map(Window).collect())
-    }
-
+    /// The menu the menu bar shows while this window is active, in place
+    /// of its dialog parent's or the application's; none goes back to those.
     pub fn set_main_menu(&self, menu: Option<&Menu>) {
         *self.0.main_menu.borrow_mut() = menu.cloned();
-        self.0.attach_main_menu();
+        self.0.update_main_menu();
+    }
+
+    /// The window's own main menu, else its dialog parent's, else the
+    /// application's; none for a popup.
+    pub fn main_menu(&self) -> Option<Menu> {
+        self.0.effective_main_menu()
     }
 
     /// Hides all the application's windows, as its menu's Hide does.
     pub fn hide_application(&self) {
-        let Some(app) = Application::instance() else { return };
-        let connection = app.connection();
-        if let (Some(hints), Some(toplevel)) = (&connection.globals().window_hints, self.0.toplevel.borrow().as_ref()) {
-            hints.hide_application(toplevel.surface());
-            connection.flush();
+        if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
+            toplevel.hide_application();
+            toplevel.connection().flush();
         }
     }
 
     pub fn is_hidden(&self) -> bool {
         self.0.hidden.get()
+    }
+
+    /// Shown and not hidden since, as a program sees it: also without a
+    /// compositor, where nothing maps, as for tests.
+    pub fn is_open(&self) -> bool {
+        self.0.show_requested.get()
     }
 
     /// Whether this window, or a dialog of it or the window it's a dialog
@@ -811,6 +1423,12 @@ impl Window {
         *self.0.on_close_requested.borrow_mut() = Some(Rc::new(handler));
     }
 
+    /// Every press in the window, in its logical coordinates, before a view
+    /// gets it; for closing what the pointer pressed outside of.
+    pub fn set_on_pointer_pressed(&self, handler: impl Fn(PointF, MouseButton) + 'static) {
+        *self.0.on_pointer_pressed.borrow_mut() = Some(Rc::new(handler));
+    }
+
     /// Runs `action` for the key with exactly these modifiers, when no view
     /// takes it first.
     pub fn add_shortcut(&self, modifiers: Modifiers, key: u32, action: impl Fn() + 'static) -> u64 {
@@ -832,6 +1450,14 @@ impl Window {
         self.0.scale.get()
     }
 
+    /// Headless and embedded windows only; on screen the compositor sets
+    /// the scale.
+    pub fn set_scale(&self, scale: f64) {
+        if self.0.wayland.is_none() {
+            self.0.scale_changed(scale);
+        }
+    }
+
     /// Whether text over translucent parts stays subpixel, blended per
     /// channel; on at first, off for glass.
     pub fn set_translucent_subpixel_text(&self, subpixel: bool) {
@@ -846,8 +1472,27 @@ impl Window {
     }
 
     pub fn set_maximized(&self, maximized: bool) {
+        if self.0.wayland.is_none() && self.0.embedded.is_none() {
+            // Headless, as a compositor that grants it would answer.
+            let mut states = self.0.states.get();
+            states.maximized = maximized;
+            self.0.handle_configure(0, 0, states);
+            return;
+        }
         if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
             toplevel.set_maximized(maximized);
+        }
+    }
+
+    pub fn set_full_screen(&self, full_screen: bool) {
+        if self.0.wayland.is_none() && self.0.embedded.is_none() {
+            let mut states = self.0.states.get();
+            states.fullscreen = full_screen;
+            self.0.handle_configure(0, 0, states);
+            return;
+        }
+        if let Some(toplevel) = self.0.toplevel.borrow().as_ref() {
+            toplevel.set_full_screen(full_screen);
         }
     }
 
@@ -865,6 +1510,8 @@ impl Window {
         self.0.request_paint();
     }
 
+    /// Every view lays out again, keeping its measurements: for state that
+    /// views read as they lay out, such as whether the window is active.
     pub fn request_layout(&self) {
         self.0.schedule_layout();
     }
@@ -874,13 +1521,170 @@ impl Window {
         self.0.background_color()
     }
 
+    /// Where the pointer is in the window, while it is inside.
+    pub fn pointer_inside(&self) -> bool {
+        self.0.pointer_inside.get()
+    }
+
+    pub fn pointer_position(&self) -> PointF {
+        self.0.pointer.get()
+    }
+
+    /// While a frame is drawn: its time (CLOCK_MONOTONIC); the time between
+    /// the output's refreshes.
+    pub fn frame_time_ns(&self) -> u64 {
+        self.0.frame_time_ns.get()
+    }
+
+    pub fn refresh_ns(&self) -> u64 {
+        self.0.refresh_ns.get()
+    }
+
+    pub fn is_rendering(&self) -> bool {
+        self.0.rendering.get()
+    }
+
+    pub fn frame_statistics(&self) -> FrameStatistics {
+        self.0.statistics.get()
+    }
+
+    /// Every view with its logical and device geometry, one per line.
+    pub fn layout_dump(&self) -> String {
+        let mut dump = String::new();
+        let scale = self.0.scale.get();
+        fn walk(view: &Rc<dyn View>, origin: PointF, depth: usize, scale: f64, dump: &mut String) {
+            let core = view.core();
+            let geometry = core.geometry();
+            let position = PointF::new(origin.x + geometry.x, origin.y + geometry.y);
+            let device = |logical: f64| (logical * scale).round() as i64;
+            let (left, top) = (device(position.x), device(position.y));
+            let name = core.name();
+            let type_name = std::any::type_name_of_val(&**view).rsplit("::").next().unwrap_or("View").to_owned();
+            dump.push_str(&format!(
+                "{:indent$}{}{} logical {} {} {} {} device {} {} {} {}{}\n",
+                "",
+                type_name,
+                if name.is_empty() { String::new() } else { format!(" \"{name}\"") },
+                geometry.x,
+                geometry.y,
+                geometry.width,
+                geometry.height,
+                left,
+                top,
+                device(position.x + geometry.width) - left,
+                device(position.y + geometry.height) - top,
+                if core.is_visible() { "" } else { " hidden" },
+                indent = depth * 2
+            ));
+            for child in core.children() {
+                walk(&child, position, depth + 1, scale, dump);
+            }
+        }
+        if let Some(content) = self.content_view() {
+            walk(&content, PointF::default(), 0, scale, &mut dump);
+        }
+        dump
+    }
+
     pub fn same(&self, other: &Window) -> bool {
         Rc::ptr_eq(&self.0, &other.0)
     }
 }
 
 impl WindowInner {
-    // The window its dialog parents lead to.
+    pub(crate) fn embedded(&self) -> Option<Rc<EmbeddedPlatform>> {
+        self.embedded.clone()
+    }
+
+    fn connection(&self) -> Option<&Rc<Connection>> {
+        self.wayland.as_ref().map(|side| &side.connection)
+    }
+
+    fn invalidate_trees(&self) {
+        if let Some(content) = self.content.borrow().clone() {
+            content.core().invalidate_tree();
+        }
+        if let Some(overlay) = self.overlay.borrow().clone() {
+            overlay.core().invalidate_tree();
+        }
+    }
+
+    // A new surface for a window shown again after a hide, told again what
+    // the old one was.
+    fn make_surface_again(&self, app: &Application, connection: &Rc<Connection>) {
+        let Some(this) = self.this.upgrade() else { return };
+        let handler: Weak<dyn SurfaceHandler> = Rc::downgrade(&this) as Weak<WindowInner>;
+        let key = connection.register(handler);
+        let toplevel = Toplevel::new(connection, key);
+        toplevel.set_app_id(&app.application_id());
+        toplevel.set_title(&self.title.borrow());
+        if let Some(skip) = self.skip_taskbar.get() {
+            toplevel.set_skip_taskbar(skip);
+        }
+        if let Some(on_top) = self.always_on_top.get() {
+            toplevel.set_always_on_top(on_top);
+        }
+        if let Some(level) = self.level.get() {
+            toplevel.set_level(level);
+        }
+        if let Some(around_center) = self.resize_around_center.get() {
+            toplevel.set_resize_around_center(around_center);
+        }
+        if let Some(id) = self.restore_id_hint.borrow().as_ref() {
+            toplevel.set_restore_id(id);
+        }
+        if let Some(anchor) = self.placement_anchor.get() {
+            toplevel.set_placement_anchor(anchor.as_ref());
+        }
+        if let Some(shape) = self.body_shape.borrow().as_ref() {
+            toplevel.set_body_shape(shape);
+        }
+        if let Some(casts) = self.casts_shadow.get() {
+            toplevel.set_casts_shadow(casts);
+        }
+        if self.opacity.get() < 1.0 {
+            toplevel.set_opacity(self.opacity.get());
+        }
+        if self.input_transparent.get() {
+            toplevel.set_input_transparent(true);
+        }
+        if let Some((height, push)) = self.full_screen_bars.get() {
+            toplevel.set_full_screen_bars(height, push);
+        }
+        let (min, max) = (self.minimum_size.get(), self.maximum_size.get());
+        if min.width > 0.0 || min.height > 0.0 {
+            toplevel.set_minimum_size(min.width.ceil() as i32, min.height.ceil() as i32);
+        }
+        if max.width > 0.0 || max.height > 0.0 {
+            toplevel.set_maximum_size(max.width.floor() as i32, max.height.floor() as i32);
+        }
+        if !self.user_resizable.get() {
+            toplevel.set_server_resize(false);
+        }
+        if let Some((rect, radius)) = self.blur.get() {
+            toplevel.set_blur(rect, radius);
+        }
+        if !self.blur_shape.borrow().is_empty() {
+            toplevel.set_blur_shape(&self.blur_shape.borrow());
+        }
+        if let Some(glass) = self.glass.get() {
+            toplevel.set_glass(Some(&glass));
+        }
+        let parent = self.transient_parent.borrow().clone();
+        if let Some((parent, modal)) = parent {
+            if let Some(parent) = parent.upgrade() {
+                toplevel.set_parent(parent.toplevel.borrow().as_ref(), modal);
+            }
+        }
+        if let Some((handle, modal)) = self.foreign_parent.borrow().clone() {
+            toplevel.set_foreign_parent(&handle, modal);
+        }
+        *self.toplevel.borrow_mut() = Some(toplevel);
+        self.menu_mirror.borrow_mut().take();
+        self.update_main_menu();
+    }
+
+    // The window its dialog parents and popup parents lead to.
     fn family_root(&self) -> Option<Rc<WindowInner>> {
         let mut current = self.this.upgrade()?;
         loop {
@@ -895,6 +1699,22 @@ impl WindowInner {
                 None => return Some(current),
             }
         }
+    }
+
+    // From the compositor's activation states as they stand.
+    fn family_activated(&self) -> bool {
+        let Some(app) = Application::instance() else {
+            return self.states.get().activated;
+        };
+        let windows = app.window_list();
+        let root = self.family_root();
+        windows.iter().any(|member| {
+            member.states.get().activated
+                && match (member.family_root(), &root) {
+                    (Some(a), Some(b)) => Rc::ptr_eq(&a, b),
+                    _ => false,
+                }
+        })
     }
 
     /// Takes the family's activation as the compositor has it now.
@@ -913,23 +1733,57 @@ impl WindowInner {
         }
     }
 
-    fn attach_main_menu(&self) {
-        let Some(app) = Application::instance() else { return };
-        let connection = app.connection();
-        let toplevel = self.toplevel.borrow();
-        let (Some(manager), Some(toplevel)) = (&connection.globals().main_menu, toplevel.as_ref()) else {
-            self.menu_mirror.borrow_mut().take();
-            return;
-        };
-        let menu = self.main_menu.borrow().clone();
-        // No menu, and none to take back: nothing to tell.
-        if menu.is_none() && self.menu_mirror.borrow().is_none() {
+    fn effective_main_menu(&self) -> Option<Menu> {
+        if self.parent.borrow().upgrade().is_some() {
+            return None;
+        }
+        if let Some(menu) = self.main_menu.borrow().clone() {
+            return Some(menu);
+        }
+        let parent = self.transient_parent.borrow().as_ref().and_then(|(parent, _)| parent.upgrade());
+        match parent {
+            Some(parent) => parent.effective_main_menu(),
+            None => Application::instance().and_then(|app| app.main_menu()),
+        }
+    }
+
+    /// Hands the main menu to the compositor, here and in the dialogs
+    /// without a menu of their own.
+    fn update_main_menu(&self) {
+        if self.parent.borrow().upgrade().is_some() {
             return;
         }
-        let mirror = menu.and_then(|menu| MainMenuMirror::new(&connection, &menu));
-        manager.set_main_menu(toplevel.surface(), mirror.as_ref().map(|m| m.proxy()));
-        *self.menu_mirror.borrow_mut() = mirror;
-        connection.flush();
+        if let (Some(side), Some(toplevel)) = (&self.wayland, self.toplevel.borrow().as_ref()) {
+            if let Some(manager) = &side.connection.globals().main_menu {
+                let mirror = self.effective_main_menu().and_then(|menu| side.connection.main_menu(&menu));
+                let same = match (&*self.menu_mirror.borrow(), &mirror) {
+                    (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+                    (None, None) => true,
+                    _ => false,
+                };
+                if !same {
+                    manager.set_main_menu(toplevel.surface(), mirror.as_ref().map(|mirror| mirror.proxy()));
+                    *self.menu_mirror.borrow_mut() = mirror;
+                    side.connection.flush();
+                }
+            }
+        }
+        let Some(app) = Application::instance() else { return };
+        for window in app.window_list() {
+            let is_child = window
+                .transient_parent
+                .borrow()
+                .as_ref()
+                .is_some_and(|(parent, _)| std::ptr::eq(parent.as_ptr(), self as *const WindowInner));
+            if is_child && window.main_menu.borrow().is_none() {
+                window.update_main_menu();
+            }
+        }
+    }
+
+    /// The application's main menu changed.
+    pub(crate) fn main_menu_changed(&self) {
+        self.update_main_menu();
     }
 
     fn clamped(&self, size: SizeF) -> SizeF {
@@ -959,6 +1813,7 @@ impl WindowInner {
     }
 
     fn hide(&self) {
+        self.show_requested.set(false);
         // Keys a closed popup would still take go back to its parent.
         if let Some(parent) = self.parent.borrow().upgrade() {
             parent.grabbing_popups.borrow_mut().retain(|popup| popup.strong_count() > 0 && !std::ptr::eq(popup.as_ptr(), self));
@@ -967,13 +1822,26 @@ impl WindowInner {
             return;
         }
         self.hide_tool_tip();
+        // Its popups go first, as xdg_popups are dismissed innermost first.
+        let popups: Vec<Rc<WindowInner>> = self.popups.borrow().iter().filter_map(Weak::upgrade).collect();
+        for popup in popups {
+            popup.hide();
+        }
         let app = Application::instance();
-        if let Some(toplevel) = self.toplevel.borrow_mut().take() {
-            if let Some(app) = &app {
-                app.connection().unregister(toplevel.key());
+        if let Some(platform) = self.embedded() {
+            if let Some(this) = self.this.upgrade() {
+                platform.hidden(&this);
             }
-            if let (Some(app), Some(surface)) = (&app, self.surface.borrow_mut().take()) {
-                app.gpu().destroy_surface(surface);
+        }
+        self.stop_configure_timer();
+        let surface = self.surface.borrow_mut().take();
+        if let (Some(side), Some(surface)) = (&self.wayland, surface) {
+            side.gpu.destroy_surface(surface);
+        }
+        let toplevel = self.toplevel.borrow_mut().take();
+        if let Some(toplevel) = toplevel {
+            if let Some(side) = &self.wayland {
+                side.connection.unregister(toplevel.key());
             }
             drop(toplevel);
         }
@@ -986,12 +1854,15 @@ impl WindowInner {
         }
         self.configured.set(false);
         self.frame_pending.set(false);
+        self.frame_pending_unchanged.set(false);
         self.pressed.borrow_mut().take();
         self.hovered.borrow_mut().take();
         self.hover_chain.borrow_mut().clear();
         if let Some(app) = app {
             app.window_hidden(self);
-            app.connection().flush();
+            if let Some(side) = &self.wayland {
+                side.connection.flush();
+            }
         }
     }
 
@@ -1033,12 +1904,9 @@ impl WindowInner {
         self.active.get()
     }
 
-
     /// Tells the input method about the focused view: what it edits, or
     /// that nothing takes text.
     pub(crate) fn update_text_input(&self) {
-        let Some(app) = Application::instance() else { return };
-        let Some(key) = self.toplevel.borrow().as_ref().map(Toplevel::key) else { return };
         let view = self.focus_view();
         let state = match view {
             Some(view) if self.keyboard_focus.get() && view.core().is_enabled() && view.accepts_text_input() => {
@@ -1046,7 +1914,16 @@ impl WindowInner {
             }
             _ => None,
         };
-        app.connection().set_text_input(key, state.as_ref());
+        if let Some(platform) = self.embedded() {
+            if let Some(this) = self.this.upgrade() {
+                platform.set_text_input(&this, state.as_ref());
+            }
+            return;
+        }
+        let Some(key) = self.toplevel.borrow().as_ref().map(Toplevel::key) else { return };
+        if let Some(connection) = self.connection() {
+            connection.set_text_input(key, state.as_ref());
+        }
     }
 
     fn handle_text_input(&self, event: &TextInputEvent) {
@@ -1075,7 +1952,7 @@ impl WindowInner {
         }
         let mut chain = Vec::new();
         collect(&content, &mut chain);
-        if let Some(overlay) = self.overlay_view() {
+        if let Some(overlay) = self.overlay.borrow().clone() {
             collect(&overlay, &mut chain);
         }
         if chain.is_empty() {
@@ -1125,14 +2002,44 @@ impl WindowInner {
 
     pub(crate) fn request_paint(&self) {
         self.needs_paint.set(true);
-        if self.render_scheduled.get() || self.hidden.get() {
+        self.schedule_render();
+    }
+
+    // A frame for state the next commit carries, nothing to repaint.
+    fn schedule_frame(&self) {
+        self.schedule_render();
+    }
+
+    // A paint asked for while rendering is drawn on the next frame. One
+    // asked for while only a frame that drew nothing is pending renders at
+    // once, and its commit takes over that frame's callback.
+    fn schedule_render(&self) {
+        if !self.configured.get()
+            || (self.frame_pending.get() && !self.frame_pending_unchanged.get())
+            || self.rendering.get()
+        {
             return;
         }
-        self.render_scheduled.set(true);
+        // The host renders when it composites next.
+        if let Some(platform) = self.embedded() {
+            if platform.owned.get() {
+                platform.request_render();
+            }
+            return;
+        }
+        if self.hidden.get() || self.wayland.is_none() {
+            return;
+        }
+        self.post_render();
+    }
+
+    fn post_render(&self) {
+        if self.render_scheduled.replace(true) {
+            return;
+        }
         let weak = self.this.clone();
         danphe_base::event_loop::post(move || {
             if let Some(inner) = weak.upgrade() {
-                inner.render_scheduled.set(false);
                 inner.render();
             }
         });
@@ -1149,10 +2056,11 @@ impl WindowInner {
         // Sums of device-pixel heights at a fractional scale land a hair
         // above whole numbers.
         size.height = (content.height_for_width(size.width) - 1e-6).ceil();
-        if size == self.size.get() && self.minimum_size.get() == size {
+        self.size.set(size);
+        if size == self.fitted_size.get() {
             return;
         }
-        self.size.set(size);
+        self.fitted_size.set(size);
         self.minimum_size.set(size);
         self.maximum_size.set(size);
         if let Some(toplevel) = self.toplevel.borrow().as_ref() {
@@ -1165,83 +2073,60 @@ impl WindowInner {
         self.layout_if_needed();
     }
 
-    fn layout_if_needed(&self) {
+    fn layout_if_needed(&self) -> bool {
         self.fit_content_height();
-        let Some(content) = self.content.borrow().clone() else { return };
-        content.core().set_geometry(RectF::from_size(self.size.get()));
-        let overlay = self.overlay_view();
+        let Some(content) = self.content.borrow().clone() else { return false };
+        let overlay = self.overlay.borrow().clone();
+        let mut laid_out = self.size.get();
+        content.core().set_geometry(RectF::from_size(laid_out));
         if let Some(overlay) = &overlay {
-            overlay.core().set_geometry(RectF::from_size(self.size.get()));
+            overlay.core().set_geometry(RectF::from_size(laid_out));
         }
+        let pending = || view::tree_needs_layout(&content) || overlay.as_ref().is_some_and(view::tree_needs_layout);
+        let mut any = false;
         // Laying out may ask for more layout; a few rounds settle it.
         for _ in 0..8 {
-            let overlay_pending = overlay.as_ref().is_some_and(view::tree_needs_layout);
-            if !view::tree_needs_layout(&content) && !overlay_pending {
+            if !pending() {
                 break;
             }
+            any = true;
             view::layout_tree(&content);
             if let Some(overlay) = &overlay {
                 view::layout_tree(overlay);
             }
-        }
-    }
-
-    pub(crate) fn overlay_view(&self) -> Option<Rc<dyn View>> {
-        self.overlay.borrow().clone()
-    }
-
-    // The overlay's views first: one that takes the pointer stops it, and
-    // the topmost view there answers; elsewhere the content's.
-    pub(crate) fn view_at(&self, point: PointF, input: bool) -> Option<Rc<dyn View>> {
-        if let Some(overlay) = self.overlay_view() {
-            if let Some(view) = view::view_at(&overlay, point, true) {
-                return if input { Some(view) } else { view::view_at(&overlay, point, false) };
+            // A view resizing the window from its own layout leaves the tree
+            // at the old size.
+            if self.size.get() != laid_out {
+                laid_out = self.size.get();
+                content.core().set_geometry(RectF::from_size(laid_out));
+                if let Some(overlay) = &overlay {
+                    overlay.core().set_geometry(RectF::from_size(laid_out));
+                }
             }
         }
-        let content = self.content.borrow().clone()?;
-        view::view_at(&content, point, input)
-    }
-
-    // The content, then the overlay, then the tool tip.
-    pub(crate) fn paint_views(&self, painter: &mut Painter) {
-        let content = self.content.borrow().clone();
-        let Some(content) = content else { return };
-        view::paint_tree(&content, painter);
-        if let Some(overlay) = self.overlay_view() {
-            view::paint_tree(&overlay, painter);
-        }
-        if let Some(tip) = self.tool_tip_view() {
-            view::paint_tree(&tip, painter);
-        }
+        any
     }
 
     /// Whether the window draws frames itself, so animations can wait
     /// for them rather than for a timer.
     pub(crate) fn draws_frames(&self) -> bool {
-        self.configured.get() && !self.hidden.get() && Application::instance().is_some()
+        if let Some(platform) = self.embedded() {
+            return platform.owned.get() && self.configured.get();
+        }
+        self.configured.get() && !self.hidden.get() && self.wayland.is_some()
     }
 
     /// Asks for a frame for animations, even with nothing new to paint.
     pub(crate) fn request_animation_frame(&self) {
-        if self.render_scheduled.get() || self.hidden.get() {
-            return;
-        }
-        self.render_scheduled.set(true);
-        let weak = self.this.clone();
-        danphe_base::event_loop::post(move || {
-            if let Some(inner) = weak.upgrade() {
-                inner.render_scheduled.set(false);
-                inner.render();
-            }
-        });
+        self.schedule_render();
     }
 
     fn ticking(&self) -> bool {
         self.this.upgrade().is_some_and(|inner| crate::animation::has_ticking_clients(&Window::from_inner(inner)))
     }
 
-    // The time the next frame shows at: the display's rhythm, nudged
-    // towards the clock, or the clock after a pause.
+    // Frames step by whole refreshes and drift slowly towards the clock,
+    // since rendering starts early or late around a steady refresh.
     fn next_frame_time(&self, now: u64) -> u64 {
         let interval = self.refresh_ns.get() as f64;
         let last = self.frame_time_ns.get();
@@ -1256,65 +2141,170 @@ impl WindowInner {
         time
     }
 
-    fn render(&self) {
-        if !self.configured.get() || self.frame_pending.get() || self.hidden.get() {
-            return;
+    // The frame clients tick at the frame time, the handler runs, and the
+    // views lay out; false when the window went in the ticks.
+    fn prepare_frame(&self, frame_time_ns: u64) -> bool {
+        let Some(this) = self.this.upgrade() else { return false };
+        self.frame_time_ns.set(frame_time_ns);
+        if self.ticking() {
+            crate::animation::run_frame(&Window::from_inner(this.clone()), frame_time_ns);
         }
-        let ticking = self.ticking();
-        if !self.needs_paint.get() && !ticking {
-            return;
-        }
-        let Some(app) = Application::instance() else { return };
-        if ticking {
-            if let Some(inner) = self.this.upgrade() {
-                let time = self.next_frame_time(crate::animation::monotonic_ns());
-                crate::animation::run_frame(&Window::from_inner(inner), time);
-            }
+        let handler = self.prepare_frame_handler.borrow().clone();
+        if let Some(handler) = handler {
+            handler();
         }
         self.layout_if_needed();
-        self.needs_paint.set(false);
-        let connection = app.connection();
+        true
+    }
+
+    fn render(&self) {
+        self.render_scheduled.set(false);
+        if !self.configured.get() || self.content.borrow().is_none() || self.hidden.get() {
+            return;
+        }
+        let time = self.next_frame_time(crate::animation::monotonic_ns());
+        self.render_frame(time);
+    }
+
+    // True when a frame went out, drawn or unchanged.
+    fn render_frame(&self, frame_time_ns: u64) -> bool {
+        if let Some(since) = self.hold_since.get() {
+            if crate::animation::monotonic_ns().saturating_sub(since) < PRESENTATION_HOLD_LIMIT_NS {
+                self.needs_paint.set(true);
+                return false;
+            }
+            self.hold_since.set(None);
+        }
+        self.rendering.set(true);
+        if !self.prepare_frame(frame_time_ns) {
+            self.rendering.set(false);
+            return false;
+        }
+        // Whatever asked for a paint until here is drawn by this frame.
+        let paint = self.needs_paint.replace(false);
+        let background = self.background_color();
+        let opaque = background.a == 255;
         let size = self.size.get();
         let scale = self.scale.get();
         let (width, height) = ((size.width * scale).round() as i32, (size.height * scale).round() as i32);
+        // A frame that changes nothing, such as one an animation without
+        // visible progress ticks, keeps the frame callbacks coming without
+        // drawing.
+        if !paint {
+            let unchanged = {
+                let toplevel = self.toplevel.borrow();
+                let surface = self.surface.borrow();
+                match (toplevel.as_ref(), surface.as_ref()) {
+                    (Some(toplevel), Some(surface))
+                        if surface.size() == (width.max(1), height.max(1))
+                            && toplevel.can_commit_unchanged(size.width as i32, size.height as i32, opaque) =>
+                    {
+                        toplevel.commit_unchanged();
+                        toplevel.connection().flush();
+                        true
+                    }
+                    _ => false,
+                }
+            };
+            if unchanged {
+                self.rendering.set(false);
+                self.frame_pending.set(true);
+                self.frame_pending_unchanged.set(true);
+                return true;
+            }
+        }
+        let presented = self.present(width, height, opaque);
+        self.rendering.set(false);
+        if !presented {
+            self.needs_paint.set(true);
+            return false;
+        }
+        self.frame_pending.set(true);
+        self.frame_pending_unchanged.set(false);
+        if self.configure_unanswered.replace(false) {
+            self.configure_answered.set(true);
+        }
+        let mut statistics = self.statistics.get();
+        statistics.rendered += 1;
+        if statistics.first_swap_ns == 0 {
+            statistics.first_swap_ns = crate::animation::monotonic_ns();
+        }
+        self.statistics.set(statistics);
+        true
+    }
+
+    // Draws the frame on the GPU into the window's buffer and commits it.
+    fn present(&self, width: i32, height: i32, opaque: bool) -> bool {
+        let Some(side) = &self.wayland else { return false };
+        let size = self.size.get();
+        let scale = self.scale.get();
         {
-            let mut toplevel = self.toplevel.borrow_mut();
-            let Some(toplevel) = toplevel.as_mut() else { return };
-            toplevel.set_logical_size(size.width.round() as i32, size.height.round() as i32);
-            toplevel.set_blur(&connection, self.blur.get());
-            toplevel.request_frame(&connection);
+            let toplevel = self.toplevel.borrow();
+            let Some(toplevel) = toplevel.as_ref() else { return false };
             if self.surface.borrow().is_none() {
-                match app.gpu().create_surface(toplevel.surface(), width, height) {
+                match side.gpu.create_surface(toplevel.surface(), width, height) {
                     Ok(surface) => *self.surface.borrow_mut() = Some(surface),
                     Err(error) => {
                         eprintln!("A window can't draw: {error}");
-                        return;
+                        return false;
                     }
                 }
             }
         }
-        let background = self.background_color();
-        let text = crate::text::TextContext::current();
-        text.set_target(crate::text::TextTarget {
-            transparent_window: self.background.get().is_some() && background.a == 0,
-            translucent_subpixel: self.translucent_subpixel.get(),
-        });
-        let props = text.surface_props(true);
-        let content = self.content.borrow().clone();
+        self.apply_text_target();
+        let props = crate::text::TextContext::current().surface_props(true);
         let mut surface = self.surface.borrow_mut();
-        let Some(surface) = surface.as_mut() else { return };
-        self.frame_pending.set(true);
-        let result = app.gpu().render(surface, width, height, &props, |target| {
-            let canvas = target.canvas();
-            canvas.clear(skia_safe::Color::from_argb(background.a, background.r, background.g, background.b));
-            if content.is_some() {
-                let mut painter = Painter::new(canvas, scale);
-                self.paint_views(&mut painter);
-            }
-        });
+        let Some(surface) = surface.as_mut() else { return false };
+        let result = side.gpu.render(
+            surface,
+            width,
+            height,
+            &props,
+            |target, _age| {
+                self.paint_content(target.canvas(), scale);
+                vec![Rect::new(0, 0, width.max(1), height.max(1))]
+            },
+            || {
+                if let Some(toplevel) = self.toplevel.borrow().as_ref() {
+                    toplevel.prepare_commit(size.width as i32, size.height as i32, opaque);
+                }
+            },
+        );
         if let Err(error) = result {
             eprintln!("A window couldn't draw a frame: {error}");
-            self.frame_pending.set(false);
+            return false;
+        }
+        true
+    }
+
+    // How text draws into this window's canvas, before it is painted.
+    fn apply_text_target(&self) {
+        let background = self.background_color();
+        crate::text::TextContext::current().set_target(crate::text::TextTarget {
+            // Embedded windows already draw into canvases without a pixel
+            // geometry when they are not opaque.
+            transparent_window: self.background.get().is_some() && background.a == 0 && self.embedded.is_none(),
+            translucent_subpixel: self.translucent_subpixel.get(),
+        });
+    }
+
+    // Everything, over the background colour: the content, the overlay and
+    // the tool tip.
+    fn paint_content(&self, canvas: &skia_safe::Canvas, scale: f64) {
+        let background = self.background_color();
+        canvas.clear(skia_safe::Color::from_argb(background.a, background.r, background.g, background.b));
+        let content = self.content.borrow().clone();
+        let overlay = self.overlay.borrow().clone();
+        let tip = self.tool_tip_view();
+        let mut painter = Painter::new(canvas, scale);
+        if let Some(content) = &content {
+            view::paint_tree(content, &mut painter);
+        }
+        if let Some(overlay) = &overlay {
+            view::paint_tree(overlay, &mut painter);
+        }
+        if let Some(tip) = &tip {
+            view::paint_tree(tip, &mut painter);
         }
     }
 
@@ -1322,9 +2312,8 @@ impl WindowInner {
         self.move_requests.set(self.move_requests.get() + 1);
         // The compositor takes the pointer for the move and sends no release.
         self.pressed.borrow_mut().take();
-        let Some(app) = Application::instance() else { return };
-        if let Some(toplevel) = self.toplevel.borrow().as_ref() {
-            toplevel.start_move(&app.connection(), self.press_serial.get());
+        if let (Some(side), Some(toplevel)) = (&self.wayland, self.toplevel.borrow().as_ref()) {
+            toplevel.start_move(side.connection.button_serial());
         }
     }
 
@@ -1349,6 +2338,9 @@ impl WindowInner {
         let contains = |slot: &RefCell<Option<Rc<dyn View>>>| slot.borrow().as_ref().is_some_and(|v| view.core().contains(v));
         if contains(&self.gesture_target) {
             self.gesture_target.borrow_mut().take();
+        }
+        if contains(&self.gesture_view) {
+            self.gesture_view.borrow_mut().take();
         }
         let mut untracked = Vec::new();
         self.hover_chain.borrow_mut().retain(|hovered| {
@@ -1392,21 +2384,47 @@ impl WindowInner {
     fn pointer_event(&self, view: &Rc<dyn View>) -> PointerEvent {
         PointerEvent {
             position: view.core().map_from_window(self.pointer.get()),
+            device: self.pointer_device.get(),
             button: self.pressed_button.get(),
             modifiers: self.modifiers.get(),
             click_count: self.click_count.get().max(1),
-            ..PointerEvent::default()
         }
     }
 
-    fn update_hover(&self) {
+    pub(crate) fn overlay_view(&self) -> Option<Rc<dyn View>> {
+        self.overlay.borrow().clone()
+    }
+
+    // The content, then the overlay, then the tool tip, as a frame paints
+    // them over the background.
+    pub(crate) fn paint_views(&self, painter: &mut Painter) {
         let content = self.content.borrow().clone();
+        let overlay = self.overlay.borrow().clone();
+        let tip = self.tool_tip_view();
+        for view in [content, overlay, tip].into_iter().flatten() {
+            view::paint_tree(&view, painter);
+        }
+    }
+
+    // The overlay's views first, then the content's: only views that take
+    // the pointer stop it in the overlay.
+    pub(crate) fn view_at(&self, point: PointF, input: bool) -> Option<Rc<dyn View>> {
+        if let Some(overlay) = self.overlay.borrow().clone() {
+            if view::view_at(&overlay, point, true).is_some() {
+                return if input { view::view_at(&overlay, point, true) } else { view::view_at(&overlay, point, false) };
+            }
+        }
+        let content = self.content.borrow().clone()?;
+        view::view_at(&content, point, input)
+    }
+
+    fn update_hover(&self) {
         let inside = self.pointer_inside.get();
         let point = self.pointer.get();
+        let has_content = self.content.borrow().is_some();
         // The views that track hover under the pointer, innermost first.
         let mut chain = Vec::new();
-        if let (Some(content), true) = (&content, inside) {
-            let _ = content;
+        if has_content && inside {
             let mut current = self.view_at(point, false);
             while let Some(candidate) = current {
                 let core = candidate.core();
@@ -1443,10 +2461,7 @@ impl WindowInner {
             view.hover_move(&event);
         }
 
-        let target = match (&content, inside) {
-            (Some(_), true) => self.view_at(point, true),
-            _ => None,
-        };
+        let target = if has_content && inside { self.view_at(point, true) } else { None };
         let changed = match (&*self.hovered.borrow(), &target) {
             (Some(a), Some(b)) => !Rc::ptr_eq(a, b),
             (None, None) => false,
@@ -1468,10 +2483,7 @@ impl WindowInner {
 
         // The innermost view with a tip under the pointer, while nothing is
         // pressed.
-        let mut owner = match (&content, inside && self.pressed.borrow().is_none()) {
-            (Some(_), true) => self.view_at(point, false),
-            _ => None,
-        };
+        let mut owner = if has_content && inside && self.pressed.borrow().is_none() { self.view_at(point, false) } else { None };
         while let Some(view) = &owner {
             if !view.core().tool_tip().is_empty() {
                 break;
@@ -1554,13 +2566,8 @@ impl WindowInner {
         let size = self.size.get();
         let scale = self.scale.get();
         let (width, height) = ((size.width * scale).round() as i32, (size.height * scale).round() as i32);
-        let background = self.background_color();
-        let text = crate::text::TextContext::current();
-        text.set_target(crate::text::TextTarget {
-            transparent_window: self.background.get().is_some() && background.a == 0,
-            translucent_subpixel: self.translucent_subpixel.get(),
-        });
-        let props = text.surface_props(true);
+        self.apply_text_target();
+        let props = crate::text::TextContext::current().surface_props(true);
         let info = skia_safe::ImageInfo::new(
             (width.max(1), height.max(1)),
             skia_safe::ColorType::BGRA8888,
@@ -1568,10 +2575,12 @@ impl WindowInner {
             None,
         );
         let mut surface = skia_safe::surfaces::raster(&info, None, Some(&props))?;
-        let canvas = surface.canvas();
-        canvas.clear(skia_safe::Color::from_argb(background.a, background.r, background.g, background.b));
-        let mut painter = Painter::new(canvas, scale);
-        self.paint_views(&mut painter);
+        if self.content.borrow().is_some() {
+            self.paint_content(surface.canvas(), scale);
+        } else {
+            let background = self.background_color();
+            surface.canvas().clear(skia_safe::Color::from_argb(background.a, background.r, background.g, background.b));
+        }
         Some(surface.image_snapshot())
     }
 
@@ -1592,10 +2601,7 @@ impl WindowInner {
         // otherwise the first enabled view with a look of its own, from the
         // one under the pointer up.
         let pressed = self.pressed.borrow().clone();
-        let mut current = pressed.or_else(|| {
-            let content = self.content.borrow().clone();
-            content.and_then(|_| self.view_at(self.pointer.get(), false))
-        });
+        let mut current = pressed.or_else(|| self.view_at(self.pointer.get(), false));
         let mut shape = CursorShape::Default;
         while let Some(view) = current {
             if view.core().is_enabled() && view.cursor_shape() != CursorShape::Default {
@@ -1607,9 +2613,13 @@ impl WindowInner {
         if self.cursor_shape.replace(Some(shape)) == Some(shape) {
             return;
         }
+        if let Some(platform) = self.embedded() {
+            platform.set_cursor_shape(shape);
+            return;
+        }
         let surface = self.toplevel.borrow().as_ref().map(|toplevel| toplevel.key());
-        if let (Some(app), Some(surface)) = (Application::instance(), surface) {
-            app.connection().set_cursor_shape(surface, shape);
+        if let (Some(connection), Some(surface)) = (self.connection(), surface) {
+            connection.set_cursor_shape(surface, shape);
         }
     }
 
@@ -1627,8 +2637,42 @@ impl WindowInner {
         (now.x - then.x).abs() > WINDOW_DRAG_DISTANCE || (now.y - then.y).abs() > WINDOW_DRAG_DISTANCE
     }
 
+    // A shown modal dialog of this window blocks its pointer.
+    fn blocked_by_modal(&self) -> bool {
+        let Some(app) = Application::instance() else { return false };
+        app.window_list().iter().any(|window| {
+            !std::ptr::eq(Rc::as_ptr(window), self)
+                && !window.hidden.get()
+                && window
+                    .transient_parent
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|(parent, modal)| *modal && std::ptr::eq(parent.as_ptr(), self as *const WindowInner))
+        })
+    }
+
+    fn pointer_enter(&self, point: PointF) {
+        if self.blocked_by_modal() {
+            return;
+        }
+        self.pointer.set(point);
+        self.pointer_inside.set(true);
+        self.cursor_shape.set(None);
+        self.update_hover();
+    }
+
+    fn pointer_leave(&self) {
+        self.pointer_inside.set(false);
+        self.hide_tool_tip();
+        // A press doesn't outlive the pointer leaving: the release may never
+        // come (a drag taken by the compositor, say).
+        self.pressed.borrow_mut().take();
+        self.update_hover();
+    }
+
     fn pointer_button(&self, button: MouseButton, pressed: bool, serial: u32) {
         let Some(content) = self.content.borrow().clone() else { return };
+        let _ = content;
         if !pressed {
             let held = self.pressed.borrow().clone();
             if let Some(view) = held {
@@ -1647,6 +2691,10 @@ impl WindowInner {
         let owner = self.tool_tip_owner.borrow().clone();
         *self.tool_tip_dismissed.borrow_mut() = owner;
         self.hide_tool_tip();
+        let handler = self.on_pointer_pressed.borrow().clone();
+        if let Some(handler) = handler {
+            handler(self.pointer.get(), button);
+        }
         let now = Instant::now();
         let point = self.pointer.get();
         let repeated = self.last_press.get().is_some_and(|(time, position, last)| {
@@ -1659,7 +2707,6 @@ impl WindowInner {
         self.press_position.set(point);
         // A second button while one is held goes to the view holding the first.
         let held = self.pressed.borrow().clone();
-        let _ = &content;
         let target = held.clone().or_else(|| self.view_at(point, true));
         if held.is_none() {
             *self.pressed.borrow_mut() = target.clone();
@@ -1682,6 +2729,12 @@ impl WindowInner {
     }
 
     fn pointer_motion(&self, point: PointF) {
+        if self.blocked_by_modal() {
+            if self.pointer_inside.get() {
+                self.pointer_leave();
+            }
+            return;
+        }
         self.pointer.set(point);
         self.pointer_inside.set(true);
         let pressed = self.pressed.borrow().clone();
@@ -1703,8 +2756,11 @@ impl WindowInner {
     }
 
     fn scroll(&self, event: &ScrollEvent) {
+        self.modifiers.set(event.modifiers);
         self.hide_tool_tip();
-        let Some(content) = self.content.borrow().clone() else { return };
+        if self.content.borrow().is_none() {
+            return;
+        }
         // A touchpad gesture stays with the view that took its first
         // event, until the fingers lift.
         let target = self.gesture_target.borrow().clone();
@@ -1718,7 +2774,6 @@ impl WindowInner {
         if event.precise && !event.stop {
             self.interrupt(crate::animation::Interruption::ScrollBegan);
         }
-        let _ = &content;
         let mut current = self.view_at(self.pointer.get(), false);
         while let Some(view) = current {
             if view.core().is_enabled() && view.scroll(event) {
@@ -1729,6 +2784,84 @@ impl WindowInner {
             }
             current = view.core().parent();
         }
+    }
+
+    fn hold(&self) {
+        self.interrupt(crate::animation::Interruption::FingersDown);
+    }
+
+    fn gesture(&self, event: &GestureEvent) {
+        self.modifiers.set(event.modifiers);
+        let begin = matches!(event.kind, GestureType::SwipeBegin | GestureType::PinchBegin | GestureType::HoldBegin);
+        let end = matches!(event.kind, GestureType::SwipeEnd | GestureType::PinchEnd | GestureType::HoldEnd);
+        // Fingers resting on the touchpad stop what coasts, as on Wayland.
+        if event.kind == GestureType::HoldBegin {
+            self.hold();
+        }
+        if begin {
+            self.hide_tool_tip();
+            self.gesture_view.replace(None);
+            if self.content.borrow().is_none() || !self.pointer_inside.get() {
+                return;
+            }
+            let mut current = self.view_at(self.pointer.get(), false);
+            while let Some(view) = current {
+                if view.core().is_enabled() && view.gesture(event) {
+                    self.gesture_view.replace(Some(view));
+                    return;
+                }
+                current = view.core().parent();
+            }
+            return;
+        }
+        let target = self.gesture_view.borrow().clone();
+        if end {
+            self.gesture_view.replace(None);
+        }
+        if let Some(target) = target {
+            target.gesture(event);
+        }
+    }
+
+    // The first touch point drives the pointer as synthesized mouse events;
+    // the others are not taken.
+    fn touch_down(&self, id: i32, point: PointF) {
+        if self.touch_id.get().is_some() {
+            return;
+        }
+        self.touch_id.set(Some(id));
+        self.pointer_device.set(PointerDevice::TouchScreen);
+        self.pointer_enter(point);
+        self.pointer_button(MouseButton::Left, true, self.press_serial.get());
+    }
+
+    fn touch_motion(&self, id: i32, point: PointF) {
+        if self.touch_id.get() == Some(id) {
+            self.pointer_motion(point);
+        }
+    }
+
+    fn touch_up(&self, id: i32) {
+        if self.touch_id.get() != Some(id) {
+            return;
+        }
+        self.pointer_button(MouseButton::Left, false, self.press_serial.get());
+        // A finger leaves no hover behind.
+        self.pointer_leave();
+        self.touch_id.set(None);
+        self.pointer_device.set(PointerDevice::TouchPad);
+    }
+
+    fn touch_cancel(&self) {
+        if self.touch_id.get().is_none() {
+            return;
+        }
+        // As an ungrab: the release lands nowhere, so nothing is clicked.
+        self.pointer.set(PointF::new(-1e9, -1e9));
+        self.pointer_button(MouseButton::Left, false, self.press_serial.get());
+        self.pointer_leave();
+        self.touch_id.set(None);
+        self.pointer_device.set(PointerDevice::TouchPad);
     }
 
     fn interrupt(&self, reason: crate::animation::Interruption) {
@@ -1806,84 +2939,137 @@ impl WindowInner {
             None => false,
         }
     }
-}
 
-impl SurfaceHandler for WindowInner {
-    fn surface_event(&self, event: SurfaceEvent) {
-        match event {
-            SurfaceEvent::Configure { width, height, states } => {
-                if width > 0 && height > 0 {
-                    self.size.set(self.clamped(SizeF::new(width as f64, height as f64)));
-                }
-                let old = self.states.replace(states);
-                self.configured.set(true);
-                self.needs_paint.set(true);
-                // Activation counts once the whole batch of configures is in:
-                // focus passing to a dialog leaves the family active.
-                if old.activated != states.activated {
-                    match Application::instance() {
-                        Some(app) => app.schedule_active_update(),
-                        // Without a compositor to wait for, as in tests: at once.
-                        None => {
-                            if let Some(this) = self.this.upgrade() {
-                                self.update_active(&[this]);
-                            }
-                        }
-                    }
-                }
-                if old != states {
-                    self.states_changed.fire();
-                }
-                self.render();
-            }
-            SurfaceEvent::CloseRequested => self.close_requested(),
-            SurfaceEvent::Scale(scale) => {
-                if self.scale.replace(scale) != scale {
-                    crate::text::lines::clear_subpixel_coverage();
-                    // Text is shaped at the device size: everything measures
-                    // and lays out again.
-                    if let Some(content) = self.content.borrow().clone() {
-                        content.core().invalidate_tree();
-                    }
-                    if let Some(overlay) = self.overlay_view() {
-                        overlay.core().invalidate_tree();
-                    }
-                    self.request_paint();
-                }
-            }
-            SurfaceEvent::FrameDone => {
-                self.frame_pending.set(false);
-                if self.needs_paint.get() || self.ticking() {
-                    self.render();
-                }
-            }
-            SurfaceEvent::PointerEnter(point) => {
-                self.pointer.set(point);
-                self.pointer_inside.set(true);
-                self.cursor_shape.set(None);
-                self.update_hover();
-            }
-            SurfaceEvent::PointerLeave => {
-                self.pointer_inside.set(false);
-                self.hide_tool_tip();
-                // A press doesn't outlive the pointer leaving: the release
-                // may never come (a drag taken by the compositor, say).
-                self.pressed.borrow_mut().take();
-                self.update_hover();
-            }
-            SurfaceEvent::PointerMotion(point) => self.pointer_motion(point),
-            SurfaceEvent::PointerButton { button, pressed, serial } => self.pointer_button(button, pressed, serial),
-            SurfaceEvent::Scroll(event) => self.scroll(&event),
-            SurfaceEvent::KeyboardEnter => self.keyboard_focus_changed(true),
-            SurfaceEvent::KeyboardLeave => self.keyboard_focus_changed(false),
-            SurfaceEvent::Key { event, pressed } => self.key(&event, pressed),
-            SurfaceEvent::TextInput(event) => self.handle_text_input(&event),
-            _ => {}
+    fn scale_changed(&self, scale: f64) {
+        if self.scale.replace(scale) == scale {
+            return;
+        }
+        crate::text::lines::clear_subpixel_coverage();
+        // Text is shaped at the device size: everything measures and lays
+        // out again.
+        self.invalidate_trees();
+        self.request_paint();
+    }
+
+    fn stop_configure_timer(&self) {
+        if let (Some(timer), Some(event_loop)) = (self.configure_timer.take(), danphe_base::EventLoop::current()) {
+            event_loop.stop_timer(timer);
         }
     }
-}
 
-impl WindowInner {
+    // A window the compositor shows nowhere hears of no frame callbacks; its
+    // configures are answered a little later instead.
+    fn answer_configure_later(&self) {
+        if self.configure_timer.get().is_some() {
+            return;
+        }
+        let Some(event_loop) = danphe_base::EventLoop::current() else { return };
+        let weak = self.this.clone();
+        let wait = Duration::from_nanos(2 * self.refresh_ns.get());
+        let timer = event_loop.start_timer(wait, false, move || {
+            if let Some(inner) = weak.upgrade() {
+                inner.configure_timer.set(None);
+                if inner.configure_unanswered.get() {
+                    inner.post_render();
+                }
+            }
+        });
+        self.configure_timer.set(Some(timer));
+    }
+
+    fn handle_configure(&self, width: i32, height: i32, states: WindowStates) {
+        let (mut width, mut height) = (width, height);
+        let old = self.states.get();
+        let constrained = states.maximized || states.fullscreen || states.tiled;
+        let was_constrained = old.maximized || old.fullscreen || old.tiled;
+        if constrained && !was_constrained {
+            self.normal_size.set(self.size.get());
+        }
+        let normal = self.normal_size.get();
+        if (width <= 0 || height <= 0) && !constrained && was_constrained && normal.width > 0.0 && normal.height > 0.0 {
+            width = normal.width as i32;
+            height = normal.height as i32;
+        }
+        // A floating window's size suggestion may predate limits the window
+        // set since and the compositor has not seen yet; the limits win, and
+        // a maximum of 0 on an axis is no limit there, as it is to the
+        // compositor.
+        if width > 0 && height > 0 && !constrained {
+            let limit = |size: i32, minimum: f64, maximum: f64| {
+                let least = minimum.ceil() as i32;
+                let most = maximum.floor() as i32;
+                if most > 0 { size.clamp(least, least.max(most)) } else { size.max(least) }
+            };
+            let (min, max) = (self.minimum_size.get(), self.maximum_size.get());
+            width = limit(width, min.width, max.width);
+            height = limit(height, min.height, max.height);
+        }
+        let size = self.size.get();
+        if width > 0 && height > 0 && (f64::from(width) != size.width || f64::from(height) != size.height) {
+            self.size.set(SizeF::new(f64::from(width), f64::from(height)));
+            self.needs_paint.set(true);
+            if self.interactive_resize.get() {
+                self.resized.set(true);
+            }
+        } else if (width <= 0 || height <= 0) && !self.bounds_applied.get() && !self.restore_id.borrow().is_empty() {
+            // The first configure leaves the size to the window, which keeps
+            // a restored size inside the work area.
+            let bounds = self.bounds.get();
+            if bounds.width > 0.0 && bounds.height > 0.0 {
+                self.bounds_applied.set(true);
+                self.size.set(SizeF::new(size.width.min(bounds.width), size.height.min(bounds.height)));
+            }
+        }
+        let maximized_changed = states.maximized != old.maximized || states.fullscreen != old.fullscreen;
+        let changed = states != old;
+        let activation_changed = states.activated != old.activated;
+        self.states.set(states);
+        let others_changed = WindowStates { activated: old.activated, ..states } != old;
+        self.configured.set(true);
+        if others_changed || !self.shown_frame() {
+            self.needs_paint.set(true);
+        }
+        // Focus rings and title colours follow the activation once the whole
+        // batch of configures is in: focus passing to a dialog leaves the
+        // family active.
+        if activation_changed {
+            match Application::instance() {
+                Some(app) => app.schedule_active_update(),
+                // Without a compositor to wait for, as in tests: at once.
+                None => {
+                    if let Some(this) = self.this.upgrade() {
+                        self.update_active(&[this]);
+                    }
+                }
+            }
+        }
+        if maximized_changed {
+            self.save_maximized();
+        }
+        if changed {
+            self.states_changed.fire();
+        }
+        self.configure_unanswered.set(true);
+        if self.embedded.is_some() {
+            self.schedule_render();
+        } else if self.wayland.is_some() {
+            // Answered without waiting for a frame callback, as the
+            // compositor waits for the commit that acks it; once per frame,
+            // as a pointer resizing the window moves more often than the
+            // screen refreshes.
+            if !self.frame_pending.get() || !self.configure_answered.get() {
+                self.post_render();
+            } else {
+                self.answer_configure_later();
+            }
+        }
+    }
+
+    // Whether a frame was presented since the window was configured.
+    fn shown_frame(&self) -> bool {
+        self.statistics.get().rendered > 0
+    }
+
     fn keyboard_focus_changed(&self, focused: bool) {
         let popups: Vec<Rc<WindowInner>> = {
             let mut popups = self.grabbing_popups.borrow_mut();
@@ -1904,11 +3090,425 @@ impl WindowInner {
             view.core().request_paint();
         }
     }
+
+    fn frame_done(&self) {
+        if let Some(toplevel) = self.toplevel.borrow().as_ref() {
+            toplevel.frame_done();
+        }
+        self.frame_pending.set(false);
+        self.configure_answered.set(false);
+        if self.needs_paint.get() || self.ticking() {
+            self.post_render();
+        }
+    }
+
+    fn presented(&self, timestamp_ns: u64, refresh_ns: u32) {
+        if refresh_ns > 0 {
+            self.refresh_ns.set(u64::from(refresh_ns));
+        }
+        let mut statistics = self.statistics.get();
+        statistics.presented += 1;
+        if statistics.first_presented_ns == 0 {
+            statistics.first_presented_ns = timestamp_ns;
+        }
+        self.statistics.set(statistics);
+    }
+
+    fn interactive_resize(&self, active: bool) {
+        let changed = active != self.interactive_resize.replace(active);
+        if active {
+            self.resized.set(false);
+        }
+        if changed {
+            self.interactive_resize_changed.fire();
+        }
+        if active || !self.resized.get() || self.restore_id.borrow().is_empty() {
+            return;
+        }
+        let Some(event_loop) = danphe_base::EventLoop::current() else { return };
+        if let Some(timer) = self.save_timer.take() {
+            event_loop.stop_timer(timer);
+        }
+        let weak = self.this.clone();
+        let timer = event_loop.start_timer(SAVE_DELAY, false, move || {
+            if let Some(inner) = weak.upgrade() {
+                inner.save_timer.set(None);
+                inner.save_size();
+            }
+        });
+        self.save_timer.set(Some(timer));
+    }
+}
+
+impl SurfaceHandler for WindowInner {
+    fn surface_event(&self, event: SurfaceEvent) {
+        match event {
+            SurfaceEvent::ConfigureSerial(serial) => {
+                if let Some(toplevel) = self.toplevel.borrow().as_ref() {
+                    toplevel.configured(serial);
+                }
+            }
+            SurfaceEvent::Configure { width, height, states } => self.handle_configure(width, height, states),
+            SurfaceEvent::ConfigureBounds { width, height } => {
+                self.bounds.set(SizeF::new(f64::from(width), f64::from(height)));
+            }
+            SurfaceEvent::CloseRequested => self.close_requested(),
+            SurfaceEvent::Scale(scale) => self.scale_changed(scale),
+            SurfaceEvent::FrameDone => self.frame_done(),
+            SurfaceEvent::Presented { timestamp_ns, refresh_ns } => self.presented(timestamp_ns, refresh_ns),
+            SurfaceEvent::Discarded => {
+                let mut statistics = self.statistics.get();
+                statistics.discarded += 1;
+                self.statistics.set(statistics);
+            }
+            SurfaceEvent::PointerEnter(point) => self.pointer_enter(point),
+            SurfaceEvent::PointerLeave => self.pointer_leave(),
+            SurfaceEvent::PointerMotion(point) => self.pointer_motion(point),
+            SurfaceEvent::PointerModifiers(modifiers) => self.modifiers.set(modifiers),
+            SurfaceEvent::PointerButton { button, pressed, serial } => self.pointer_button(button, pressed, serial),
+            SurfaceEvent::Scroll(event) => self.scroll(&event),
+            SurfaceEvent::Hold => self.hold(),
+            SurfaceEvent::Gesture(event) => self.gesture(&event),
+            SurfaceEvent::TouchDown { id, position } => self.touch_down(id, position),
+            SurfaceEvent::TouchMotion { id, position } => self.touch_motion(id, position),
+            SurfaceEvent::TouchUp { id } => self.touch_up(id),
+            SurfaceEvent::TouchCancel => self.touch_cancel(),
+            SurfaceEvent::KeyboardEnter => self.keyboard_focus_changed(true),
+            SurfaceEvent::KeyboardLeave => self.keyboard_focus_changed(false),
+            SurfaceEvent::Key { event, pressed } => self.key(&event, pressed),
+            SurfaceEvent::TextInput(event) => self.handle_text_input(&event),
+            SurfaceEvent::InteractiveResize(active) => self.interactive_resize(active),
+            SurfaceEvent::FullScreenReveal { offset, duration_ms } => {
+                let handler = self.full_screen_reveal_handler.borrow().clone();
+                if let Some(handler) = handler {
+                    handler(offset, duration_ms);
+                }
+            }
+            SurfaceEvent::ScreenPosition(position) => {
+                if self.screen_position.replace(Some(position)) != Some(position) {
+                    self.screen_position_changed.fire();
+                }
+            }
+            SurfaceEvent::WorkArea(area) => {
+                if self.work_area.replace(area) != area {
+                    self.work_area_changed.fire();
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+// What embedded windows do through their window.
+impl WindowInner {
+    pub(crate) fn embedded_frame(&self) -> Ref<'_, Frame> {
+        crate::embedded_window::frame_of(self.embedded.as_deref().expect("an embedded window"))
+    }
+
+    pub(crate) fn embedded_set_size(&self, size: SizeF) {
+        self.shown.set(true);
+        self.hidden.set(false);
+        self.configured.set(true);
+        if size == self.size.get() {
+            return;
+        }
+        self.size.set(size);
+        self.request_paint();
+    }
+
+    pub(crate) fn embedded_set_keyboard_focus(&self, focused: bool) {
+        if focused != self.keyboard_focus.get() {
+            self.keyboard_focus_changed(focused);
+        }
+    }
+
+    pub(crate) fn embedded_set_active(&self, active: bool) {
+        let mut states = self.states.get();
+        if states.activated == active {
+            return;
+        }
+        states.activated = active;
+        self.states.set(states);
+        match Application::instance() {
+            Some(app) => app.schedule_active_update(),
+            None => {
+                if let Some(this) = self.this.upgrade() {
+                    self.update_active(&[this]);
+                }
+            }
+        }
+        self.states_changed.fire();
+    }
+
+    pub(crate) fn embedded_close_popups(&self) {
+        let popups: Vec<Rc<WindowInner>> = self.popups.borrow().iter().filter_map(Weak::upgrade).collect();
+        for popup in popups.iter().rev() {
+            // Closing one may have closed or dropped others.
+            if popup.hidden.get() {
+                continue;
+            }
+            popup.embedded_close_popups();
+            popup.close_requested();
+            // Off screen whatever its owner did, as a compositor unmaps a
+            // dismissed popup.
+            popup.hide();
+        }
+    }
+
+    pub(crate) fn embedded_update_layout(&self) {
+        if self.layout_if_needed() && self.pointer_inside.get() {
+            self.update_hover();
+        }
+    }
+
+    pub(crate) fn embedded_needs_render(&self) -> bool {
+        self.configured.get() && self.content.borrow().is_some() && (self.needs_paint.get() || self.ticking())
+    }
+
+    pub(crate) fn embedded_renderable(&self) -> bool {
+        self.configured.get() && self.content.borrow().is_some()
+    }
+
+    pub(crate) fn embedded_wants_another_frame(&self) -> bool {
+        self.needs_paint.get() || self.ticking()
+    }
+
+    // Ticks and lays out for a frame at that time; false when nothing is
+    // there to render.
+    pub(crate) fn embedded_begin_frame(&self, frame_time_ns: u64) -> bool {
+        if !self.embedded_renderable() {
+            return false;
+        }
+        self.rendering.set(true);
+        let prepared = self.prepare_frame(frame_time_ns);
+        self.rendering.set(false);
+        prepared
+    }
+
+    /// Renders a frame at the time; none when nothing was rendered, else
+    /// whether anything was painted.
+    pub(crate) fn embedded_render(
+        &self,
+        frame_time_ns: u64,
+        prepared: bool,
+        gpu: Option<&crate::embedded_gpu::GpuTarget>,
+    ) -> Option<bool> {
+        if !self.embedded_renderable() {
+            return None;
+        }
+        let platform = self.embedded()?;
+        self.rendering.set(true);
+        if !prepared && !self.prepare_frame(frame_time_ns) {
+            self.rendering.set(false);
+            return None;
+        }
+        let size = self.size.get();
+        let scale = self.scale.get();
+        let (width, height) = ((size.width * scale).round() as i32, (size.height * scale).round() as i32);
+        let resized = {
+            let frame = crate::embedded_window::frame_of(&platform);
+            frame.width != width || frame.height != height
+        };
+        let paint = self.needs_paint.replace(false) || resized || gpu.is_some_and(|target| !target.keeps_last_frame);
+        if !paint {
+            self.rendering.set(false);
+            return Some(false);
+        }
+        self.apply_text_target();
+        let opaque = self.background_color().a == 255;
+        let drawn = platform.present(width, height, opaque, gpu, |canvas, _holds_frame| {
+            self.paint_content(canvas, scale);
+        });
+        self.rendering.set(false);
+        if !drawn {
+            self.needs_paint.set(true);
+            return None;
+        }
+        let mut statistics = self.statistics.get();
+        statistics.rendered += 1;
+        if statistics.first_swap_ns == 0 {
+            statistics.first_swap_ns = crate::animation::monotonic_ns();
+        }
+        self.statistics.set(statistics);
+        Some(true)
+    }
+
+    pub(crate) fn embedded_pointer_enter(&self, point: PointF) {
+        self.pointer_enter(point);
+    }
+
+    pub(crate) fn embedded_pointer_move(&self, point: PointF) {
+        if !self.pointer_inside.get() {
+            self.pointer_enter(point);
+        } else {
+            self.pointer_motion(point);
+        }
+    }
+
+    // False when the pointer was not inside.
+    pub(crate) fn embedded_pointer_leave(&self) -> bool {
+        if !self.pointer_inside.get() {
+            return false;
+        }
+        self.pointer_leave();
+        self.cursor_shape.set(Some(CursorShape::Default));
+        true
+    }
+
+    pub(crate) fn embedded_pointer_button(&self, button: MouseButton, pressed: bool, modifiers: Modifiers) {
+        self.modifiers.set(modifiers);
+        self.pointer_button(button, pressed, 0);
+    }
+
+    pub(crate) fn embedded_scroll(&self, event: &ScrollEvent) {
+        self.scroll(event);
+    }
+
+    pub(crate) fn embedded_key(&self, event: &KeyEvent, pressed: bool) {
+        self.key(event, pressed);
+    }
+
+    pub(crate) fn embedded_text_input(&self, event: &TextInputEvent) {
+        self.handle_text_input(event);
+    }
+
+    pub(crate) fn embedded_touch_down(&self, id: i32, point: PointF) {
+        self.touch_down(id, point);
+    }
+
+    pub(crate) fn embedded_touch_motion(&self, id: i32, point: PointF) {
+        self.touch_motion(id, point);
+    }
+
+    pub(crate) fn embedded_touch_up(&self, id: i32) {
+        self.touch_up(id);
+    }
+
+    pub(crate) fn embedded_touch_cancel(&self) {
+        self.touch_cancel();
+    }
+
+    pub(crate) fn embedded_gesture(&self, event: &GestureEvent) {
+        self.gesture(event);
+    }
+}
+
+// The size a window of an id was left at, kept between runs.
+impl WindowInner {
+    // ~/.config/danphe/<name>.conf, the application id without "danphe-"
+    // being the name.
+    fn store_path() -> Option<std::path::PathBuf> {
+        let app = Application::instance()?;
+        let id = app.application_id();
+        let name = restore_store_name(&id);
+        if name.is_empty() {
+            return None;
+        }
+        Some(std::path::PathBuf::from(danphe_base::paths::danphe_config(&name)))
+    }
+
+    fn restore_size(&self) {
+        let id = self.restore_id.borrow().clone();
+        if id.is_empty() || self.parent.borrow().upgrade().is_some() {
+            return;
+        }
+        let Some(path) = Self::store_path() else { return };
+        let settings = danphe_base::settings_file::SettingsFile::new(path.to_string_lossy());
+        let saved = settings.raw_value(&format!("WindowSize/{id}")).and_then(|raw| parse_size(&raw));
+        if let Some((width, height)) = saved.filter(|(w, h)| *w > 0 && *h > 0) {
+            let (min, max) = (self.minimum_size.get(), self.maximum_size.get());
+            let max_width = if max.width > 0.0 { max.width } else { f64::from(i32::MAX) };
+            let max_height = if max.height > 0.0 { max.height } else { f64::from(i32::MAX) };
+            self.size.set(SizeF::new(
+                f64::from(width).clamp(min.width, min.width.max(max_width)),
+                f64::from(height).clamp(min.height, min.height.max(max_height)),
+            ));
+        }
+        let size = self.size.get();
+        // Where a window opened maximized returns to when it is restored.
+        if let Some(toplevel) = self.toplevel.borrow().as_ref() {
+            toplevel.set_restore_size(size.width.round() as i32, size.height.round() as i32);
+        }
+        // Maximized before it is shown, so its very first frame already is.
+        let resizable = self.minimum_size.get() != self.maximum_size.get();
+        if resizable && settings.bool_value(&format!("WindowMaximized/{id}"), false) {
+            if let Some(toplevel) = self.toplevel.borrow().as_ref() {
+                toplevel.set_maximized(true);
+            } else if self.wayland.is_none() && self.embedded.is_none() {
+                let mut states = self.states.get();
+                states.maximized = true;
+                self.handle_configure(0, 0, states);
+            }
+        }
+    }
+
+    fn save_size(&self) {
+        let id = self.restore_id.borrow().clone();
+        let states = self.states.get();
+        if id.is_empty() || states.maximized || states.fullscreen {
+            return;
+        }
+        let Some(path) = Self::store_path() else { return };
+        let mut settings = danphe_base::settings_file::SettingsFile::new(path.to_string_lossy());
+        let size = self.size.get();
+        let raw = format!("@Size({} {})", size.width.round() as i64, size.height.round() as i64);
+        settings.set_raw_value(&format!("WindowSize/{id}"), &raw);
+    }
+
+    // Full screen says nothing about how the window wants to reopen.
+    fn save_maximized(&self) {
+        let id = self.restore_id.borrow().clone();
+        let states = self.states.get();
+        if id.is_empty() || states.fullscreen {
+            return;
+        }
+        let Some(path) = Self::store_path() else { return };
+        let mut settings = danphe_base::settings_file::SettingsFile::new(path.to_string_lossy());
+        let key = format!("WindowMaximized/{id}");
+        if settings.bool_value(&key, false) == states.maximized {
+            return;
+        }
+        if states.maximized {
+            settings.set_bool(&key, true);
+        } else {
+            settings.remove(&key);
+        }
+    }
+}
+
+// "@Size(width height)", as the settings files keep sizes.
+fn parse_size(raw: &str) -> Option<(i32, i32)> {
+    let inner = raw.strip_prefix("@Size(")?.strip_suffix(')')?;
+    let mut numbers = inner.split(' ').filter(|part| !part.is_empty()).map(|part| part.parse::<i32>().ok());
+    let (width, height) = (numbers.next()??, numbers.next()??);
+    numbers.next().is_none().then_some((width, height))
+}
+
+/// The name a window's sizes are kept under for an application id: the
+/// toolkit took nine characters off ids starting "danphe-" (a prefix seven
+/// long), and kept that, so the sizes people left their windows at are
+/// found where the toolkit put them.
+pub(crate) fn restore_store_name(application_id: &str) -> String {
+    if application_id.starts_with("danphe-") {
+        application_id.chars().skip(9).collect()
+    } else {
+        application_id.to_owned()
+    }
 }
 
 impl Drop for WindowInner {
     fn drop(&mut self) {
+        // A window closed right after a resize still keeps it.
+        if let Some(timer) = self.save_timer.take() {
+            if let Some(event_loop) = danphe_base::EventLoop::current() {
+                event_loop.stop_timer(timer);
+            }
+            self.save_size();
+        }
         self.hide();
+        if let Some(parent) = self.parent.borrow().upgrade() {
+            parent.popups.borrow_mut().retain(|popup| popup.strong_count() > 0 && !std::ptr::eq(popup.as_ptr(), self));
+        }
     }
 }
 
@@ -1956,22 +3556,11 @@ mod tests {
         TestInput::layout(&window);
         assert_eq!(inner.layouts.get(), inner_before + 1);
     }
-}
 
-// The window's overlay: every child covers the window and places its own
-// views.
-struct OverlayView {
-    core: crate::view::ViewCore,
-}
-
-impl View for OverlayView {
-    fn core(&self) -> &crate::view::ViewCore {
-        &self.core
-    }
-
-    fn layout(&self) {
-        for child in self.core.children() {
-            child.core().set_geometry(self.core.local_rect());
-        }
+    #[test]
+    fn restored_sizes_are_kept_where_the_toolkit_kept_them() {
+        assert_eq!(restore_store_name("danphe-files"), "les");
+        assert_eq!(restore_store_name("danphe-text-editor"), "xt-editor");
+        assert_eq!(restore_store_name("calculator"), "calculator");
     }
 }

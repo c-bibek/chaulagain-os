@@ -128,6 +128,12 @@ pub trait View: Any {
     fn scroll(&self, _event: &ScrollEvent) -> bool {
         false
     }
+    /// Touchpad gestures, to the view under the pointer, then up through
+    /// its parents; the view that takes a begin gets the rest of that
+    /// gesture.
+    fn gesture(&self, _event: &crate::event::GestureEvent) -> bool {
+        false
+    }
 
     /// Views that edit text take input methods while they have focus.
     fn accepts_text_input(&self) -> bool {

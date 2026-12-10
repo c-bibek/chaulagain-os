@@ -450,7 +450,7 @@ impl TestDriver {
     pub fn choose_popup_item(&self, item: &str) -> bool {
         self.layout();
         let popup = Window::all_windows().into_iter().rev().find(|window| {
-            window.is_popup() && window.parent_window().is_some_and(|parent| parent.same(&self.window)) && !window.is_hidden()
+            window.is_popup() && window.parent_window().is_some_and(|parent| parent.same(&self.window)) && window.is_open()
         });
         let content = popup.as_ref().and_then(Window::content_view);
         let (Some(popup), Some(content)) = (popup, content) else {
@@ -481,7 +481,7 @@ impl TestDriver {
         Window::all_windows().into_iter().rev().find(|window| {
             !window.same(&self.window)
                 && window.transient_parent().is_some_and(|parent| parent.same(&self.window))
-                && !window.is_hidden()
+                && window.is_open()
         })
     }
 
@@ -1054,7 +1054,7 @@ mod tests {
         assert!(f.driver.click("form:ok", MouseButton::Left));
         assert!(menu.is_open());
         assert!(!f.driver.choose_popup_item("Huge"));
-        assert!(f.failed("no row \"Huge\" in the open menu"));
+        assert!(f.failed("no row \"Huge\" in the open menu"), "{:?}", f.failures.borrow());
         assert!(f.driver.choose_popup_item("Large"));
         assert_eq!(*chosen.borrow(), "Large");
         assert!(!menu.is_open());
