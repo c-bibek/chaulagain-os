@@ -283,6 +283,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "danphe-framework"
+version = "1.0.0"
+dependencies = [
+ "async-channel",
+ "async-io",
+ "danphe-base",
+ "futures-lite",
+ "libc",
+ "serde",
+ "tempfile",
+ "zbus",
+]
+
+[[package]]
 name = "danphe-kit-skia"
 version = "1.0.0"
 dependencies = [

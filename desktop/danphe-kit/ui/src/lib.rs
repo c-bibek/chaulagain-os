@@ -47,6 +47,20 @@ pub mod wayland;
 pub mod window;
 pub mod window_controls;
 pub mod window_header;
+pub mod bitmap;
+pub mod drag;
+mod codecs;
+pub mod color_profile;
+pub mod gif_decoder;
+pub mod image;
+pub mod image_decoder;
+pub mod image_formats;
+pub mod raster_image;
+// Text, fonts and blur effects.
+pub mod blurred_copy;
+pub mod fast_blur;
+pub mod header_backdrop;
+pub mod multi_effect_blur;
 
 /// The catalog of the kit's own text (its text menu's rows), whatever the
 /// program's domain.
@@ -73,6 +87,10 @@ pub use progress_bar::ProgressBar;
 pub use text_area::TextArea;
 pub use layout::BoxLayout;
 pub use text_field::{EchoMode, TextField};
+pub use bitmap::Bitmap;
+pub use blurred_copy::BlurredCopy;
+pub use fast_blur::FastBlurredCopy;
+pub use header_backdrop::HeaderBackdrop;
 pub use window::{BackdropBlend, BackdropFill, FrameStatistics, PlacementAnchor, WindowLevel};
 pub use embedded_window::{EmbeddedHost, EmbeddedWindow};
 pub use clipboard::{Clipboard, ClipboardMode, MimeData};

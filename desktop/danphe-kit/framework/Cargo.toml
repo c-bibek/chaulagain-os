@@ -1,0 +1,40 @@
+[package]
+name = "danphe-framework"
+version = "1.0.0"
+edition = "2024"
+# Debian 13's compiler; the lock files keep to crates that build with it.
+rust-version = "1.85"
+license = "BSD-3-Clause"
+description = "Danphe's clients of the system's services: network, Bluetooth, sound, power, accounts and more"
+publish = false
+
+# One feature per client, as each was a library of its own; a program takes
+# the ones it shows. Sound needs PipeWire's library to link.
+[features]
+default = ["accounts", "appearance", "audio", "bluez", "display", "fprint", "networkmanager", "packagekit", "powerprofiles", "timedate", "upower"]
+accounts = []
+appearance = []
+audio = []
+bluez = []
+display = []
+fprint = []
+networkmanager = []
+packagekit = []
+powerprofiles = []
+timedate = []
+upower = []
+
+[dependencies]
+danphe-base = { path = "../base" }
+libc = "0.2"
+# D-Bus, as the rest of the kit talks it; async-io runs zbus's futures.
+zbus = "5"
+async-io = "2"
+futures-lite = "2"
+# These come with zbus already: answers the bus thread hands over, and the
+# bodies of calls.
+async-channel = "2"
+serde = "1"
+
+[dev-dependencies]
+tempfile = "3"

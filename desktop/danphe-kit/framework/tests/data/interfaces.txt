@@ -1,0 +1,823 @@
+# The real services' D-Bus types, one line per member: methods with their in
+# and out signatures, properties with their type and access, signals with
+# theirs. From busctl introspect on the test laptop (Debian 13: NetworkManager
+# 1.52.1, BlueZ 5.82, UPower 1.90.9, accountsservice 23.13.9,
+# power-profiles-daemon 0.30, PackageKit 1.3.1, systemd 257, and Danphe's own
+# services); fprintd 1.94.5's interface files (file); and, for interfaces no
+# object on the laptop showed, the services' documentation (documented).
+interface net.hadess.PowerProfiles system
+  method HoldProfile sss u
+  method ReleaseProfile u -
+  property Actions as read
+  property ActiveProfile s readwrite
+  property ActiveProfileHolds aa{sv} read
+  property PerformanceDegraded s read
+  property PerformanceInhibited s read
+  property Profiles aa{sv} read
+  property Version s read
+  signal ProfileReleased u
+interface net.reactivated.Fprint.Device file
+  method Claim s -
+  method DeleteEnrolledFinger s -
+  method DeleteEnrolledFingers s -
+  method DeleteEnrolledFingers2 - -
+  method EnrollStart s -
+  method EnrollStop - -
+  method ListEnrolledFingers s as
+  method Release - -
+  method VerifyStart s -
+  method VerifyStop - -
+  property finger-needed b read
+  property finger-present b read
+  property name s read
+  property num-enroll-stages i read
+  property scan-type s read
+  signal EnrollStatus sb
+  signal VerifyFingerSelected s
+  signal VerifyStatus sb
+interface net.reactivated.Fprint.Manager file
+  method GetDefaultDevice - o
+  method GetDevices - ao
+interface org.bluez.Adapter1 system
+  method GetDiscoveryFilters - as
+  method RemoveDevice o -
+  method SetDiscoveryFilter a{sv} -
+  method StartDiscovery - -
+  method StopDiscovery - -
+  property Address s read
+  property AddressType s read
+  property Alias s readwrite
+  property Class u read
+  property Connectable b readwrite
+  property Discoverable b readwrite
+  property DiscoverableTimeout u readwrite
+  property Discovering b read
+  property ExperimentalFeatures as read
+  property Manufacturer q read
+  property Modalias s read
+  property Name s read
+  property Pairable b readwrite
+  property PairableTimeout u readwrite
+  property PowerState s read
+  property Powered b readwrite
+  property Roles as read
+  property UUIDs as read
+  property Version y read
+interface org.bluez.Agent1 documented
+  method AuthorizeService os -
+  method Cancel - -
+  method DisplayPasskey ouq -
+  method DisplayPinCode os -
+  method Release - -
+  method RequestAuthorization o -
+  method RequestConfirmation ou -
+  method RequestPasskey o u
+  method RequestPinCode o s
+interface org.bluez.AgentManager1 system
+  method RegisterAgent os -
+  method RequestDefaultAgent o -
+  method UnregisterAgent o -
+interface org.bluez.Battery1 documented
+  property Percentage y read
+  property Source s read
+interface org.bluez.BatteryProviderManager1 system
+  method RegisterBatteryProvider o -
+  method UnregisterBatteryProvider o -
+interface org.bluez.Device1 system
+  method CancelPairing - -
+  method Connect - -
+  method ConnectProfile s -
+  method Disconnect - -
+  method DisconnectProfile s -
+  method Pair - -
+  property Adapter o read
+  property Address s read
+  property AddressType s read
+  property AdvertisingData a{yv} read
+  property AdvertisingFlags ay read
+  property Alias s readwrite
+  property Appearance q read
+  property Blocked b readwrite
+  property Bonded b read
+  property Class u read
+  property Connected b read
+  property Icon s read
+  property LegacyPairing b read
+  property ManufacturerData a{qv} read
+  property Modalias s read
+  property Name s read
+  property Paired b read
+  property RSSI n read
+  property ServiceData a{sv} read
+  property ServicesResolved b read
+  property Sets a{oa{sv}} read
+  property Trusted b readwrite
+  property TxPower n read
+  property UUIDs as read
+  property WakeAllowed b readwrite
+interface org.bluez.GattCharacteristic1 documented
+  method ReadValue a{sv} ay
+  method StartNotify - -
+  method StopNotify - -
+  method WriteValue aya{sv} -
+  property Flags as read
+  property Service o read
+  property UUID s read
+  property Value ay read
+interface org.bluez.GattManager1 system
+  method RegisterApplication oa{sv} -
+  method UnregisterApplication o -
+interface org.bluez.GattService1 documented
+  property Device o read
+  property Primary b read
+  property UUID s read
+interface org.bluez.HealthManager1 system
+  method CreateApplication a{sv} o
+  method DestroyApplication o -
+interface org.bluez.LEAdvertisingManager1 system
+  method RegisterAdvertisement oa{sv} -
+  method UnregisterAdvertisement o -
+  property ActiveInstances y read
+  property SupportedCapabilities a{sv} read
+  property SupportedFeatures as read
+  property SupportedIncludes as read
+  property SupportedInstances y read
+  property SupportedSecondaryChannels as read
+interface org.bluez.Media1 system
+  method RegisterApplication oa{sv} -
+  method RegisterEndpoint oa{sv} -
+  method RegisterPlayer oa{sv} -
+  method UnregisterApplication o -
+  method UnregisterEndpoint o -
+  method UnregisterPlayer o -
+  property SupportedUUIDs as read
+interface org.bluez.MediaControl1 system
+  method FastForward - -
+  method Next - -
+  method Pause - -
+  method Play - -
+  method Previous - -
+  method Rewind - -
+  method Stop - -
+  method VolumeDown - -
+  method VolumeUp - -
+  property Connected b read
+  property Player o read
+interface org.bluez.MediaPlayer1 documented
+  method FastForward - -
+  method Hold y -
+  method Next - -
+  method Pause - -
+  method Play - -
+  method Press y -
+  method Previous - -
+  method Release - -
+  method Rewind - -
+  method Stop - -
+  property Device o read
+  property Name s read
+  property Status s read
+interface org.bluez.NetworkServer1 system
+  method Register ss -
+  method Unregister s -
+interface org.bluez.ProfileManager1 system
+  method RegisterProfile osa{sv} -
+  method UnregisterProfile o -
+interface org.bluez.SimAccess1 system
+  method Disconnect - -
+  property Connected b read
+interface org.danphe.DisplayConfig1 user
+  method ApplyConfiguration stta(sb(iiiiiiubs)uu)sa(ssui)aas s
+  method ConfirmConfiguration s -
+  method GetState - sstta(sssssssasssiiuuua(iiiiiiubbs))a(ssasiiiiiiiiuub)a(ssui)st
+  method RevertConfiguration s -
+  method SetConfiguration stta(sb(iiiiiiubs)uu)sa(ssui)aas s
+  method SetDisplayPower asu s
+  method SetDockedLidClosed b s
+  method SetNightLight du -
+  method TestConfiguration stta(sb(iiiiiiubs)uu)sa(ssui)aas s
+  signal OperationFinished sbbusastt
+  signal PreviewChanged sttt
+  signal StateChanged tt
+interface org.danphe.Services.Appearance user
+  method addWallpaperFolder s -
+  method removeUserWallpaper s -
+  method removeWallpaperFolder s -
+  method setAccentColor i -
+  method setBackgroundColor s -
+  method setBackgroundType i -
+  method setColoredWindowControls b -
+  method setContinuousCorners b -
+  method setCursorSize i -
+  method setCursorTheme s -
+  method setDarkMode b -
+  method setDarkModeSchedule i -
+  method setFontRendering bs -
+  method setIconTheme s -
+  method setReduceTransparency b -
+  method setSystemFixedFont s -
+  method setSystemFont s -
+  method setSystemFontPointSize d -
+  method setWallpaper s -
+  method updateFontConfig - -
+  method wallpaperFolderImages s as
+  property accentColor i read
+  property backgroundColor s read
+  property backgroundType i read
+  property coloredWindowControls b read
+  property continuousCorners b read
+  property cursorSize i read
+  property cursorTheme s read
+  property darkModeSchedule i read
+  property iconTheme s read
+  property isDarkMode b read
+  property reduceTransparency b read
+  property systemFixedFont s read
+  property systemFont s read
+  property systemFontPointSize d read
+  property userWallpapers as read
+  property wallpaper s read
+  property wallpaperFolders as read
+  signal accentColorChanged i
+  signal backgroundColorChanged -
+  signal backgroundTypeChanged -
+  signal coloredWindowControlsChanged b
+  signal continuousCornersChanged b
+  signal cursorSizeChanged -
+  signal cursorThemeChanged -
+  signal darkModeChanged b
+  signal darkModeScheduleChanged i
+  signal iconThemeChanged -
+  signal reduceTransparencyChanged b
+  signal systemFontChanged -
+  signal systemFontPointSizeChanged -
+  signal userWallpapersChanged -
+  signal wallpaperChanged s
+  signal wallpaperFolderImagesChanged s
+  signal wallpaperFoldersChanged -
+interface org.danphe.Services.Battery user
+  method refresh - -
+  property batteries ao read
+  property chargePercent i read
+  property chargeState i read
+  property lastChargedPercent i read
+  property lastChargedSecs x read
+  property lastChargedTime s read
+  property remainingTime x read
+  property statusString s read
+  signal batteriesChanged -
+  signal chargePercentChanged i
+  signal chargeStateChanged i
+  signal lastChargedPercentChanged -
+  signal lastChargedSecsChanged -
+  signal remainingTimeChanged x
+interface org.danphe.Services.NightLight user
+  method setCustomEnd i -
+  method setCustomStart i -
+  method setEnabled b -
+  method setPreview b -
+  method setSchedule i -
+  method setTemperature d -
+  property available b read
+  property customEnd i read
+  property customStart i read
+  property enabled b read
+  property schedule i read
+  property sunrise i read
+  property sunset i read
+  property temperature d read
+  signal availableChanged b
+  signal customEndChanged i
+  signal customStartChanged i
+  signal enabledChanged b
+  signal scheduleChanged i
+  signal sunriseChanged i
+  signal sunsetChanged i
+  signal temperatureChanged d
+interface org.freedesktop.Accounts system
+  method CacheUser s o
+  method CreateUser ssi o
+  method DeleteUser xb -
+  method FindUserById x o
+  method FindUserByName s o
+  method GetUsersLanguages - as
+  method ListCachedUsers - ao
+  method UncacheUser s -
+  property AutomaticLoginUsers ao read
+  property DaemonVersion s read
+  property HasMultipleUsers b read
+  property HasNoUsers b read
+  signal UserAdded o
+  signal UserDeleted o
+interface org.freedesktop.Accounts.User system
+  method GetPasswordExpirationPolicy - xxxxxx
+  method SetAccountType i -
+  method SetAutomaticLogin b -
+  method SetEmail s -
+  method SetHomeDirectory s -
+  method SetIconFile s -
+  method SetLanguage s -
+  method SetLanguages as -
+  method SetLocation s -
+  method SetLocked b -
+  method SetPassword ss -
+  method SetPasswordExpirationPolicy xxxx -
+  method SetPasswordHint s -
+  method SetPasswordMode i -
+  method SetRealName s -
+  method SetSession s -
+  method SetSessionType s -
+  method SetShell s -
+  method SetUserExpirationPolicy x -
+  method SetUserName s -
+  method SetXSession s -
+  property AccountType i read
+  property AutomaticLogin b read
+  property Email s read
+  property HomeDirectory s read
+  property IconFile s read
+  property Language s read
+  property Languages as read
+  property LocalAccount b read
+  property Location s read
+  property Locked b read
+  property LoginFrequency t read
+  property LoginHistory a(xxa{sv}) read
+  property LoginTime x read
+  property PasswordHint s read
+  property PasswordMode i read
+  property RealName s read
+  property Saved b read
+  property Session s read
+  property SessionType s read
+  property Shell s read
+  property SystemAccount b read
+  property Uid t read
+  property UserName s read
+  property XSession s read
+  signal Changed -
+interface org.freedesktop.DBus system
+  method AddMatch s -
+  method GetAdtAuditSessionData s ay
+  method GetConnectionCredentials s a{sv}
+  method GetConnectionSELinuxSecurityContext s ay
+  method GetConnectionUnixProcessID s u
+  method GetConnectionUnixUser s u
+  method GetId - s
+  method GetNameOwner s s
+  method Hello - s
+  method ListActivatableNames - as
+  method ListNames - as
+  method ListQueuedOwners s as
+  method NameHasOwner s b
+  method ReleaseName s u
+  method ReloadConfig - -
+  method RemoveMatch s -
+  method RequestName su u
+  method StartServiceByName su u
+  method UpdateActivationEnvironment a{ss} -
+  property Features as read
+  property Interfaces as read
+  signal ActivatableServicesChanged -
+  signal NameAcquired s
+  signal NameLost s
+  signal NameOwnerChanged sss
+interface org.freedesktop.NetworkManager system
+  method ActivateConnection ooo o
+  method AddAndActivateConnection a{sa{sv}}oo oo
+  method AddAndActivateConnection2 a{sa{sv}}ooa{sv} ooa{sv}
+  method CheckConnectivity - u
+  method CheckpointAdjustRollbackTimeout ou -
+  method CheckpointCreate aouu o
+  method CheckpointDestroy o -
+  method CheckpointRollback o a{su}
+  method DeactivateConnection o -
+  method Enable b -
+  method GetAllDevices - ao
+  method GetDeviceByIpIface s o
+  method GetDevices - ao
+  method GetLogging - ss
+  method GetPermissions - a{ss}
+  method Reload u -
+  method SetLogging ss -
+  method Sleep b -
+  method state - u
+  property ActivatingConnection o read
+  property ActiveConnections ao read
+  property AllDevices ao read
+  property Capabilities au read
+  property Checkpoints ao read
+  property Connectivity u read
+  property ConnectivityCheckAvailable b read
+  property ConnectivityCheckEnabled b readwrite
+  property ConnectivityCheckUri s read
+  property Devices ao read
+  property GlobalDnsConfiguration a{sv} readwrite
+  property Metered u read
+  property NetworkingEnabled b read
+  property PrimaryConnection o read
+  property PrimaryConnectionType s read
+  property RadioFlags u read
+  property Startup b read
+  property State u read
+  property Version s read
+  property VersionInfo au read
+  property WimaxEnabled b readwrite
+  property WimaxHardwareEnabled b read
+  property WirelessEnabled b readwrite
+  property WirelessHardwareEnabled b read
+  property WwanEnabled b readwrite
+  property WwanHardwareEnabled b read
+  signal CheckPermissions -
+  signal DeviceAdded o
+  signal DeviceRemoved o
+  signal StateChanged u
+interface org.freedesktop.NetworkManager.AccessPoint system
+  property Bandwidth u read
+  property Flags u read
+  property Frequency u read
+  property HwAddress s read
+  property LastSeen i read
+  property MaxBitrate u read
+  property Mode u read
+  property RsnFlags u read
+  property Ssid ay read
+  property Strength y read
+  property WpaFlags u read
+interface org.freedesktop.NetworkManager.AgentManager system
+  method Register s -
+  method RegisterWithCapabilities su -
+  method Unregister - -
+interface org.freedesktop.NetworkManager.Connection.Active system
+  property Connection o read
+  property Controller o read
+  property Default b read
+  property Default6 b read
+  property Devices ao read
+  property Dhcp4Config o read
+  property Dhcp6Config o read
+  property Id s read
+  property Ip4Config o read
+  property Ip6Config o read
+  property Master o read
+  property SpecificObject o read
+  property State u read
+  property StateFlags u read
+  property Type s read
+  property Uuid s read
+  property Vpn b read
+  signal StateChanged uu
+interface org.freedesktop.NetworkManager.Device system
+  method Delete - -
+  method Disconnect - -
+  method GetAppliedConnection u a{sa{sv}}t
+  method Reapply a{sa{sv}}tu -
+  property ActiveConnection o read
+  property Autoconnect b readwrite
+  property AvailableConnections ao read
+  property Capabilities u read
+  property DeviceType u read
+  property Dhcp4Config o read
+  property Dhcp6Config o read
+  property Driver s read
+  property DriverVersion s read
+  property FirmwareMissing b read
+  property FirmwareVersion s read
+  property HwAddress s read
+  property Interface s read
+  property InterfaceFlags u read
+  property Ip4Address u read
+  property Ip4Config o read
+  property Ip4Connectivity u read
+  property Ip6Config o read
+  property Ip6Connectivity u read
+  property IpInterface s read
+  property LldpNeighbors aa{sv} read
+  property Managed b readwrite
+  property Metered u read
+  property Mtu u read
+  property NmPluginMissing b read
+  property Path s read
+  property PhysicalPortId s read
+  property Ports ao read
+  property Real b read
+  property State u read
+  property StateReason (uu) read
+  property Udi s read
+  signal StateChanged uuu
+interface org.freedesktop.NetworkManager.Device.Loopback system
+interface org.freedesktop.NetworkManager.Device.Statistics system
+  property RefreshRateMs u readwrite
+  property RxBytes t read
+  property TxBytes t read
+interface org.freedesktop.NetworkManager.Device.Wired system
+  property Carrier b read
+  property HwAddress s read
+  property PermHwAddress s read
+  property S390Subchannels as read
+  property Speed u read
+interface org.freedesktop.NetworkManager.Device.Wireless system
+  method GetAccessPoints - ao
+  method GetAllAccessPoints - ao
+  method RequestScan a{sv} -
+  property AccessPoints ao read
+  property ActiveAccessPoint o read
+  property Bitrate u read
+  property HwAddress s read
+  property LastScan x read
+  property Mode u read
+  property PermHwAddress s read
+  property WirelessCapabilities u read
+  signal AccessPointAdded o
+  signal AccessPointRemoved o
+interface org.freedesktop.NetworkManager.IP4Config system
+  property AddressData aa{sv} read
+  property Addresses aau read
+  property DnsOptions as read
+  property DnsPriority i read
+  property Domains as read
+  property Gateway s read
+  property NameserverData aa{sv} read
+  property Nameservers au read
+  property RouteData aa{sv} read
+  property Routes aau read
+  property Searches as read
+  property WinsServerData as read
+  property WinsServers au read
+interface org.freedesktop.NetworkManager.IP6Config system
+  property AddressData aa{sv} read
+  property Addresses a(ayuay) read
+  property DnsOptions as read
+  property DnsPriority i read
+  property Domains as read
+  property Gateway s read
+  property Nameservers aay read
+  property RouteData aa{sv} read
+  property Routes a(ayuayu) read
+  property Searches as read
+interface org.freedesktop.NetworkManager.Settings system
+  method AddConnection a{sa{sv}} o
+  method AddConnection2 a{sa{sv}}ua{sv} oa{sv}
+  method AddConnectionUnsaved a{sa{sv}} o
+  method GetConnectionByUuid s o
+  method ListConnections - ao
+  method LoadConnections as bas
+  method ReloadConnections - b
+  method SaveHostname s -
+  property CanModify b read
+  property Connections ao read
+  property Hostname s read
+  signal ConnectionRemoved o
+  signal NewConnection o
+interface org.freedesktop.NetworkManager.Settings.Connection system
+  method ClearSecrets - -
+  method Delete - -
+  method GetSecrets s a{sa{sv}}
+  method GetSettings - a{sa{sv}}
+  method Save - -
+  method Update a{sa{sv}} -
+  method Update2 a{sa{sv}}ua{sv} a{sv}
+  method UpdateUnsaved a{sa{sv}} -
+  property Filename s read
+  property Flags u read
+  property Unsaved b read
+  property VersionId t read
+  signal Removed -
+  signal Updated -
+interface org.freedesktop.NetworkManager.VPN.Connection documented
+  property Banner s read
+  property VpnState u read
+  signal VpnStateChanged uu
+interface org.freedesktop.Notifications user
+  method CloseNotification u -
+  method GetCapabilities - as
+  method GetServerInformation - ssss
+  method Notify susssasa{sv}i u
+  signal ActionInvoked us
+  signal NotificationClosed uu
+interface org.freedesktop.PackageKit system
+  method CanAuthorize s u
+  method CreateTransaction - o
+  method GetDaemonState - s
+  method GetPackageHistory asu a{saa{sv}}
+  method GetTimeSinceAction u u
+  method GetTransactionList - ao
+  method SetProxy ssssss -
+  method StateHasChanged s -
+  method SuggestDaemonQuit - -
+  property BackendAuthor s read
+  property BackendDescription s read
+  property BackendName s read
+  property DistroId s read
+  property Filters t read
+  property Groups t read
+  property Locked b read
+  property MimeTypes as read
+  property NetworkState u read
+  property Roles t read
+  property VersionMajor u read
+  property VersionMicro u read
+  property VersionMinor u read
+  signal InstalledChanged -
+  signal RepoListChanged -
+  signal RestartSchedule -
+  signal TransactionListChanged as
+  signal UpdatesChanged -
+interface org.freedesktop.PackageKit.Offline system
+  method Cancel - -
+  method ClearResults - -
+  method GetPrepared - as
+  method GetResults - basutus
+  method Trigger s -
+  method TriggerUpgrade s -
+  property PreparedUpgrade a{sv} read
+  property TriggerAction s read
+  property UpdatePrepared b read
+  property UpdateTriggered b read
+  property UpgradePrepared b read
+  property UpgradeTriggered b read
+interface org.freedesktop.PackageKit.Transaction file
+  method AcceptEula s -
+  method Cancel - -
+  method DependsOn tasb -
+  method DownloadPackages bas -
+  method GetCategories - -
+  method GetDetails as -
+  method GetDetailsLocal as -
+  method GetDistroUpgrades - -
+  method GetFiles as -
+  method GetFilesLocal as -
+  method GetOldTransactions u -
+  method GetPackages t -
+  method GetRepoList t -
+  method GetUpdateDetail as -
+  method GetUpdates t -
+  method InstallFiles tas -
+  method InstallPackages tas -
+  method InstallSignature uss -
+  method RefreshCache b -
+  method RemovePackages tasbb -
+  method RepairSystem t -
+  method RepoEnable sb -
+  method RepoRemove tsb -
+  method RepoSetData sss -
+  method RequiredBy tasb -
+  method Resolve tas -
+  method SearchDetails tas -
+  method SearchFiles tas -
+  method SearchGroups tas -
+  method SearchNames tas -
+  method SetHints as -
+  method UpdatePackages tas -
+  method UpgradeSystem tsu -
+  method WhatProvides tas -
+  property AllowCancel b read
+  property CallerActive b read
+  property DownloadSizeRemaining t read
+  property ElapsedTime u read
+  property LastPackage s read
+  property Percentage u read
+  property RemainingTime u read
+  property Role u read
+  property Sender s read
+  property Speed u read
+  property Status u read
+  property TransactionFlags t read
+  property Uid u read
+  signal Category sssss
+  signal Destroy -
+  signal Details a{sv}
+  signal DistroUpgrade uss
+  signal ErrorCode us
+  signal EulaRequired ssss
+  signal Files sas
+  signal Finished uu
+  signal ItemProgress suu
+  signal MediaChangeRequired uss
+  signal Package uss
+  signal Packages a(uss)
+  signal RepoDetail ssb
+  signal RepoSignatureRequired sssssssu
+  signal RequireRestart us
+  signal Transaction osbuusus
+  signal UpdateDetail sasasasasasussuss
+  signal UpdateDetails a(sasasasasasussuss)
+interface org.freedesktop.Secret.Collection user
+  method CreateItem a{sv}(oayays)b oo
+  method Delete - o
+  method SearchItems a{ss} ao
+  property Created t read
+  property Items ao read
+  property Label s readwrite
+  property Locked b read
+  property Modified t read
+  signal ItemChanged o
+  signal ItemCreated o
+  signal ItemDeleted o
+interface org.freedesktop.Secret.Item user
+  method Delete - o
+  method GetSecret o (oayays)
+  method SetSecret (oayays) -
+  property Attributes a{ss} readwrite
+  property Created t read
+  property Label s readwrite
+  property Locked b read
+  property Modified t read
+  property Type s readwrite
+interface org.freedesktop.Secret.Prompt documented
+  method Dismiss - -
+  method Prompt s -
+  signal Completed bv
+interface org.freedesktop.Secret.Service user
+  method ChangeLock o o
+  method CreateCollection a{sv}s oo
+  method GetSecrets aoo a{o(oayays)}
+  method Lock ao aoo
+  method LockService - -
+  method OpenSession sv vo
+  method ReadAlias s o
+  method SearchItems a{ss} aoao
+  method SetAlias so -
+  method Unlock ao aoo
+  property Collections ao read
+  signal CollectionChanged o
+  signal CollectionCreated o
+  signal CollectionDeleted o
+interface org.freedesktop.Secret.Session documented
+  method Close - -
+interface org.freedesktop.UPower system
+  method EnumerateDevices - ao
+  method GetCriticalAction - s
+  method GetDisplayDevice - o
+  property DaemonVersion s read
+  property LidIsClosed b read
+  property LidIsPresent b read
+  property OnBattery b read
+  signal DeviceAdded o
+  signal DeviceRemoved o
+interface org.freedesktop.UPower.Device system
+  method EnableChargeThreshold b -
+  method GetHistory suu a(udu)
+  method GetStatistics s a(dd)
+  method Refresh - -
+  property BatteryLevel u read
+  property Capacity d read
+  property ChargeCycles i read
+  property ChargeEndThreshold u read
+  property ChargeStartThreshold u read
+  property ChargeThresholdEnabled b read
+  property ChargeThresholdSupported b read
+  property Energy d read
+  property EnergyEmpty d read
+  property EnergyFull d read
+  property EnergyFullDesign d read
+  property EnergyRate d read
+  property HasHistory b read
+  property HasStatistics b read
+  property IconName s read
+  property IsPresent b read
+  property IsRechargeable b read
+  property Luminosity d read
+  property Model s read
+  property NativePath s read
+  property Online b read
+  property Percentage d read
+  property PowerSupply b read
+  property Serial s read
+  property State u read
+  property Technology u read
+  property Temperature d read
+  property TimeToEmpty x read
+  property TimeToFull x read
+  property Type u read
+  property UpdateTime t read
+  property Vendor s read
+  property Voltage d read
+  property WarningLevel u read
+interface org.freedesktop.UPower.PowerProfiles system
+  method HoldProfile sss u
+  method ReleaseProfile u -
+  method SetActionEnabled sb -
+  property Actions as read
+  property ActionsInfo aa{sv} read
+  property ActiveProfile s readwrite
+  property ActiveProfileHolds aa{sv} read
+  property BatteryAware b readwrite
+  property PerformanceDegraded s read
+  property PerformanceInhibited s read
+  property Profiles aa{sv} read
+  property Version s read
+  signal ProfileReleased u
+interface org.freedesktop.timedate1 system
+  method ListTimezones - as
+  method SetLocalRTC bbb -
+  method SetNTP bb -
+  method SetTime xbb -
+  method SetTimezone sb -
+  property CanNTP b read
+  property LocalRTC b read
+  property NTP b read
+  property NTPSynchronized b read
+  property RTCTimeUSec t read
+  property TimeUSec t read
+  property Timezone s read

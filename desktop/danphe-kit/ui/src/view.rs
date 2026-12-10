@@ -458,6 +458,11 @@ impl ViewCore {
         self.request_paint();
     }
 
+    /// Whether the children are clipped to the view's rectangle.
+    pub fn clips_children(&self) -> bool {
+        self.clips_children.get()
+    }
+
     pub fn set_child_clip_radius(&self, radius: f64) {
         self.child_clip_radius.set(radius);
         self.request_paint();
