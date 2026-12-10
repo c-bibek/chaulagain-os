@@ -128,6 +128,12 @@ pub trait View: Any {
     fn scroll(&self, _event: &ScrollEvent) -> bool {
         false
     }
+    /// Touchpad gestures, to the view under the pointer, then up through
+    /// its parents; the view that takes a begin gets the rest of that
+    /// gesture.
+    fn gesture(&self, _event: &crate::event::GestureEvent) -> bool {
+        false
+    }
 
     /// Views that edit text take input methods while they have focus.
     fn accepts_text_input(&self) -> bool {
@@ -450,6 +456,11 @@ impl ViewCore {
     pub fn set_clips_children(&self, clips: bool) {
         self.clips_children.set(clips);
         self.request_paint();
+    }
+
+    /// Whether the children are clipped to the view's rectangle.
+    pub fn clips_children(&self) -> bool {
+        self.clips_children.get()
     }
 
     pub fn set_child_clip_radius(&self, radius: f64) {

@@ -14,6 +14,8 @@ pub mod clipboard;
 pub mod colors;
 pub mod dialog_window;
 pub mod editable_text;
+pub mod embedded_gpu;
+pub mod embedded_window;
 pub mod event;
 pub mod geometry;
 pub mod gpu;
@@ -39,6 +41,7 @@ pub mod text_area;
 pub mod text_field;
 pub mod theme;
 pub mod tool_tip;
+pub mod trusted_connection;
 pub mod view;
 pub mod wayland;
 pub mod window;
@@ -56,6 +59,11 @@ pub mod raster_image;
 mod background;
 pub mod animated_image;
 pub mod image_info;
+// Text, fonts and blur effects.
+pub mod blurred_copy;
+pub mod fast_blur;
+pub mod header_backdrop;
+pub mod multi_effect_blur;
 
 /// The catalog of the kit's own text (its text menu's rows), whatever the
 /// program's domain.
@@ -83,3 +91,9 @@ pub use text_area::TextArea;
 pub use layout::BoxLayout;
 pub use text_field::{EchoMode, TextField};
 pub use bitmap::Bitmap;
+pub use blurred_copy::BlurredCopy;
+pub use fast_blur::FastBlurredCopy;
+pub use header_backdrop::HeaderBackdrop;
+pub use window::{BackdropBlend, BackdropFill, FrameStatistics, PlacementAnchor, WindowLevel};
+pub use embedded_window::{EmbeddedHost, EmbeddedWindow};
+pub use clipboard::{Clipboard, ClipboardMode, MimeData};

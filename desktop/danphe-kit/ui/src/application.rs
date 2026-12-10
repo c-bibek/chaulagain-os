@@ -14,10 +14,23 @@ use crate::gpu::Gpu;
 use crate::wayland::Connection;
 use crate::window::WindowInner;
 
+/// Where the application's windows show.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Platform {
+    /// On the compositor, through Wayland, drawn on the GPU.
+    Wayland,
+    /// Inside a process that owns the screen, such as the compositor:
+    /// [`crate::embedded_window::EmbeddedWindow`]s render when the host
+    /// asks, input comes from the host, and nothing connects to Wayland, a
+    /// GPU or D-Bus.
+    Embedded,
+}
+
 struct Inner {
+    platform: Platform,
     // Dropped in this order: the GPU uses the connection's display.
-    gpu: Gpu,
-    connection: Rc<Connection>,
+    gpu: Option<Rc<Gpu>>,
+    connection: Option<Rc<Connection>>,
     event_loop: EventLoop,
     application_id: RefCell<String>,
     arguments: Vec<String>,
@@ -26,6 +39,9 @@ struct Inner {
     language_changed: Signal<()>,
     active_update_pending: Cell<bool>,
     activation_token: RefCell<Option<String>>,
+    main_menu: RefCell<Option<crate::menu::Menu>>,
+    // Every window made, shown or not.
+    all_windows: RefCell<Vec<Weak<WindowInner>>>,
 }
 
 /// Takes the xdg-activation token the program was started with out of its
@@ -69,8 +85,9 @@ impl Application {
         let connection = Connection::connect(&event_loop)?;
         let gpu = Gpu::new(&connection)?;
         let inner = Rc::new(Inner {
-            gpu,
-            connection,
+            platform: Platform::Wayland,
+            gpu: Some(Rc::new(gpu)),
+            connection: Some(connection),
             event_loop,
             application_id: RefCell::new(String::new()),
             arguments: std::env::args().collect(),
@@ -79,11 +96,81 @@ impl Application {
             language_changed: Signal::new(),
             active_update_pending: Cell::new(false),
             activation_token: RefCell::new(activation_token),
+            main_menu: RefCell::new(None),
+            all_windows: RefCell::new(Vec::new()),
         });
         INSTANCE.with(|instance| *instance.borrow_mut() = Rc::downgrade(&inner));
         crate::appearance::follow(&inner.event_loop);
         crate::language::follow(inner.event_loop.handle(), language_environment_changed);
         Ok(Application(inner))
+    }
+
+    /// An application inside a process that owns the screen, such as the
+    /// compositor: it uses the thread's current loop, the host's, when there
+    /// is one (the host drives it), and makes one otherwise. It connects to
+    /// nothing: the host sets the theme and hands the windows their input.
+    pub fn new_embedded() -> Result<Application, String> {
+        danphe_base::i18n::bind_domain(crate::TRANSLATION_DOMAIN);
+        let event_loop = match EventLoop::current() {
+            Some(current) => current,
+            None => EventLoop::new().map_err(|e| format!("no event loop: {e}"))?,
+        };
+        let inner = Rc::new(Inner {
+            platform: Platform::Embedded,
+            gpu: None,
+            connection: None,
+            event_loop,
+            application_id: RefCell::new(String::new()),
+            arguments: std::env::args().collect(),
+            windows: RefCell::new(Vec::new()),
+            // The host's windows come and go; the host ends the process.
+            quit_on_last_window_closed: Cell::new(false),
+            language_changed: Signal::new(),
+            active_update_pending: Cell::new(false),
+            activation_token: RefCell::new(None),
+            main_menu: RefCell::new(None),
+            all_windows: RefCell::new(Vec::new()),
+        });
+        INSTANCE.with(|instance| *instance.borrow_mut() = Rc::downgrade(&inner));
+        Ok(Application(inner))
+    }
+
+    pub fn platform(&self) -> Platform {
+        self.0.platform
+    }
+
+    /// Whether the application talks to a compositor; never when embedded.
+    pub fn has_connection(&self) -> bool {
+        self.0.connection.is_some()
+    }
+
+    /// The compositor connection, on Wayland.
+    pub fn try_connection(&self) -> Option<Rc<Connection>> {
+        self.0.connection.clone()
+    }
+
+    /// The GPU windows draw with, on Wayland.
+    pub(crate) fn try_gpu(&self) -> Option<Rc<Gpu>> {
+        self.0.gpu.clone()
+    }
+
+    /// The main menu the menu bar shows while one of the application's
+    /// windows is active and has none of its own (nor its dialog parent).
+    pub fn set_main_menu(&self, menu: Option<&crate::menu::Menu>) {
+        *self.0.main_menu.borrow_mut() = menu.cloned();
+        let windows: Vec<Rc<WindowInner>> = self.0.windows.borrow().iter().filter_map(Weak::upgrade).collect();
+        for window in windows {
+            window.main_menu_changed();
+        }
+    }
+
+    pub fn main_menu(&self) -> Option<crate::menu::Menu> {
+        self.0.main_menu.borrow().clone()
+    }
+
+    /// The outputs as the compositor describes them; none when embedded.
+    pub fn screens(&self) -> Vec<crate::wayland::connection::Screen> {
+        self.0.connection.as_ref().map(|connection| connection.screens()).unwrap_or_default()
     }
 
     /// The running application, if there is one.
@@ -114,12 +201,14 @@ impl Application {
         &self.0.event_loop
     }
 
+    /// The compositor connection; Wayland only.
     pub fn connection(&self) -> Rc<Connection> {
-        self.0.connection.clone()
+        self.0.connection.clone().expect("an embedded application has no compositor connection")
     }
 
+    /// The GPU windows draw with; Wayland only.
     pub fn gpu(&self) -> &Gpu {
-        &self.0.gpu
+        self.0.gpu.as_deref().expect("an embedded application draws with the host's GPU")
     }
 
     /// Fired after the person's language changed, for texts to be
@@ -157,14 +246,30 @@ impl Application {
             return;
         }
         let weak = Rc::downgrade(&self.0);
-        self.0.connection.sync(move || {
+        let update = move || {
             let Some(inner) = weak.upgrade() else { return };
             inner.active_update_pending.set(false);
-            let windows: Vec<Rc<WindowInner>> = inner.windows.borrow().iter().filter_map(Weak::upgrade).collect();
+            let windows: Vec<Rc<WindowInner>> = inner.all_windows.borrow().iter().filter_map(Weak::upgrade).collect();
             for window in &windows {
                 window.update_active(&windows);
             }
-        });
+        };
+        match &self.0.connection {
+            Some(connection) => connection.sync(update),
+            // The host's changes are all in once its call returns.
+            None => self.0.event_loop.post(update),
+        }
+    }
+
+    /// The application's windows, shown or not, that are still alive.
+    pub(crate) fn window_list(&self) -> Vec<Rc<WindowInner>> {
+        self.0.all_windows.borrow().iter().filter_map(Weak::upgrade).collect()
+    }
+
+    pub(crate) fn window_made(&self, window: &Rc<WindowInner>) {
+        let mut windows = self.0.all_windows.borrow_mut();
+        windows.retain(|other| other.strong_count() > 0);
+        windows.push(Rc::downgrade(window));
     }
 
     pub(crate) fn window_hidden(&self, window: &WindowInner) {
