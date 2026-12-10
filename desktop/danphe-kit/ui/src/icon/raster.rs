@@ -47,7 +47,7 @@ fn is_icns(data: &[u8]) -> bool {
 
 /// The PNG picture of an ICNS file for `pixels`: the smallest at least that
 /// wide, else the largest; empty when it has none.
-pub(super) fn icns_png(data: &[u8], pixels: i32) -> &[u8] {
+pub(crate) fn icns_png(data: &[u8], pixels: i32) -> &[u8] {
     if !is_icns(data) {
         return &[];
     }

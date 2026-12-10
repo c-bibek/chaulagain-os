@@ -25,7 +25,7 @@ pub fn display_language() -> String {
 
 // The first value of NAME in the system's locale files that names a
 // language, quotes and codeset removed.
-fn system_locale_variable(name: &str) -> String {
+pub(crate) fn system_locale_variable(name: &str) -> String {
     let prefix = format!("{name}=");
     for path in ["/etc/default/locale", "/etc/locale.conf"] {
         let Ok(contents) = std::fs::read(path) else { continue };

@@ -5,9 +5,11 @@
 
 pub mod application_bundle;
 pub mod application_registry;
+pub mod collator;
 pub mod desktop_entry;
 pub mod event_loop;
 pub mod file;
+pub mod file_watcher;
 pub mod i18n;
 pub mod idle;
 pub mod language;
@@ -21,6 +23,16 @@ pub mod settings_file;
 pub mod signal;
 pub mod users;
 pub mod uuid;
+pub mod geometry;
+pub mod locale;
+pub mod mime_database;
+mod icu;
+pub mod region;
+pub mod strings;
+pub mod thread_pool;
+pub mod timer;
+pub mod transform;
+pub mod url;
 
 pub use event_loop::{EventLoop, LoopHandle};
 pub use signal::{Signal, Subscription};

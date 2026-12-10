@@ -94,6 +94,11 @@ type BreakClose = unsafe extern "C" fn(*mut c_void);
 type IsWhitespace = unsafe extern "C" fn(i32) -> i8;
 // uloc_addLikelySubtags, uloc_getLanguage and uloc_getCountry.
 type LocaleCall = unsafe extern "C" fn(*const c_char, *mut c_char, i32, *mut i32) -> i32;
+// ubidi_openSized, ubidi_setPara, ubidi_getLevelAt and ubidi_close.
+type BidiOpen = unsafe extern "C" fn(i32, i32, *mut i32) -> *mut c_void;
+type BidiSetParagraph = unsafe extern "C" fn(*mut c_void, *const u16, i32, u8, *mut u8, *mut i32);
+type BidiLevelAt = unsafe extern "C" fn(*const c_void, i32) -> u8;
+type BidiClose = unsafe extern "C" fn(*mut c_void);
 
 struct Functions {
     int_property: IntProperty,
@@ -106,6 +111,10 @@ struct Functions {
     add_likely_subtags: LocaleCall,
     get_language: LocaleCall,
     get_country: LocaleCall,
+    bidi_open: BidiOpen,
+    bidi_set_paragraph: BidiSetParagraph,
+    bidi_level_at: BidiLevelAt,
+    bidi_close: BidiClose,
 }
 
 const BREAK_CHARACTER: i32 = 0;
@@ -140,6 +149,10 @@ fn load() -> Functions {
             add_likely_subtags: std::mem::transmute::<*mut c_void, LocaleCall>(find("uloc_addLikelySubtags")),
             get_language: std::mem::transmute::<*mut c_void, LocaleCall>(find("uloc_getLanguage")),
             get_country: std::mem::transmute::<*mut c_void, LocaleCall>(find("uloc_getCountry")),
+            bidi_open: std::mem::transmute::<*mut c_void, BidiOpen>(find("ubidi_openSized")),
+            bidi_set_paragraph: std::mem::transmute::<*mut c_void, BidiSetParagraph>(find("ubidi_setPara")),
+            bidi_level_at: std::mem::transmute::<*mut c_void, BidiLevelAt>(find("ubidi_getLevelAt")),
+            bidi_close: std::mem::transmute::<*mut c_void, BidiClose>(find("ubidi_close")),
         }
     }
 }
@@ -207,6 +220,48 @@ pub fn likely_language_and_territory(id: &str) -> String {
     let language = locale_call(functions.get_language, &likely).unwrap_or_default();
     let territory = locale_call(functions.get_country, &likely).unwrap_or_default();
     if territory.is_empty() { language } else { format!("{language}_{territory}") }
+}
+
+/// UBIDI_DEFAULT_LTR: the paragraph's direction from its first strong
+/// character, left to right without one.
+const BIDI_DEFAULT_LTR: u8 = 0xFE;
+
+/// The bidirectional embedding level of each UTF-16 unit of the paragraph,
+/// its direction found from its text (left to right when nothing says);
+/// all 0 when ICU cannot tell.
+pub fn bidi_levels(utf16: &[u16]) -> Vec<u8> {
+    let mut levels = vec![0; utf16.len()];
+    if utf16.is_empty() {
+        return levels;
+    }
+    let functions = functions();
+    let mut status = 0;
+    // SAFETY: the object is ours from open to close; the text outlives it,
+    // and levels are asked for within the text's length.
+    unsafe {
+        let bidi = (functions.bidi_open)(utf16.len() as i32, 0, &mut status);
+        if bidi.is_null() || status > 0 {
+            if !bidi.is_null() {
+                (functions.bidi_close)(bidi);
+            }
+            return levels;
+        }
+        (functions.bidi_set_paragraph)(
+            bidi,
+            utf16.as_ptr(),
+            utf16.len() as i32,
+            BIDI_DEFAULT_LTR,
+            std::ptr::null_mut(),
+            &mut status,
+        );
+        if status <= 0 {
+            for (i, level) in levels.iter_mut().enumerate() {
+                *level = (functions.bidi_level_at)(bidi, i as i32);
+            }
+        }
+        (functions.bidi_close)(bidi);
+    }
+    levels
 }
 
 fn boundaries(kind: i32, utf16: &[u16]) -> Vec<usize> {
