@@ -309,6 +309,11 @@ impl Window {
             tool_tip_timer: Cell::new(None),
             tool_tip_pinned: Cell::new(false),
         });
+        // On screen, the scale the window most likely shows at, until the
+        // compositor tells it its own, so what it measures first holds.
+        if let Some(app) = Application::instance() {
+            inner.scale.set(app.connection().expected_scale());
+        }
         let weak = Rc::downgrade(&inner);
         *inner.theme_subscription.borrow_mut() = Some(crate::theme::Theme::changed().connect(move |_| {
             crate::text::lines::clear_subpixel_coverage();
@@ -1748,6 +1753,11 @@ impl SurfaceHandler for WindowInner {
             SurfaceEvent::Scale(scale) => {
                 if self.scale.replace(scale) != scale {
                     crate::text::lines::clear_subpixel_coverage();
+                    // Text is shaped at the device size: everything measures
+                    // and lays out again.
+                    if let Some(content) = self.content.borrow().clone() {
+                        content.core().invalidate_tree();
+                    }
                     self.request_paint();
                 }
             }
@@ -1809,5 +1819,51 @@ impl WindowInner {
 impl Drop for WindowInner {
     fn drop(&mut self) {
         self.hide();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_input::TestInput;
+    use crate::view::{ViewCore, new_view};
+
+    // A view that counts its layouts.
+    struct Counting {
+        core: crate::view::ViewCore,
+        layouts: Cell<u32>,
+    }
+
+    impl View for Counting {
+        fn core(&self) -> &ViewCore {
+            &self.core
+        }
+
+        fn layout(&self) {
+            self.layouts.set(self.layouts.get() + 1);
+        }
+    }
+
+    #[test]
+    fn a_scale_change_lays_everything_out_again() {
+        let window = Window::new();
+        let outer = new_view(|core| Counting { core, layouts: Cell::new(0) });
+        let inner = new_view(|core| Counting { core, layouts: Cell::new(0) });
+        outer.core().add_child(inner.clone());
+        window.set_content_view(outer.clone());
+        window.resize(SizeF::new(100.0, 50.0));
+        TestInput::layout(&window);
+        let (outer_before, inner_before) = (outer.layouts.get(), inner.layouts.get());
+        TestInput::layout(&window);
+        assert_eq!((outer.layouts.get(), inner.layouts.get()), (outer_before, inner_before));
+        // Text is shaped at the device size: what was measured at the old
+        // scale is measured again, everywhere.
+        TestInput::set_scale(&window, 1.25);
+        TestInput::layout(&window);
+        assert_eq!((outer.layouts.get(), inner.layouts.get()), (outer_before + 1, inner_before + 1));
+        // The same scale again changes nothing.
+        TestInput::set_scale(&window, 1.25);
+        TestInput::layout(&window);
+        assert_eq!(inner.layouts.get(), inner_before + 1);
     }
 }

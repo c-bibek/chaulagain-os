@@ -210,6 +210,8 @@ pub struct Globals {
 struct Output {
     output: WlOutput,
     xdg: Option<ZxdgOutputV1>,
+    // Its name, from xdg-output, as the window hints' work areas name it.
+    name: String,
     logical: SizeF,
     // From wl_output, for a compositor without xdg-output.
     mode: (i32, i32),
@@ -260,6 +262,9 @@ pub struct State {
     syncs_done: Vec<u64>,
     // Activation tokens that came for requests, with their names.
     tokens_done: Vec<(u64, String)>,
+    // Whether each output, by name, is the primary one, as the window
+    // hints' work areas say.
+    primary_outputs: HashMap<String, bool>,
 }
 
 /// The connection: one per program, owned by the application.
@@ -320,6 +325,7 @@ impl Connection {
                 selection: None,
                 syncs_done: Vec::new(),
                 tokens_done: Vec::new(),
+                primary_outputs: HashMap::new(),
             }),
             qh,
             globals,
@@ -341,7 +347,7 @@ impl Connection {
             let mut state = this.state.borrow_mut();
             for output in outputs {
                 let xdg = this.globals.output_manager.as_ref().map(|manager| manager.get_xdg_output(&output, &this.qh, ()));
-                state.outputs.push(Output { output, xdg, logical: SizeF::default(), mode: (0, 0), scale: 1 });
+                state.outputs.push(Output { output, xdg, name: String::new(), logical: SizeF::default(), mode: (0, 0), scale: 1 });
             }
         }
         // The seat's capabilities and the keymap arrive in the first round trip.
@@ -442,6 +448,19 @@ impl Connection {
             .filter_map(|id| state.outputs.iter().find(|output| output.output.id() == *id))
             .map(Output::size)
             .find(|size| size.width > 0.0)
+    }
+
+    /// What a new window on screen most likely shows at, until the
+    /// compositor tells it its own scale: the primary output's scale, else
+    /// the first output's, else 1.
+    pub fn expected_scale(&self) -> f64 {
+        let state = self.state.borrow();
+        let outputs: Vec<(f64, bool)> = state
+            .outputs
+            .iter()
+            .map(|output| (output.device_scale(), state.primary_outputs.get(&output.name).copied().unwrap_or(false)))
+            .collect();
+        expected_scale(&outputs)
     }
 
     /// The first output's logical size; empty without one.
@@ -971,7 +990,27 @@ fn bind_outputs(list: &GlobalList, qh: &QueueHandle<State>) -> Vec<WlOutput> {
     names.into_iter().map(|(name, version)| list.registry().bind(name, version.min(4), qh, ())).collect()
 }
 
+/// The scale a new window expects from the outputs' scales, each with
+/// whether it is the primary output: the primary one's, else the first's,
+/// else 1.
+pub fn expected_scale(outputs: &[(f64, bool)]) -> f64 {
+    let Some(&(first, _)) = outputs.first() else { return 1.0 };
+    outputs.iter().filter(|(_, primary)| *primary).map(|(scale, _)| *scale).last().unwrap_or(first)
+}
+
 impl Output {
+    /// Device pixels per logical pixel: the current mode over the logical
+    /// size, either side whichever way the output is turned, rounded back to
+    /// the 120ths fractional scales come in; 1 until both are known.
+    fn device_scale(&self) -> f64 {
+        let logical = self.logical.width.max(self.logical.height);
+        if logical > 0.0 && self.mode.0 > 0 {
+            (f64::from(self.mode.0.max(self.mode.1)) / logical * 120.0).round() / 120.0
+        } else {
+            1.0
+        }
+    }
+
     fn size(&self) -> SizeF {
         if self.logical.width > 0.0 {
             return self.logical;
@@ -1075,10 +1114,13 @@ impl Dispatch<WlOutput, ()> for State {
 
 impl Dispatch<ZxdgOutputV1, ()> for State {
     fn event(state: &mut Self, proxy: &ZxdgOutputV1, event: zxdg_output_v1::Event, _: &(), _: &WlConnection, _: &QueueHandle<Self>) {
-        if let zxdg_output_v1::Event::LogicalSize { width, height } = event {
-            if let Some(output) = state.outputs.iter_mut().find(|output| output.xdg.as_ref() == Some(proxy)) {
+        let Some(output) = state.outputs.iter_mut().find(|output| output.xdg.as_ref() == Some(proxy)) else { return };
+        match event {
+            zxdg_output_v1::Event::LogicalSize { width, height } => {
                 output.logical = SizeF::new(f64::from(width), f64::from(height));
             }
+            zxdg_output_v1::Event::Name { name } => output.name = name,
+            _ => {}
         }
     }
 }
@@ -1348,7 +1390,21 @@ delegate_noop!(State: WpFractionalScaleManagerV1);
 delegate_noop!(State: WpCursorShapeManagerV1);
 delegate_noop!(State: WpCursorShapeDeviceV1);
 delegate_noop!(State: DanpheSurfaceBlurV1);
-delegate_noop!(State: ignore DanpheWindowHintsV1);
+impl Dispatch<DanpheWindowHintsV1, ()> for State {
+    fn event(
+        state: &mut Self,
+        _: &DanpheWindowHintsV1,
+        event: <DanpheWindowHintsV1 as wayland_client::Proxy>::Event,
+        _: &(),
+        _: &WlConnection,
+        _: &QueueHandle<Self>,
+    ) {
+        use super::protocols::window_hints::danphe_window_hints_v1::Event;
+        if let Event::WorkArea { output, primary, .. } = event {
+            state.primary_outputs.insert(output, primary != 0);
+        }
+    }
+}
 delegate_noop!(State: DanpheMainMenuManagerV1);
 delegate_noop!(State: WlDataDeviceManager);
 delegate_noop!(State: XdgWmDialogV1);
@@ -1546,5 +1602,18 @@ impl Dispatch<WlDataSource, SourceData> for State {
             wl_data_source::Event::Cancelled => source.destroy(),
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::expected_scale;
+
+    #[test]
+    fn a_new_window_expects_the_primary_outputs_scale() {
+        assert_eq!(expected_scale(&[]), 1.0);
+        assert_eq!(expected_scale(&[(1.25, false)]), 1.25);
+        assert_eq!(expected_scale(&[(1.0, false), (1.5, true)]), 1.5);
+        assert_eq!(expected_scale(&[(2.0, false), (1.0, false)]), 2.0);
     }
 }
