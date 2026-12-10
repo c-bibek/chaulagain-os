@@ -5,6 +5,7 @@
 
 pub mod application_bundle;
 pub mod application_registry;
+pub mod collator;
 pub mod desktop_entry;
 pub mod event_loop;
 pub mod file;
@@ -22,6 +23,7 @@ pub mod signal;
 pub mod users;
 pub mod uuid;
 pub mod geometry;
+pub mod locale;
 mod icu;
 pub mod region;
 pub mod strings;

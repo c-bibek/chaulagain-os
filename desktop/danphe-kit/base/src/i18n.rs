@@ -102,9 +102,7 @@ pub fn dtrn(domain: Option<&str>, singular: &str, plural: &str, n: u64) -> Strin
             n as c_ulong,
         ))
     };
-    // Plain digits for now; grouped the locale's way once the locale
-    // module comes over.
-    format(&chosen.to_string_lossy(), &[("n", &n.to_string())])
+    format(&chosen.to_string_lossy(), &[("n", &crate::locale::Locale::system().to_string_int(n as i64))])
 }
 
 /// Marks text translated later, where it's shown, for tables built before
