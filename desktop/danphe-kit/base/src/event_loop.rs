@@ -176,6 +176,12 @@ impl EventLoop {
         })
     }
 
+    // The same for every clone of this loop and different from every other
+    // loop alive, for keeping things per loop.
+    pub(crate) fn key(&self) -> usize {
+        Rc::as_ptr(&self.inner) as usize
+    }
+
     pub fn handle(&self) -> LoopHandle {
         LoopHandle { shared: self.inner.shared.clone() }
     }

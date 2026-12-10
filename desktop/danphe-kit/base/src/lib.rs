@@ -9,6 +9,7 @@ pub mod collator;
 pub mod desktop_entry;
 pub mod event_loop;
 pub mod file;
+pub mod file_watcher;
 pub mod i18n;
 pub mod idle;
 pub mod language;
