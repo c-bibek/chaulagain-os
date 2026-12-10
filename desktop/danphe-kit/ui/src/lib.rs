@@ -44,6 +44,12 @@ pub mod wayland;
 pub mod window;
 pub mod window_controls;
 pub mod window_header;
+pub mod button;
+pub mod toggle_control;
+pub mod switch;
+pub mod round_image_button;
+pub mod header_button_group;
+pub mod slider;
 
 /// The catalog of the kit's own text (its text menu's rows), whatever the
 /// program's domain.
@@ -70,3 +76,8 @@ pub use progress_bar::ProgressBar;
 pub use text_area::TextArea;
 pub use layout::BoxLayout;
 pub use text_field::{EchoMode, TextField};
+pub use button::Button;
+pub use switch::Switch;
+pub use round_image_button::RoundImageButton;
+pub use header_button_group::{HeaderButtonGroup, NavigationButtons};
+pub use slider::Slider;

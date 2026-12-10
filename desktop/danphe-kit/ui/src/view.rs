@@ -776,3 +776,23 @@ impl<T: View> ViewRc for Rc<T> {
         self.clone()
     }
 }
+
+/// `view` as the view type it is, when it is a `T`.
+pub fn downcast<T: View>(view: &Rc<dyn View>) -> Option<Rc<T>> {
+    if Any::type_id(&**view) != std::any::TypeId::of::<T>() {
+        return None;
+    }
+    let raw = Rc::into_raw(view.clone()) as *const T;
+    // SAFETY: the type id says the view is a `T`; the pointer came from an
+    // `Rc` of it and goes back into one.
+    Some(unsafe { Rc::from_raw(raw) })
+}
+
+/// `view` as the view type it is, borrowed, when it is a `T`.
+pub fn downcast_ref<T: View>(view: &dyn View) -> Option<&T> {
+    if Any::type_id(view) != std::any::TypeId::of::<T>() {
+        return None;
+    }
+    // SAFETY: the type id says the view is a `T`.
+    Some(unsafe { &*(view as *const dyn View as *const T) })
+}

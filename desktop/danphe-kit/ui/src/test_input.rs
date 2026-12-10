@@ -79,9 +79,14 @@ impl TestInput {
         Self::send(window, SurfaceEvent::Key { event, pressed: false });
     }
 
+    /// A key event, not repeated, with no hardware code.
+    pub fn key(key: u32, modifiers: Modifiers, text: &str) -> KeyEvent {
+        KeyEvent { key, keycode: 0, text: text.to_owned(), modifiers, repeat: false }
+    }
+
     /// A press and a release.
     pub fn type_key(window: &Window, key: u32, modifiers: Modifiers, text: &str) {
-        let event = KeyEvent { key, keycode: 0, text: text.to_owned(), modifiers, repeat: false };
+        let event = Self::key(key, modifiers, text);
         Self::press_key(window, event.clone());
         Self::release_key(window, event);
     }
