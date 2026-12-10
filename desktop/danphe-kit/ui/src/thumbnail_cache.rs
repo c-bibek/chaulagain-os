@@ -203,25 +203,173 @@ fn crc32(data: &[u8]) -> u32 {
     })
 }
 
+/// Fits the allocation limit, 256 MiB of four-byte pixels.
+fn size_allowed(width: i32, height: i32) -> bool {
+    width > 0 && height > 0 && width as u64 * height as u64 * 4 <= 256 * 1024 * 1024
+}
+
+/// A PNG of up to 8 bits a sample as straight RGBA, through Skia.
+fn decode_8(data: &[u8]) -> Option<(i32, i32, Vec<u8>)> {
+    let mut codec = codec::Codec::from_data(Data::new_copy(data))?;
+    let size = codec.dimensions();
+    let (width, height) = (size.width, size.height);
+    if !size_allowed(width, height) {
+        return None;
+    }
+    let straight = ImageInfo::new((width, height), ColorType::RGBA8888, AlphaType::Unpremul, None);
+    let mut pixels = vec![0u8; width as usize * height as usize * 4];
+    if codec.get_pixels_with_options(&straight, &mut pixels, width as usize * 4, None) != codec::Result::Success {
+        return None;
+    }
+    Some((width, height, pixels))
+}
+
+/// A 16-bit PNG as straight RGBA, each sample's high byte: grey made RGB,
+/// alpha from the file's alpha channel or its tRNS colour (compared at 16
+/// bits), else opaque; interlaced files deinterlaced. As libpng with
+/// expand, strip_16, gray_to_rgb, add_alpha and interlace handling reads
+/// it; none for a broken file, as libpng's errors give.
+fn decode_16(data: &[u8]) -> Option<(i32, i32, Vec<u8>)> {
+    let be32 = |at: usize| u32::from_be_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]]);
+    let mut header = None;
+    let mut transparent: Option<Vec<u16>> = None;
+    let mut compressed = Vec::new();
+    let mut offset = 8;
+    while offset + 12 <= data.len() {
+        let length = be32(offset) as usize;
+        let end = (offset + 8).checked_add(length).filter(|end| end + 4 <= data.len())?;
+        let kind = &data[offset + 4..offset + 8];
+        let body = &data[offset + 8..end];
+        let crc_ok = crc32(&data[offset + 4..end]) == be32(end);
+        match kind {
+            b"IHDR" if crc_ok && length == 13 => header = Some(body.to_vec()),
+            // A critical chunk with a bad checksum is an error.
+            b"IHDR" | b"IDAT" if !crc_ok => return None,
+            b"IDAT" => compressed.extend_from_slice(body),
+            b"tRNS" if crc_ok => {
+                transparent = Some(body.chunks_exact(2).map(|pair| u16::from_be_bytes([pair[0], pair[1]])).collect());
+            }
+            b"IEND" => break,
+            _ => {}
+        }
+        offset = end + 4;
+    }
+    let header = header?;
+    let width = i32::try_from(u32::from_be_bytes([header[0], header[1], header[2], header[3]])).ok()?;
+    let height = i32::try_from(u32::from_be_bytes([header[4], header[5], header[6], header[7]])).ok()?;
+    let (depth, color_type, interlace) = (header[8], header[9], header[12]);
+    let channels = match color_type {
+        0 => 1,
+        2 => 3,
+        4 => 2,
+        6 => 4,
+        _ => return None,
+    };
+    if depth != 16 || interlace > 1 || !size_allowed(width, height) {
+        return None;
+    }
+    let (w, h) = (width as usize, height as usize);
+    let bpp = channels * 2;
+    // The sub-images: the whole picture, or Adam7's seven passes.
+    let passes: &[(usize, usize, usize, usize)] = if interlace == 1 {
+        &[(0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2)]
+    } else {
+        &[(0, 0, 1, 1)]
+    };
+    let pass_size = |&(x0, y0, dx, dy): &(usize, usize, usize, usize)| {
+        (if w > x0 { (w - x0).div_ceil(dx) } else { 0 }, if h > y0 { (h - y0).div_ceil(dy) } else { 0 })
+    };
+    let needed: usize = passes
+        .iter()
+        .map(|pass| {
+            let (pw, ph) = pass_size(pass);
+            if pw == 0 { 0 } else { ph * (1 + pw * bpp) }
+        })
+        .sum();
+    let raw = zlib::inflate(&compressed, zlib::MAX_WBITS, needed, zlib::Z_FINISH);
+    if raw.len() < needed {
+        return None;
+    }
+    let mut pixels = vec![0u8; w * h * 4];
+    let mut at = 0;
+    for pass in passes {
+        let (pw, ph) = pass_size(pass);
+        if pw == 0 || ph == 0 {
+            continue;
+        }
+        let row_bytes = pw * bpp;
+        let mut previous = vec![0u8; row_bytes];
+        for row in 0..ph {
+            let filter = raw[at];
+            let mut current = raw[at + 1..at + 1 + row_bytes].to_vec();
+            at += 1 + row_bytes;
+            for i in 0..row_bytes {
+                let a = if i >= bpp { i32::from(current[i - bpp]) } else { 0 };
+                let b = i32::from(previous[i]);
+                let c = if i >= bpp { i32::from(previous[i - bpp]) } else { 0 };
+                let predicted = match filter {
+                    0 => 0,
+                    1 => a,
+                    2 => b,
+                    3 => (a + b) / 2,
+                    4 => {
+                        let p = a + b - c;
+                        let (pa, pb, pc) = ((p - a).abs(), (p - b).abs(), (p - c).abs());
+                        if pa <= pb && pa <= pc {
+                            a
+                        } else if pb <= pc {
+                            b
+                        } else {
+                            c
+                        }
+                    }
+                    _ => return None,
+                };
+                current[i] = current[i].wrapping_add(predicted as u8);
+            }
+            let (x0, y0, dx, dy) = *pass;
+            let y = y0 + row * dy;
+            for column in 0..pw {
+                let sample = |channel: usize| {
+                    let at = column * bpp + channel * 2;
+                    u16::from_be_bytes([current[at], current[at + 1]])
+                };
+                let samples: Vec<u16> = (0..channels).map(sample).collect();
+                let (rgb, alpha) = match channels {
+                    1 => ([samples[0]; 3], None),
+                    2 => ([samples[0]; 3], Some(samples[1])),
+                    3 => ([samples[0], samples[1], samples[2]], None),
+                    _ => ([samples[0], samples[1], samples[2]], Some(samples[3])),
+                };
+                let alpha = alpha.unwrap_or_else(|| match &transparent {
+                    Some(key) if key.len() >= channels && key[..channels] == samples[..channels] => 0,
+                    _ => 0xFFFF,
+                });
+                let x = x0 + column * dx;
+                let out = &mut pixels[(y * w + x) * 4..][..4];
+                out.copy_from_slice(&[(rgb[0] >> 8) as u8, (rgb[1] >> 8) as u8, (rgb[2] >> 8) as u8, (alpha >> 8) as u8]);
+            }
+            previous = current;
+        }
+    }
+    Some((width, height, pixels))
+}
+
 /// A PNG with its text chunks.
 fn read_png(path: &str) -> Option<PngFile> {
     let data = std::fs::read(path).ok()?;
     if !data.starts_with(b"\x89PNG\r\n\x1a\n") {
         return None;
     }
-    let mut codec = codec::Codec::from_data(Data::new_copy(&data))?;
-    let size = codec.dimensions();
-    let (width, height) = (size.width, size.height);
-    if width <= 0 || height <= 0 || width as u64 * height as u64 * 4 > 256 * 1024 * 1024 {
-        return None;
-    }
     // Straight RGBA as the file has it, then premultiplied as a bitmap's
-    // writePixels makes it.
+    // writePixels makes it. Sixteen-bit files keep the high byte of each
+    // sample, as libpng's strip_16 does where Skia would round.
+    let (width, height, pixels) = if data.len() > 24 && data[24] == 16 {
+        decode_16(&data)?
+    } else {
+        decode_8(&data)?
+    };
     let straight = ImageInfo::new((width, height), ColorType::RGBA8888, AlphaType::Unpremul, None);
-    let mut pixels = vec![0u8; width as usize * height as usize * 4];
-    if codec.get_pixels_with_options(&straight, &mut pixels, width as usize * 4, None) != codec::Result::Success {
-        return None;
-    }
     let source = images::raster_from_data(&straight, Data::new_copy(&pixels), width as usize * 4)?;
     let target = ImageInfo::new_n32_premul((width, height), None);
     let mut premultiplied = vec![0u8; width as usize * height as usize * 4];
@@ -460,6 +608,136 @@ mod tests {
 
     fn read_png_bytes_ok(png: &[u8]) -> bool {
         codec::Codec::from_data(Data::new_copy(png)).is_some()
+    }
+
+    fn chunk(out: &mut Vec<u8>, kind: &[u8], body: &[u8]) {
+        out.extend_from_slice(&(body.len() as u32).to_be_bytes());
+        let start = out.len();
+        out.extend_from_slice(kind);
+        out.extend_from_slice(body);
+        let crc = crc32(&out[start..]);
+        out.extend_from_slice(&crc.to_be_bytes());
+    }
+
+    /// A zlib stream of stored blocks, as a simple encoder writes it.
+    fn stored(raw: &[u8]) -> Vec<u8> {
+        let mut out = vec![0x78, 0x01];
+        let blocks: Vec<&[u8]> = if raw.is_empty() { vec![raw] } else { raw.chunks(65535).collect() };
+        for (index, block) in blocks.iter().enumerate() {
+            out.push(u8::from(index + 1 == blocks.len()));
+            out.extend_from_slice(&(block.len() as u16).to_le_bytes());
+            out.extend_from_slice(&(!(block.len() as u16)).to_le_bytes());
+            out.extend_from_slice(block);
+        }
+        let (mut a, mut b) = (1u32, 0u32);
+        for &byte in raw {
+            a = (a + u32::from(byte)) % 65521;
+            b = (b + a) % 65521;
+        }
+        out.extend_from_slice(&(b << 16 | a).to_be_bytes());
+        out
+    }
+
+    /// A 16-bit PNG as another program writes it, rows filtered with none,
+    /// Adam7 passes when interlaced, with the cache's text and a tRNS key.
+    fn png16(width: usize, height: usize, color_type: u8, samples: impl Fn(usize, usize) -> Vec<u16>, interlaced: bool, text: &[(&str, String)], key: &[u16]) -> Vec<u8> {
+        let mut ihdr = Vec::new();
+        ihdr.extend_from_slice(&(width as u32).to_be_bytes());
+        ihdr.extend_from_slice(&(height as u32).to_be_bytes());
+        ihdr.extend_from_slice(&[16, color_type, 0, 0, u8::from(interlaced)]);
+        let passes: &[(usize, usize, usize, usize)] = if interlaced {
+            &[(0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2)]
+        } else {
+            &[(0, 0, 1, 1)]
+        };
+        let mut raw = Vec::new();
+        for &(x0, y0, dx, dy) in passes {
+            let xs: Vec<usize> = (x0..width).step_by(dx).collect();
+            if xs.is_empty() {
+                continue;
+            }
+            for y in (y0..height).step_by(dy) {
+                raw.push(0);
+                for &x in &xs {
+                    for sample in samples(x, y) {
+                        raw.extend_from_slice(&sample.to_be_bytes());
+                    }
+                }
+            }
+        }
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        chunk(&mut png, b"IHDR", &ihdr);
+        for (key, value) in text {
+            let mut body = key.as_bytes().to_vec();
+            body.push(0);
+            body.extend_from_slice(value.as_bytes());
+            chunk(&mut png, b"tEXt", &body);
+        }
+        if !key.is_empty() {
+            let body: Vec<u8> = key.iter().flat_map(|value| value.to_be_bytes()).collect();
+            chunk(&mut png, b"tRNS", &body);
+        }
+        chunk(&mut png, b"IDAT", &stored(&raw));
+        chunk(&mut png, b"IEND", b"");
+        png
+    }
+
+    /// The cached thumbnail's straight pixels, through request.
+    fn cached_pixels(name: &str, png: impl Fn(&[(&str, String)]) -> Vec<u8>) -> Vec<[u8; 4]> {
+        let folder = std::env::temp_dir().join(format!("danphe-ui-thumbnail16-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let source = folder.join("picture.png").to_string_lossy().into_owned();
+        std::fs::write(&source, b"the source, not read when the cache has it").unwrap();
+        let entry = locate(&source, 64, 64).unwrap();
+        let text = [
+            ("Thumb::URI", entry.uri.clone()),
+            ("Thumb::MTime", entry.mtime.to_string()),
+            ("Thumb::Size", entry.size.to_string()),
+        ];
+        assert!(ensure_private_directory(&entry.root) && ensure_private_directory(&entry.directory));
+        std::fs::write(&entry.target, png(&text)).unwrap();
+        let image = request(&source, 64, 64);
+        let _ = std::fs::remove_file(&entry.target);
+        let _ = std::fs::remove_dir_all(&folder);
+        let image = image.expect("the cached thumbnail");
+        let info = ImageInfo::new((image.width(), image.height()), ColorType::RGBA8888, AlphaType::Unpremul, None);
+        let mut bytes = vec![0u8; image.width() as usize * image.height() as usize * 4];
+        assert!(image.read_pixels(&info, &mut bytes, image.width() as usize * 4, (0, 0), CachingHint::Allow));
+        bytes.chunks_exact(4).map(|p| [p[0], p[1], p[2], p[3]]).collect()
+    }
+
+    // Another program's 16-bit thumbnail keeps the high byte of each
+    // sample, as libpng's strip_16 reads it for the C++ toolkit: 0x12F0 is
+    // 0x12, where rounding would give 0x13.
+    #[test]
+    fn sixteen_bit_thumbnails_keep_the_high_byte() {
+        let pixels = cached_pixels("rgba", |text| {
+            png16(2, 1, 6, |x, _| if x == 0 { vec![0x12F0, 0x80FF, 0xFFFF, 0xFFFF] } else { vec![0x34F0, 0x5680, 0x78FF, 0xFFFF] }, false, text, &[])
+        });
+        assert_eq!(pixels, [[0x12, 0x80, 0xFF, 0xFF], [0x34, 0x56, 0x78, 0xFF]]);
+        // Grey with a tRNS colour, compared at 16 bits.
+        let pixels = cached_pixels("grey", |text| {
+            png16(3, 1, 0, |x, _| vec![[0x1234, 0x12F0, 0x1235][x]], false, text, &[0x1234])
+        });
+        assert_eq!(pixels[0][3], 0);
+        assert_eq!(pixels[1], [0x12, 0x12, 0x12, 0xFF]);
+        assert_eq!(pixels[2], [0x12, 0x12, 0x12, 0xFF]);
+        // Interlaced RGB, every pass in its place.
+        let pixels = cached_pixels("interlaced", |text| {
+            png16(5, 5, 2, |x, y| vec![((x * 20 + y) as u16) << 8 | 0xF0, 0x7FFF, 0x01FF], true, text, &[])
+        });
+        for y in 0..5 {
+            for x in 0..5 {
+                assert_eq!(pixels[y * 5 + x], [(x * 20 + y) as u8, 0x7F, 0x01, 0xFF], "{x},{y}");
+            }
+        }
+        // Image data that stops short is no thumbnail, as libpng's error.
+        let folder = std::env::temp_dir().join(format!("danphe-ui-thumbnail16-short-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let short = png16(4, 4, 6, |_, _| vec![0xFFFF; 4], false, &[], &[]);
+        let truncated: Vec<u8> = short[..short.len() - 30].to_vec();
+        assert!(decode_16(&truncated).is_none());
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]
