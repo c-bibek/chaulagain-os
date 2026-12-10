@@ -38,6 +38,12 @@ use crate::wayland::{Connection, SurfaceEvent, SurfaceHandler, WindowStates};
 
 // Presses this close in time and place count up, for double clicks.
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
+
+thread_local! {
+    // Every window made on the thread, with an application or without, for
+    // what looks for its dialogs and popups.
+    static ALL_WINDOWS: RefCell<Vec<Weak<WindowInner>>> = const { RefCell::new(Vec::new()) };
+}
 const DOUBLE_CLICK_DISTANCE: f64 = 4.0;
 // How far a press on a window's header must move to drag the window.
 const WINDOW_DRAG_DISTANCE: f64 = 8.0;
@@ -276,6 +282,9 @@ pub struct WindowInner {
     // Shown once; hidden since (or not shown yet).
     shown: Cell<bool>,
     hidden: Cell<bool>,
+    // show() called since the last hide(), whether or not anything could
+    // show it: without a compositor a window stays hidden but is open.
+    show_requested: Cell<bool>,
     frame_pending: Cell<bool>,
     // The frame callback waited for came with a commit that drew nothing.
     frame_pending_unchanged: Cell<bool>,
@@ -491,6 +500,7 @@ impl Window {
             states: Cell::new(WindowStates::default()),
             configured: Cell::new(false),
             shown: Cell::new(false),
+            show_requested: Cell::new(false),
             hidden: Cell::new(true),
             frame_pending: Cell::new(false),
             frame_pending_unchanged: Cell::new(false),
@@ -621,6 +631,11 @@ impl Window {
         if let Some(app) = &app {
             app.window_made(&inner);
         }
+        ALL_WINDOWS.with(|windows| {
+            let mut windows = windows.borrow_mut();
+            windows.retain(|window| window.strong_count() > 0);
+            windows.push(Rc::downgrade(&inner));
+        });
         if popup.is_some() {
             inner.active.set(inner.family_activated());
         }
@@ -648,6 +663,17 @@ impl Window {
     /// The window this is a dialog of.
     pub fn transient_parent(&self) -> Option<Window> {
         self.0.transient_parent.borrow().as_ref().and_then(|(parent, _)| parent.upgrade()).map(Window)
+    }
+
+    /// The thread's windows that are still there, oldest first.
+    pub fn all_windows() -> Vec<Window> {
+        ALL_WINDOWS.with(|windows| windows.borrow().iter().filter_map(Weak::upgrade).map(Window).collect())
+    }
+
+    /// The topmost view at a point of the window, the overlay's first; with
+    /// `input`, the one that takes the pointer there.
+    pub fn view_at(&self, point: PointF, input: bool) -> Option<Rc<dyn View>> {
+        self.0.view_at(point, input)
     }
 
     /// A popup placed again by `placement` at its size now, shown or not.
@@ -885,6 +911,7 @@ impl Window {
 
     pub fn show(&self) {
         let inner = &self.0;
+        inner.show_requested.set(true);
         if !inner.hidden.replace(false) {
             return;
         }
@@ -1378,6 +1405,12 @@ impl Window {
         self.0.hidden.get()
     }
 
+    /// Shown and not hidden since, as a program sees it: also without a
+    /// compositor, where nothing maps, as for tests.
+    pub fn is_open(&self) -> bool {
+        self.0.show_requested.get()
+    }
+
     /// Whether this window, or a dialog of it or the window it's a dialog
     /// of, has the person's attention.
     pub fn is_active(&self) -> bool {
@@ -1798,6 +1831,7 @@ impl WindowInner {
     }
 
     fn hide(&self) {
+        self.show_requested.set(false);
         // Keys a closed popup would still take go back to its parent.
         if let Some(parent) = self.parent.borrow().upgrade() {
             parent.grabbing_popups.borrow_mut().retain(|popup| popup.strong_count() > 0 && !std::ptr::eq(popup.as_ptr(), self));
@@ -1936,6 +1970,9 @@ impl WindowInner {
         }
         let mut chain = Vec::new();
         collect(&content, &mut chain);
+        if let Some(overlay) = self.overlay.borrow().clone() {
+            collect(&overlay, &mut chain);
+        }
         if chain.is_empty() {
             return;
         }
@@ -2372,9 +2409,24 @@ impl WindowInner {
         }
     }
 
+    pub(crate) fn overlay_view(&self) -> Option<Rc<dyn View>> {
+        self.overlay.borrow().clone()
+    }
+
+    // The content, then the overlay, then the tool tip, as a frame paints
+    // them over the background.
+    pub(crate) fn paint_views(&self, painter: &mut Painter) {
+        let content = self.content.borrow().clone();
+        let overlay = self.overlay.borrow().clone();
+        let tip = self.tool_tip_view();
+        for view in [content, overlay, tip].into_iter().flatten() {
+            view::paint_tree(&view, painter);
+        }
+    }
+
     // The overlay's views first, then the content's: only views that take
     // the pointer stop it in the overlay.
-    fn view_at(&self, point: PointF, input: bool) -> Option<Rc<dyn View>> {
+    pub(crate) fn view_at(&self, point: PointF, input: bool) -> Option<Rc<dyn View>> {
         if let Some(overlay) = self.overlay.borrow().clone() {
             if view::view_at(&overlay, point, true).is_some() {
                 return if input { view::view_at(&overlay, point, true) } else { view::view_at(&overlay, point, false) };

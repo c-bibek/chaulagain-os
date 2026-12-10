@@ -8,10 +8,9 @@
 
 use skia_safe as sk;
 
-use crate::event::{CursorShape, KeyEvent, Modifiers, MouseButton, NO_MODIFIER, TextInputEvent};
+use crate::event::{CursorShape, KeyEvent, Modifiers, MouseButton, NO_MODIFIER, ScrollEvent, TextInputEvent};
 use crate::geometry::{PointF, SizeF};
 use crate::painter::Painter;
-use crate::view;
 use crate::wayland::{SurfaceEvent, SurfaceHandler, WindowStates};
 use crate::window::Window;
 
@@ -52,6 +51,12 @@ impl TestInput {
         Self::send(window, SurfaceEvent::PointerMotion(position));
     }
 
+    /// A wheel or touchpad scroll with the pointer at `position`.
+    pub fn scroll(window: &Window, position: PointF, event: ScrollEvent) {
+        Self::move_pointer(window, position);
+        Self::send(window, SurfaceEvent::Scroll(event));
+    }
+
     pub fn leave_pointer(window: &Window) {
         Self::send(window, SurfaceEvent::PointerLeave);
     }
@@ -79,9 +84,14 @@ impl TestInput {
         Self::send(window, SurfaceEvent::Key { event, pressed: false });
     }
 
+    /// A key event, not repeated, with no hardware code.
+    pub fn key(key: u32, modifiers: Modifiers, text: &str) -> KeyEvent {
+        KeyEvent { key, keycode: 0, text: text.to_owned(), modifiers, repeat: false }
+    }
+
     /// A press and a release.
     pub fn type_key(window: &Window, key: u32, modifiers: Modifiers, text: &str) {
-        let event = KeyEvent { key, keycode: 0, text: text.to_owned(), modifiers, repeat: false };
+        let event = Self::key(key, modifiers, text);
         Self::press_key(window, event.clone());
         Self::release_key(window, event);
     }
@@ -139,13 +149,8 @@ impl TestInput {
         let mut surface = sk::surfaces::raster_n32_premul((width, height)).expect("a raster surface");
         let background = window.background_color();
         surface.canvas().clear(sk::Color::from_argb(background.a, background.r, background.g, background.b));
-        if let Some(content) = window.content_view() {
-            let mut painter = Painter::new(surface.canvas(), scale);
-            view::paint_tree(&content, &mut painter);
-            if let Some(tip) = window.inner().tool_tip_view() {
-                view::paint_tree(&tip, &mut painter);
-            }
-        }
+        let mut painter = Painter::new(surface.canvas(), scale);
+        window.inner().paint_views(&mut painter);
         surface.image_snapshot()
     }
 

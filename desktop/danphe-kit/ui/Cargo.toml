@@ -28,3 +28,7 @@ khronos-egl = { version = "6", features = ["static"] }
 xkbcommon = { version = "0.9", default-features = false, features = ["wayland"] }
 # The session bus: appearance settings and Danphe's services.
 zbus = "5"
+
+[dev-dependencies]
+# A bus-less connection to the stand-ins of real services.
+zbus = { version = "5", features = ["p2p"] }

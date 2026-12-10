@@ -412,6 +412,11 @@ pub struct TextField {
     alive: Cell<bool>,
     // The text menu while it may be open.
     menu: RefCell<Option<Menu>>,
+    // What a control built around the field adds: keys it takes first, its
+    // own reaction to text changes, and the focus coming and going.
+    key_filter: RefCell<Option<Rc<dyn Fn(&KeyEvent) -> bool>>>,
+    own_text_changed: Callback,
+    on_focus_changed: RefCell<Option<Rc<dyn Fn(bool)>>>,
 }
 
 impl TextField {
@@ -476,6 +481,9 @@ impl TextField {
             on_editing_finished: RefCell::new(None),
             alive: Cell::new(true),
             menu: RefCell::new(None),
+            key_filter: RefCell::new(None),
+            own_text_changed: RefCell::new(None),
+            on_focus_changed: RefCell::new(None),
         });
         *field.this.borrow_mut() = Rc::downgrade(&field);
         field
@@ -496,6 +504,31 @@ impl TextField {
     /// Changes the user made.
     pub fn set_on_text_edited(&self, handler: impl Fn() + 'static) {
         *self.on_text_edited.borrow_mut() = Some(Rc::new(handler));
+    }
+
+    /// Keys the filter takes (returning true) never reach the field, as a
+    /// combo box opens its list on the arrows.
+    pub fn set_key_filter(&self, filter: impl Fn(&KeyEvent) -> bool + 'static) {
+        *self.key_filter.borrow_mut() = Some(Rc::new(filter));
+    }
+
+    /// The focus came (true) or went (false).
+    pub fn set_on_focus_changed(&self, handler: impl Fn(bool) + 'static) {
+        *self.on_focus_changed.borrow_mut() = Some(Rc::new(handler));
+    }
+
+    /// Any change of the text, before the text changed handler: for a
+    /// control built around the field, which leaves that handler to its
+    /// own users.
+    pub(crate) fn set_own_text_changed(&self, handler: impl Fn() + 'static) {
+        *self.own_text_changed.borrow_mut() = Some(Rc::new(handler));
+    }
+
+    fn focus_changed(&self, focused: bool) {
+        let handler = self.on_focus_changed.borrow().clone();
+        if let Some(handler) = handler {
+            handler(focused);
+        }
     }
 
     /// Return or Enter.
@@ -533,6 +566,7 @@ impl TextField {
             danphe_base::secret::wipe_string(&mut state.preedit);
         }
         self.moved();
+        Self::call(&self.own_text_changed);
         Self::call(&self.on_text_changed);
     }
 
@@ -1013,6 +1047,7 @@ impl TextField {
         if !changed {
             return true;
         }
+        Self::call(&self.own_text_changed);
         Self::call(&self.on_text_changed);
         Self::call(&self.on_text_edited);
         true
@@ -1397,6 +1432,7 @@ impl View for TextField {
 
     fn focus_in(&self, _reason: FocusReason) {
         self.moved();
+        self.focus_changed(true);
     }
 
     fn focus_out(&self) {
@@ -1412,9 +1448,14 @@ impl View for TextField {
             state.dirty = true;
         }
         self.core.request_paint();
+        self.focus_changed(false);
     }
 
     fn key_press(&self, event: &KeyEvent) -> bool {
+        let filter = self.key_filter.borrow().clone();
+        if filter.is_some_and(|filter| filter(event)) {
+            return true;
+        }
         let modifiers = event.modifiers;
         let shift = modifiers & SHIFT != 0;
         let control = modifiers & CONTROL != 0;

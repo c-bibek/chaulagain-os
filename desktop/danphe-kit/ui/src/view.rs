@@ -223,6 +223,15 @@ pub fn new_view<T: View>(make: impl FnOnce(ViewCore) -> T) -> Rc<T> {
     })
 }
 
+/// As [`new_view`], `make` also given the view's own weak reference, for
+/// parts that point back at it.
+pub fn new_view_cyclic<T: View>(make: impl FnOnce(ViewCore, &Weak<T>) -> T) -> Rc<T> {
+    Rc::new_cyclic(|this: &Weak<T>| {
+        let view: Weak<dyn View> = this.clone();
+        make(ViewCore::new(view), this)
+    })
+}
+
 /// A view that only holds and places others, with a layout function.
 pub struct Container {
     core: ViewCore,
@@ -810,4 +819,24 @@ impl<T: View> ViewRc for Rc<T> {
     fn as_view(&self) -> Rc<dyn View> {
         self.clone()
     }
+}
+
+/// `view` as the view type it is, when it is a `T`.
+pub fn downcast<T: View>(view: &Rc<dyn View>) -> Option<Rc<T>> {
+    if Any::type_id(&**view) != std::any::TypeId::of::<T>() {
+        return None;
+    }
+    let raw = Rc::into_raw(view.clone()) as *const T;
+    // SAFETY: the type id says the view is a `T`; the pointer came from an
+    // `Rc` of it and goes back into one.
+    Some(unsafe { Rc::from_raw(raw) })
+}
+
+/// `view` as the view type it is, borrowed, when it is a `T`.
+pub fn downcast_ref<T: View>(view: &dyn View) -> Option<&T> {
+    if Any::type_id(view) != std::any::TypeId::of::<T>() {
+        return None;
+    }
+    // SAFETY: the type id says the view is a `T`.
+    Some(unsafe { &*(view as *const dyn View as *const T) })
 }
