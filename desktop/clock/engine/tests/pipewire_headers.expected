@@ -1,0 +1,33 @@
+struct pw_stream_events.process 64
+sizeof.struct pw_stream_events 96
+const.PW_VERSION_STREAM_EVENTS 2
+struct pw_buffer.buffer 0
+struct pw_buffer.user_data 8
+struct pw_buffer.size 16
+struct pw_buffer.requested 24
+struct pw_buffer.time 32
+sizeof.struct pw_buffer 40
+struct spa_buffer.n_datas 4
+struct spa_buffer.datas 16
+sizeof.struct spa_data 40
+struct spa_data.maxsize 20
+struct spa_data.data 24
+struct spa_data.chunk 32
+struct spa_chunk.offset 0
+struct spa_chunk.size 4
+struct spa_chunk.stride 8
+const.PW_DIRECTION_OUTPUT 1
+const.PW_ID_ANY 4294967295
+const.PW_STREAM_FLAG_AUTOCONNECT 1
+const.PW_STREAM_FLAG_MAP_BUFFERS 4
+const.PW_STREAM_FLAG_RT_PROCESS 16
+const.SPA_PARAM_EnumFormat 3
+key.PW_KEY_MEDIA_TYPE media.type
+key.PW_KEY_MEDIA_CATEGORY media.category
+key.PW_KEY_MEDIA_ROLE media.role
+key.PW_KEY_APP_NAME application.name
+key.PW_KEY_APP_ID application.id
+key.PW_KEY_APP_ICON_NAME application.icon-name
+key.PW_KEY_NODE_NAME node.name
+key.PW_KEY_NODE_LATENCY node.latency
+pod 160 15 262147 3 1 0 4 3 1 0 2 0 4 3 1 0 65537 0 4 3 283 0 65539 0 4 4 48000 0 65540 0 4 4 2 0 65541 0 16 13 4 3 3 4

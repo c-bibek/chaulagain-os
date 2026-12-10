@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Chaulagain OS
+# SPDX-License-Identifier: BSD-3-Clause
+
+[package]
+name = "danphe-clock-alarms"
+version = "1.0.0"
+edition = "2024"
+# Debian 13's compiler
+rust-version = "1.85"
+license = "BSD-3-Clause"
+description = "Rings the Danphe Clock's alarms and timers, with the window closed too"
+publish = false
+
+[dependencies]
+danphe-base = { path = "../../danphe-kit/base" }
+danphe-clock-engine = { path = "../engine" }
+danphe-framework = { path = "../../danphe-kit/framework", default-features = false }
+zbus = "5"
+
+[dev-dependencies]
+libc = "0.2"
