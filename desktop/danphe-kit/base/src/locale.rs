@@ -1553,3 +1553,7 @@ fn localized_number(text: &str, numeric: &LocaleData) -> String {
 
 #[cfg(test)]
 mod tests;
+
+// Tests that change the system locale or its preferences, one at a time.
+#[cfg(test)]
+pub(crate) static SYSTEM_TEST_LOCK: Mutex<()> = Mutex::new(());
