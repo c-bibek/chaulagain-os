@@ -439,15 +439,15 @@ mod tests {
     #[test]
     fn case() {
         assert_eq!("eDP-1 Ä".to_ascii_lowercase(), "edp-1 Ä");
-        assert!("Apple".eq_ignore_ascii_case("aPPLE"));
-        assert!(!"Apple".eq_ignore_ascii_case("Apples"));
+        assert!("Almond".eq_ignore_ascii_case("aLMOND"));
+        assert!(!"Almond".eq_ignore_ascii_case("Almonds"));
         assert_eq!(compare("a", "B", Insensitive), Ordering::Less);
         assert_eq!(compare("a", "B", Sensitive), Ordering::Greater);
         assert_eq!(compare("abc", "abc", Sensitive), Ordering::Equal);
         assert!(starts_with("eDP-1", "edp", Insensitive));
         assert!(!starts_with("eDP-1", "edp", Sensitive));
         assert!(ends_with("file.PNG", ".png", Insensitive));
-        assert!(contains("Apple Keyboard", "keyboard", Insensitive));
+        assert!(contains("Danphe Keyboard", "keyboard", Insensitive));
         assert_eq!(index_of("abcABC", "C", 3, Insensitive), Some(5));
         assert_eq!(index_of("abc", "x", 0, Sensitive), None);
         assert_eq!(index_of("abc", "", 3, Sensitive), Some(3));

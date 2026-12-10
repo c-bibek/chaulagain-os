@@ -346,11 +346,11 @@ fn explicit_c_locale_omits_separators() {
 #[test]
 fn compare() {
     let english = Locale::new("en_US");
-    assert_eq!(english.compare("apple", "Banana"), Ordering::Less);
+    assert_eq!(english.compare("almond", "Banana"), Ordering::Less);
     assert_eq!(english.compare("item10", "item2"), Ordering::Less);
     assert_eq!(english.compare("same", "same"), Ordering::Equal);
     // Code point order without a collation.
-    assert_eq!(Locale::new("C").compare("apple", "Banana"), Ordering::Greater);
+    assert_eq!(Locale::new("C").compare("almond", "Banana"), Ordering::Greater);
 }
 
 #[test]

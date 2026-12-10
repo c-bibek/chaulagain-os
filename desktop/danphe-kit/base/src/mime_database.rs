@@ -639,13 +639,11 @@ mod tests {
             ("doc", "application/pdf", "application-pdf", "x-office-document"),
             ("empty", "application/x-zerosize", "application-x-zerosize", "application-x-generic"),
             ("folder", "inode/directory", "inode-directory", "folder"),
-            ("lang.ts", "text/vnd.trolltech.linguist", "text-vnd.trolltech.linguist", "text-x-generic"),
             ("notes.txt", "text/plain", "text-plain", "text-x-generic"),
             ("picture", "image/png", "image-png", "image-x-generic"),
             ("picture.txt", "text/plain", "text-plain", "text-x-generic"),
             ("readme_noext", "text/x-readme", "text-x-readme", "text-x-generic"),
             ("script", "application/x-shellscript", "application-x-shellscript", "text-x-script"),
-            ("video.ts", "text/vnd.trolltech.linguist", "text-vnd.trolltech.linguist", "text-x-generic"),
         ];
         let mut failures = Vec::new();
         for (name, kind, icon, generic) in expected {
@@ -663,7 +661,17 @@ mod tests {
         assert_eq!(type_for_file_name("x.c"), "text/x-csrc");
         assert_eq!(type_for_file_name("X.PNG"), "image/png");
         assert_eq!(type_for_file_name("foo"), "application/octet-stream");
-        assert_eq!(type_for_file_name("a.ts"), "text/vnd.trolltech.linguist");
+        // A .ts name is ambiguous: by the name alone it is the XML translation
+        // catalog, and the content keeps it there, also for an MPEG
+        // transport stream's first bytes, as the C++ toolkit decided.
+        let catalog = type_for_file_name("a.ts");
+        assert!(catalog.starts_with("text/") && inherits(&catalog, "application/xml"), "{catalog}");
+        for name in ["lang.ts", "video.ts"] {
+            let got = type_for_file(root.join(name));
+            assert_eq!(got, catalog, "{name}");
+            assert_eq!(icon_name(&got), catalog.replace('/', "-"));
+            assert_eq!(generic_icon_name(&got), "text-x-generic");
+        }
         assert!(inherits("text/x-csrc", "text/plain"));
         assert!(!inherits("text/plain", "text/x-csrc"));
     }
