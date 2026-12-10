@@ -202,6 +202,12 @@ impl SettingsFile {
         self.set_raw(key, raw);
     }
 
+    /// Stores `raw` as it is, already in the file's form, such as
+    /// "@Size(800 600)".
+    pub fn set_raw_value(&mut self, key: &str, raw: &str) {
+        self.set_raw(key, raw.as_bytes().to_vec());
+    }
+
     /// Removes the key, or the group and everything in it.
     pub fn remove(&mut self, key: &str) {
         if key.is_empty() {

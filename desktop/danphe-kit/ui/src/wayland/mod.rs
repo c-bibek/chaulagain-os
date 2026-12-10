@@ -7,6 +7,7 @@ pub mod protocols;
 pub mod connection;
 pub mod keyboard;
 pub mod main_menu;
+pub mod selection;
 pub mod toplevel;
 
 pub use connection::{Connection, SurfaceEvent, SurfaceHandler, SurfaceKey, WindowStates};

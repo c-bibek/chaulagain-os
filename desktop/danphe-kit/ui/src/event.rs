@@ -185,4 +185,78 @@ pub enum CursorShape {
     Crosshair,
     Wait,
     Progress,
+    /// No pointer at all over the window.
+    Blank,
+    ContextMenu,
+    Help,
+    Cell,
+    VerticalText,
+    Alias,
+    Copy,
+    NoDrop,
+    AllScroll,
+    ColumnResize,
+    RowResize,
+    ResizeNorth,
+    ResizeEast,
+    ResizeSouth,
+    ResizeWest,
+    ResizeNorthEast,
+    ResizeNorthWest,
+    ResizeSouthEast,
+    ResizeSouthWest,
+    ResizeNorthEastSouthWest,
+    ResizeNorthWestSouthEast,
+    ZoomIn,
+    ZoomOut,
+    /// The window's picture, see [`crate::window::Window::set_cursor_image`].
+    Image,
+}
+
+/// What kind of touchpad gesture, and where in it.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum GestureType {
+    #[default]
+    SwipeBegin,
+    SwipeUpdate,
+    SwipeEnd,
+    PinchBegin,
+    PinchUpdate,
+    PinchEnd,
+    HoldBegin,
+    HoldEnd,
+}
+
+/// A touchpad gesture, as zwp_pointer_gestures_v1 reports it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GestureEvent {
+    pub kind: GestureType,
+    pub fingers: u32,
+    /// Swipe and pinch updates: logical pixels the fingers' centre moved.
+    pub delta: PointF,
+    /// Pinch updates: the distance between the fingers against the
+    /// begin's, and the rotation since the last update, in degrees
+    /// clockwise.
+    pub scale: f64,
+    pub rotation: f64,
+    /// Ends: the fingers did not complete the gesture.
+    pub cancelled: bool,
+    pub modifiers: Modifiers,
+    /// Milliseconds on the compositor's clock; 0 when unknown.
+    pub time: u32,
+}
+
+impl Default for GestureEvent {
+    fn default() -> Self {
+        GestureEvent {
+            kind: GestureType::SwipeBegin,
+            fingers: 0,
+            delta: PointF::default(),
+            scale: 1.0,
+            rotation: 0.0,
+            cancelled: false,
+            modifiers: NO_MODIFIER,
+            time: 0,
+        }
+    }
 }
