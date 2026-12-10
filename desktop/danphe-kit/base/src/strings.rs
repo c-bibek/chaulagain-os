@@ -302,7 +302,10 @@ pub fn number(value: f64, format: FloatFormat, precision: Option<u32>) -> String
     let magnitude = value.abs();
     let body = match (format, precision.map(|p| p.min(40) as usize)) {
         (FloatFormat::Fixed, Some(precision)) => format!("{magnitude:.precision$}"),
-        (FloatFormat::Fixed, None) => format!("{magnitude}"),
+        (FloatFormat::Fixed, None) => {
+            let (digits, exponent) = decimal_digits(magnitude, None);
+            fixed_shortest(magnitude, &digits, exponent)
+        }
         (FloatFormat::Scientific, Some(precision)) => {
             let (digits, exponent) = decimal_digits(magnitude, Some(precision + 1));
             scientific(&digits, exponent)
@@ -322,7 +325,9 @@ pub fn number(value: f64, format: FloatFormat, precision: Option<u32>) -> String
         }
         (FloatFormat::General, None) => {
             let (digits, exponent) = decimal_digits(magnitude, None);
-            if exponent >= -4 && exponent < digits.len() as i32 {
+            // The style as %g with its default precision picks it, the digits
+            // the shortest.
+            if (-4..6).contains(&exponent) {
                 fixed(&digits, exponent)
             } else {
                 scientific(&digits, exponent)
@@ -352,7 +357,11 @@ pub fn shortest(value: f64) -> String {
         2 - last
     };
     let scientific_length = length + i32::from(length > 1) + 2 + if exponent.abs() >= 100 { 3 } else { 2 };
-    let body = if fixed_length <= scientific_length { fixed(&digits, exponent) } else { scientific(&digits, exponent) };
+    let body = if fixed_length <= scientific_length {
+        fixed_shortest(value.abs(), &digits, exponent)
+    } else {
+        scientific(&digits, exponent)
+    };
     format!("{sign}{body}")
 }
 
@@ -377,6 +386,15 @@ fn decimal_digits(value: f64, count: Option<usize>) -> (String, i32) {
     let (mantissa, exponent) = text.split_once('e').expect("scientific form");
     let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
     (digits, exponent.parse().expect("an exponent"))
+}
+
+// Shortest digits written out in full; a whole number past them is written
+// with all its digits, as the exact value, not padded with zeros.
+fn fixed_shortest(magnitude: f64, digits: &str, exponent: i32) -> String {
+    if exponent >= digits.len() as i32 {
+        return format!("{magnitude:.0}");
+    }
+    fixed(digits, exponent)
 }
 
 // Digits with the first at power `exponent`, as d.ddde+XX.
@@ -561,7 +579,13 @@ mod tests {
         assert_eq!(number(1.25, FloatFormat::Fixed, Some(1)), "1.2");
         assert_eq!(number(1.0 / 3.0, FloatFormat::Fixed, Some(3)), "0.333");
         assert_eq!(number(0.1 + 0.2, FloatFormat::General, None), "0.30000000000000004");
-        assert_eq!(number(100.0, FloatFormat::General, None), "1e+02");
+        assert_eq!(number(100.0, FloatFormat::General, None), "100");
+        assert_eq!(number(100000.0, FloatFormat::General, None), "100000");
+        assert_eq!(number(1000000.0, FloatFormat::General, None), "1e+06");
+        assert_eq!(number(1234567.891, FloatFormat::General, None), "1.234567891e+06");
+        assert_eq!(number(0.0001, FloatFormat::General, None), "0.0001");
+        assert_eq!(number(1e100, FloatFormat::Fixed, None).len(), 101);
+        assert_eq!(shortest(123456789012345680000.0), "123456789012345683968");
         assert_eq!(number(1e22, FloatFormat::Fixed, None), "10000000000000000000000");
         assert_eq!(number(1.5e-7, FloatFormat::Scientific, None), "1.5e-07");
         assert_eq!(number(1234.5, FloatFormat::Scientific, Some(2)), "1.23e+03");
