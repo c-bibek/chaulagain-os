@@ -161,6 +161,26 @@ impl Drop for Ticker {
 /// (see [`FrameClient::tick`]), then has hover follow what moved under the
 /// pointer, unless a client deferred it.
 pub fn run_frame(window: &Window, frame_time_ns: u64) {
+    if tick_clients(window, frame_time_ns) {
+        window.inner().hover_maybe_changed();
+    }
+}
+
+/// Whether the window's hover is stale: a frame of a client that deferred
+/// it went by, and none since that left it to follow.
+pub(crate) fn hover_stale(window: &Window) -> bool {
+    let weak = Rc::downgrade(window.inner());
+    with_window(&weak, |frames| frames.hover_stale)
+}
+
+pub(crate) fn clear_hover_stale(window: &Window) {
+    let weak = Rc::downgrade(window.inner());
+    with_window(&weak, |frames| frames.hover_stale = false);
+}
+
+/// Ticks the window's clients for the frame, as a window's own frame does
+/// before it lays out; false when a client deferred hover this frame.
+pub(crate) fn tick_clients(window: &Window, frame_time_ns: u64) -> bool {
     let weak = Rc::downgrade(window.inner());
     let ids: Vec<u64> = CLIENTS.with(|clients| {
         clients.borrow().iter().filter(|client| Weak::ptr_eq(&client.window, &weak)).map(|client| client.id).collect()
@@ -175,7 +195,7 @@ pub fn run_frame(window: &Window, frame_time_ns: u64) {
             client.tick(frame_time_ns);
         }
     }
-    let update_hover = with_window(&weak, |frames| {
+    with_window(&weak, |frames| {
         frames.in_frame = false;
         if std::mem::take(&mut frames.hover_deferred) {
             frames.hover_stale = true;
@@ -184,10 +204,7 @@ pub fn run_frame(window: &Window, frame_time_ns: u64) {
             frames.hover_stale = false;
             true
         }
-    });
-    if update_hover {
-        window.inner().hover_maybe_changed();
-    }
+    })
 }
 
 /// Tells every client of the window, ticking or not.

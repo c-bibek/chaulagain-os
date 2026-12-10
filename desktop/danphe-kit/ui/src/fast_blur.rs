@@ -8,8 +8,9 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use skia_safe::{self as sk, AlphaType, ColorType, ImageInfo, Pixmap};
+use skia_safe::{self as sk, AlphaType, ColorType, ImageInfo};
 
+use crate::bitmap::{Bitmap, Format};
 use crate::geometry::{PointF, RectF, SizeF};
 use crate::multi_effect_blur::{Taps, Texture, composite, read_texture, texture_length};
 use crate::painter::Painter;
@@ -68,13 +69,31 @@ fn fast_blur_pass(source: &Texture, logical_width: f64, logical_height: f64, sca
     result
 }
 
-/// The fast blur over a premultiplied source (RGBA or BGRA) covering an
-/// item of the logical size at the scale: the levels are the source, then
-/// the item rounded up to multiples of 32 and halved five times. The result
-/// has the source's size, premultiplied RGBA.
-pub fn fast_blur(source: &Pixmap, logical_width: f64, logical_height: f64, radius: f64, scale: f64) -> sk::Bitmap {
-    let texture = read_texture(source);
-    fast_blur_texture(&texture, logical_width, logical_height, radius, scale)
+/// The fast blur over a premultiplied source covering an item of the
+/// logical size at the scale: the levels are the source, then the item
+/// rounded up to multiples of 32 and halved five times, each a four-tap
+/// pass over the one before, kept in eight bits. The result has the
+/// source's size, [`Format::Argb32Premultiplied`].
+pub fn fast_blur(source: &Bitmap, logical_width: f64, logical_height: f64, radius: f64, scale: f64) -> Bitmap {
+    let source = if source.format() == Format::Argb32Premultiplied {
+        source.clone()
+    } else {
+        source.converted(Format::Argb32Premultiplied)
+    };
+    let Some(texture) = source.with_sk_pixmap(read_texture) else { return Bitmap::default() };
+    let blurred = fast_blur_texture(&texture, logical_width, logical_height, radius, scale);
+    let mut result = Bitmap::new(blurred.width(), blurred.height(), Format::Rgba8888Premultiplied);
+    if result.is_null() {
+        return result;
+    }
+    let pixmap = blurred.pixmap();
+    let (bytes, row_bytes) = (pixmap.bytes().unwrap_or_default(), pixmap.row_bytes());
+    let row = blurred.width() as usize * 4;
+    for y in 0..blurred.height() {
+        let from = y as usize * row_bytes;
+        result.scan_line_mut(y)[..row].copy_from_slice(&bytes[from..from + row]);
+    }
+    result.converted(Format::Argb32Premultiplied)
 }
 
 /// The same over a texture already read.
@@ -262,20 +281,22 @@ impl View for FastBlurredCopy {
             // scale.
             let width = texture_length(size.width, scale);
             let height = texture_length(size.height, scale);
-            let mut texture = Texture { width, height, pixels: vec![0.0; width as usize * height as usize * 4] };
+            let mut texture = Bitmap::new(width, height, Format::Argb32Premultiplied);
             if let Some(grabbed) = grab_view(&content, scale, phase) {
                 if let Some(pixmap) = grabbed.peek_pixels() {
-                    let read = read_texture(&pixmap);
-                    for y in 0..height.min(read.height) as usize {
-                        let columns = width.min(read.width) as usize * 4;
-                        let from = y * read.width as usize * 4;
-                        let to = y * width as usize * 4;
-                        texture.pixels[to..to + columns].copy_from_slice(&read.pixels[from..from + columns]);
+                    let (bytes, row_bytes) = (pixmap.bytes().unwrap_or_default(), pixmap.row_bytes());
+                    let columns = width.min(grabbed.width()) as usize * 4;
+                    for y in 0..height.min(grabbed.height()) {
+                        let from = y as usize * row_bytes;
+                        texture.scan_line_mut(y)[..columns].copy_from_slice(&bytes[from..from + columns]);
                     }
                 }
             }
-            let blurred = fast_blur_texture(&texture, size.width, size.height, self.radius.get(), scale);
-            cache.image = Some(blurred.as_image());
+            // Drawn from 0xAARRGGBB pixels, as the image the toolkit always
+            // made: Skia blends another channel order through another
+            // pipeline, a level off now and then.
+            let blurred = fast_blur(&texture, size.width, size.height, self.radius.get(), scale);
+            cache.image = blurred.to_sk_image();
         }
         let Some(image) = cache.image.as_ref() else { return };
         let mut paint = sk::Paint::default();
@@ -299,21 +320,8 @@ mod tests {
         assert_eq!(fast_blur_weights(0.0)[0], 1.0);
     }
 
-    fn data_path(name: &str) -> std::path::PathBuf {
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/fast_blur").join(name)
-    }
-
-    fn decode(name: &str) -> Option<sk::Image> {
-        let bytes = std::fs::read(data_path(name)).ok()?;
-        sk::Image::from_encoded(sk::Data::new_copy(&bytes))
-    }
-
-    /// The pixels of an image as premultiplied RGBA bytes.
-    fn rgba(image: &sk::Image) -> Vec<u8> {
-        let info = ImageInfo::new(image.dimensions(), ColorType::RGBA8888, AlphaType::Premul, None);
-        let mut bytes = vec![0u8; image.width() as usize * image.height() as usize * 4];
-        assert!(image.read_pixels(&info, &mut bytes, image.width() as usize * 4, (0, 0), sk::image::CachingHint::Allow));
-        bytes
+    fn data_path(name: &str) -> String {
+        format!("{}/tests/data/fast_blur/{name}", env!("CARGO_MANIFEST_DIR"))
     }
 
     // The references are the effect's own output on a 106 x 40 item, its
@@ -324,32 +332,30 @@ mod tests {
     fn matches_the_effect() {
         for scale in [1.0, 1.5, 2.0] {
             for radius in [6, 20, 48] {
-                let name = format!("source@{scale:.1}.png");
-                let Some(source) = decode(&name) else { panic!("{name} is missing") };
-                let reference = decode(&format!("radius{radius}@{scale:.1}.png")).expect("reference");
+                let source = Bitmap::decode_file(&data_path(&format!("source@{scale:.1}.png")));
+                let reference = Bitmap::decode_file(&data_path(&format!("radius{radius}@{scale:.1}.png")));
+                assert!(!source.is_null() && !reference.is_null());
                 // Black at the grey's coverage.
-                let grey = rgba(&source);
-                let mut texture = Texture {
-                    width: source.width(),
-                    height: source.height(),
-                    pixels: vec![0.0; grey.len()],
-                };
-                for (pixel, out) in grey.chunks(4).zip(texture.pixels.chunks_mut(4)) {
-                    out[3] = f32::from(pixel[2]) / 255.0;
+                let mut texture = Bitmap::new(source.width(), source.height(), Format::Argb32Premultiplied);
+                for y in 0..source.height() {
+                    for x in 0..source.width() {
+                        texture.set_pixel(x, y, (source.pixel(x, y) & 0xff) << 24);
+                    }
                 }
-                let result = fast_blur_texture(&texture, 106.0, 40.0, f64::from(radius), scale);
+                let result = fast_blur(&texture, 106.0, 40.0, f64::from(radius), scale);
                 assert_eq!((result.width(), result.height()), (reference.width(), reference.height()));
-                let ours = result.pixmap().bytes().unwrap().to_vec();
-                let theirs = rgba(&reference);
                 // The GPU filters with a coarser fraction than the CPU: a
                 // level now and then rounds to the next value, never
                 // further.
                 let mut differing = 0;
                 let mut largest = 0;
-                for (a, b) in ours.chunks(4).zip(theirs.chunks(4)) {
-                    let difference = (i32::from(a[3]) - i32::from(b[2])).abs();
-                    largest = largest.max(difference);
-                    differing += i32::from(difference > 0);
+                for y in 0..result.height() {
+                    for x in 0..result.width() {
+                        let difference =
+                            (i32::from(result.alpha(x, y)) - (reference.pixel(x, y) & 0xff) as i32).abs();
+                        largest = largest.max(difference);
+                        differing += i32::from(difference > 0);
+                    }
                 }
                 assert!(largest <= 1, "radius {radius} at {scale}: off by {largest}");
                 assert!(

@@ -95,6 +95,8 @@ impl ColorId {
     pub const TOOL_TIP_BACKGROUND: ColorId = ColorId(72);
     pub const TOOL_TIP_SHADOW: ColorId = ColorId(73);
     pub const TOAST_SHADOW: ColorId = ColorId(74);
+    /// Past the toolkit's own.
+    pub const TOOLKIT_END: ColorId = ColorId(75);
     pub const APPLICATION_FIRST: ColorId = ColorId(1024);
 
     /// A program's own colour, `n` past [`ColorId::APPLICATION_FIRST`].
@@ -104,13 +106,59 @@ impl ColorId {
 }
 
 /// How a colour is made.
-#[derive(Copy, Clone, Debug, PartialEq)]
+#[derive(Copy, Clone, Debug)]
 pub enum ColorRecipe {
     Fixed(Color),
     Same(ColorId),
     WithAlpha(ColorId, f64),
     Lighter(ColorId, f64),
     Darker(ColorId, f64),
+    /// Made by a function from the theme's colours, as a program's colour
+    /// that follows a style of its own.
+    Function(fn(&ColorProvider) -> Color),
+}
+
+impl PartialEq for ColorRecipe {
+    fn eq(&self, other: &Self) -> bool {
+        use ColorRecipe::*;
+        match (*self, *other) {
+            (Fixed(a), Fixed(b)) => a == b,
+            (Same(a), Same(b)) => a == b,
+            (WithAlpha(a, x), WithAlpha(b, y)) | (Lighter(a, x), Lighter(b, y)) | (Darker(a, x), Darker(b, y)) => {
+                a == b && x == y
+            }
+            (Function(a), Function(b)) => a as usize == b as usize,
+            _ => false,
+        }
+    }
+}
+
+impl ColorRecipe {
+    /// The colour the recipe makes in the current theme.
+    pub fn resolve(self) -> Color {
+        match self {
+            ColorRecipe::Fixed(color) => color,
+            recipe => ColorProvider::current().make(recipe),
+        }
+    }
+
+    /// Set for a recipe made from a colour, which no theme changes.
+    pub fn fixed_color(self) -> Option<Color> {
+        match self {
+            ColorRecipe::Fixed(color) => Some(color),
+            _ => None,
+        }
+    }
+}
+
+/// Whether two optional recipes surely give the same colour in every theme:
+/// both unset, or both the same fixed colour.
+pub fn same_color(a: Option<ColorRecipe>, b: Option<ColorRecipe>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => a.fixed_color().is_some() && a.fixed_color() == b.fixed_color(),
+        _ => false,
+    }
 }
 
 impl From<Color> for ColorRecipe {
@@ -161,8 +209,12 @@ thread_local! {
     static PROVIDERS: RefCell<[Option<(u64, Rc<ColorProvider>)>; 2]> = const { RefCell::new([None, None]) };
 }
 
+/// Shows a colour no mixer made, or one made from itself.
+pub const PLACEHOLDER: Color = Color::rgb(0xFF00FF);
+
 /// The resolved colours of one mode.
 pub struct ColorProvider {
+    theme: Theme,
     recipes: HashMap<ColorId, ColorRecipe>,
     cache: RefCell<HashMap<ColorId, Color>>,
 }
@@ -192,11 +244,15 @@ impl ColorProvider {
             }
             let mut theme = Theme::current();
             if theme.dark_mode != dark {
-                let mut other = if dark { Theme::dark() } else { Theme::light() };
-                other.highlight = theme.highlight;
-                other.font_family = theme.font_family.clone();
-                other.font_point_size = theme.font_point_size;
-                theme = other;
+                // The other mode's colours with the rest of the appearance,
+                // its accent too.
+                let colors = if dark { Theme::dark() } else { Theme::light() };
+                theme.dark_mode = dark;
+                theme.background = colors.background;
+                theme.second_background = colors.second_background;
+                theme.alternate_background = colors.alternate_background;
+                theme.text = colors.text;
+                theme.disabled_text = colors.disabled_text;
             }
             let mut mixer = ColorMixer::default();
             MIXERS.with(|mixers| {
@@ -204,15 +260,25 @@ impl ColorProvider {
                     mix(&mut mixer, &theme);
                 }
             });
-            let provider = Rc::new(ColorProvider { recipes: mixer.recipes, cache: RefCell::new(HashMap::new()) });
+            let provider =
+                Rc::new(ColorProvider { theme, recipes: mixer.recipes, cache: RefCell::new(HashMap::new()) });
             *slot = Some((generation, provider.clone()));
             provider
         })
     }
 
-    /// The colour `id` names; transparent for one no mixer made.
+    /// The colour `id` names; magenta for one no mixer made.
     pub fn get(&self, id: ColorId) -> Color {
         self.resolve(id, 0)
+    }
+
+    /// The theme the colours were made for.
+    pub fn theme(&self) -> &Theme {
+        &self.theme
+    }
+
+    pub fn dark_mode(&self) -> bool {
+        self.theme.dark_mode
     }
 
     /// The colour a recipe makes with these colours.
@@ -224,10 +290,17 @@ impl ColorProvider {
         if let Some(color) = self.cache.borrow().get(&id) {
             return *color;
         }
-        // A cycle of recipes makes nothing.
+        // A cycle of recipes, or none, shows as the placeholder.
         let color = match self.recipes.get(&id) {
             Some(recipe) if depth < 32 => self.apply(*recipe, depth + 1),
-            _ => Color::TRANSPARENT,
+            Some(_) => {
+                eprintln!("danphe-toolkit: colour {} is made from itself", id.0);
+                PLACEHOLDER
+            }
+            None => {
+                eprintln!("danphe-toolkit: no recipe for colour {}", id.0);
+                PLACEHOLDER
+            }
         };
         self.cache.borrow_mut().insert(id, color);
         color
@@ -240,6 +313,7 @@ impl ColorProvider {
             ColorRecipe::WithAlpha(id, alpha) => self.resolve(id, depth).with_alpha(alpha),
             ColorRecipe::Lighter(id, factor) => self.resolve(id, depth).lighter(factor),
             ColorRecipe::Darker(id, factor) => self.resolve(id, depth).darker(factor),
+            ColorRecipe::Function(make) => make(self),
         }
     }
 }
@@ -340,6 +414,38 @@ mod tests {
         assert_eq!(light.get(ColorId::BUTTON_BACKGROUND_HOVERED), Color::rgb(0xF2F4F5).darker(1.1));
         let dark = ColorProvider::for_mode(true);
         assert_eq!(dark.get(ColorId::HEADER_BUTTON_TINT), Color::WHITE);
-        assert_eq!(dark.get(ColorId::APPLICATION_FIRST), Color::TRANSPARENT);
+        assert_eq!(dark.get(ColorId::APPLICATION_FIRST), PLACEHOLDER);
+    }
+
+    // As the C++ provider: the other mode keeps the appearance's accent and
+    // everything but the five mode colours.
+    #[test]
+    fn the_other_mode_keeps_the_accent() {
+        let mut theme = Theme::light();
+        theme.highlight = Color::rgb(0xE5484D);
+        theme.highlighted_text = Color::rgb(0x101010);
+        Theme::set_current(theme);
+        let dark = ColorProvider::for_mode(true);
+        assert!(dark.dark_mode());
+        assert_eq!(dark.get(ColorId::HIGHLIGHT), Color::rgb(0xE5484D));
+        assert_eq!(dark.get(ColorId::TOGGLE_MARK), Color::rgb(0x101010));
+        assert_eq!(dark.get(ColorId::BACKGROUND), Theme::dark().background);
+        assert!(!ColorProvider::current().dark_mode());
+        Theme::set_current(Theme::light());
+    }
+
+    fn half_the_text(colors: &ColorProvider) -> Color {
+        colors.get(ColorId::TEXT).with_alpha(0.5)
+    }
+
+    #[test]
+    fn functions_and_fixed_colours() {
+        let provider = ColorProvider::for_mode(false);
+        assert_eq!(provider.make(ColorRecipe::Function(half_the_text)), Color::rgb(0x323238).with_alpha(0.5));
+        assert!(same_color(None, None));
+        assert!(same_color(Some(Color::WHITE.into()), Some(Color::WHITE.into())));
+        assert!(!same_color(Some(ColorId::TEXT.into()), Some(ColorId::TEXT.into())));
+        assert!(!same_color(Some(Color::WHITE.into()), None));
+        assert_eq!(ColorRecipe::from(ColorId::HIGHLIGHT).resolve(), Theme::current().highlight);
     }
 }

@@ -115,6 +115,10 @@ use crate::event::{
 };
 use crate::geometry::{PointF, RectF, SizeF};
 use crate::menu::Menu;
+use crate::drag::{
+    DragSource, DropAction, DropOffer, NO_ACTION, accepted_drop_actions, drop_actions, preferred_drop_action,
+};
+use wayland_protocols::xdg::toplevel_drag::v1::client::xdg_toplevel_drag_v1::XdgToplevelDragV1;
 
 /// A surface of ours, as the compositor's events name it.
 pub type SurfaceKey = u64;
@@ -254,6 +258,122 @@ pub struct MenuItemData {
 /// A surface's receiver of its events.
 pub trait SurfaceHandler {
     fn surface_event(&self, event: SurfaceEvent);
+
+    /// A drag over the surface; enter and motion return the action the
+    /// window would take (a drop_actions answer), drop the one it took.
+    fn drag_enter(&self, _point: PointF, _offer: Rc<dyn DropOffer>, _modifiers: Modifiers) -> u32 {
+        0
+    }
+    fn drag_motion(&self, _point: PointF, _modifiers: Modifiers) -> u32 {
+        0
+    }
+    fn drag_leave(&self) {}
+    fn drop(&self) -> u32 {
+        0
+    }
+}
+
+// What the data device said of a drag over one of our surfaces.
+enum DragWire {
+    Enter { serial: u32, surface: Option<SurfaceKey>, point: PointF, offer: Option<WlDataOffer> },
+    Motion(PointF),
+    Leave,
+    Drop,
+}
+
+// What the compositor said to the source of a drag this program runs.
+enum DragSourceWire {
+    Send(String, OwnedFd),
+    Cancelled,
+    DropPerformed,
+    Finished,
+    Action(u32),
+}
+
+/// A wl_data_offer of a drag, as views read it.
+pub struct WaylandDropOffer {
+    connection: Weak<Connection>,
+    offer: WlDataOffer,
+    types: Vec<String>,
+    local: Option<Rc<DragSource>>,
+}
+
+impl WaylandDropOffer {
+    fn data(&self) -> Option<&OfferData> {
+        self.offer.data::<OfferData>()
+    }
+}
+
+impl DropOffer for WaylandDropOffer {
+    fn mime_types(&self) -> &[String] {
+        &self.types
+    }
+
+    fn source_actions(&self) -> u32 {
+        self.data().map_or(0, |data| data.source_actions.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    fn action(&self) -> u32 {
+        self.data().map_or(NO_ACTION, |data| data.action.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    fn local_source(&self) -> Option<&DragSource> {
+        self.local.as_deref()
+    }
+
+    fn read(&self, mime_type: &str, done: Box<dyn FnOnce(Vec<u8>)>) {
+        let Some(connection) = self.connection.upgrade() else { return };
+        let ends = if self.types.iter().any(|offered| offered == mime_type) { pipe() } else { None };
+        let Some((read_end, write_end)) = ends else {
+            connection.event_loop.post(move || done(Vec::new()));
+            return;
+        };
+        self.offer.receive(mime_type.to_owned(), write_end.as_fd());
+        drop(write_end);
+        connection.flush();
+        read_from_pipe(&connection.event_loop, read_end, Box::new(move |data| done(data.unwrap_or_default())));
+    }
+}
+
+impl Drop for WaylandDropOffer {
+    fn drop(&mut self) {
+        self.offer.destroy();
+    }
+}
+
+// The drag over one of our surfaces, as the data device answers it.
+#[derive(Default)]
+struct DropState {
+    offer: Option<Rc<WaylandDropOffer>>,
+    surface: Option<SurfaceKey>,
+    serial: u32,
+    accepted: bool,
+    // The answer last told the compositor; !0 for none yet.
+    accepted_action: u32,
+}
+
+// A drag this program runs.
+struct DragRun {
+    source: WlDataSource,
+    drag: Rc<DragSource>,
+    on_finished: Option<Box<dyn FnOnce(DropAction)>>,
+    on_ended: Option<Box<dyn FnOnce(DropAction, bool)>>,
+    toplevel_drag: Option<XdgToplevelDragV1>,
+    icon: Option<(WlSurface, Option<WpViewport>, WlBuffer)>,
+    action: u32,
+    drop_performed: bool,
+}
+
+/// What a target's answer tells the compositor, out of what the source
+/// allows: the actions it accepts and the one it prefers, which the
+/// compositor picks among by the keys held.
+pub(crate) fn target_actions(answer: u32, source_actions: u32) -> (u32, u32) {
+    let allowed = if source_actions != 0 { source_actions } else { !0 };
+    let mut preferred = preferred_drop_action(answer) & allowed;
+    // Its lowest bit alone.
+    preferred &= preferred.wrapping_neg();
+    let accepted = (accepted_drop_actions(answer) & allowed) | preferred;
+    (accepted, preferred)
 }
 
 /// The globals the kit uses; the optional ones a compositor may lack.
@@ -352,8 +472,8 @@ pub struct State {
     primary_device: Option<ZwpPrimarySelectionDeviceV1>,
     clipboard: SelectionState<WlDataOffer, WlDataSource>,
     primary: SelectionState<ZwpPrimarySelectionOfferV1, ZwpPrimarySelectionSourceV1>,
-    // The offer of a drag over one of our surfaces, until it leaves.
-    drag_offer: Option<WlDataOffer>,
+    drag_events: Vec<DragWire>,
+    drag_source_events: Vec<DragSourceWire>,
     selection_changes: Vec<ClipboardMode>,
     // What sources were asked to send, to write from the loop.
     pending_writes: Vec<(OwnedFd, Vec<u8>)>,
@@ -398,6 +518,8 @@ pub struct Connection {
     // The cursor picture's surface and buffer.
     cursor_image: RefCell<Option<(WlSurface, Option<WlBuffer>)>>,
     outputs_changed: Signal<()>,
+    drop_state: RefCell<DropState>,
+    drag: RefCell<Option<DragRun>>,
     event_loop: EventLoop,
     watch: Cell<Option<WatchId>>,
     this: Weak<Connection>,
@@ -479,7 +601,8 @@ impl Connection {
                 primary_device: None,
                 clipboard: SelectionState::default(),
                 primary: SelectionState::default(),
-                drag_offer: None,
+                drag_events: Vec::new(),
+                drag_source_events: Vec::new(),
                 selection_changes: Vec::new(),
                 pending_writes: Vec::new(),
                 outputs,
@@ -507,6 +630,8 @@ impl Connection {
             main_menus: RefCell::new(Vec::new()),
             cursor_image: RefCell::new(None),
             outputs_changed: Signal::new(),
+            drop_state: RefCell::new(DropState::default()),
+            drag: RefCell::new(None),
             event_loop: event_loop.clone(),
             watch: Cell::new(None),
         });
@@ -598,6 +723,13 @@ impl Connection {
     /// The surface `key` names is going: nothing of it stays.
     pub fn forget_surface(&self, key: SurfaceKey) {
         self.forget_text_input(key);
+        // A window going away is no drop target any more.
+        {
+            let mut drop_state = self.drop_state.borrow_mut();
+            if drop_state.surface == Some(key) {
+                drop_state.surface = None;
+            }
+        }
         let exports: Vec<ZxdgExportedV2> = {
             let mut exports = self.exports.borrow_mut();
             let (gone, kept): (Vec<_>, Vec<_>) = exports.drain(..).partition(|(surface, ..)| *surface == key);
@@ -1227,6 +1359,8 @@ impl Connection {
         let syncs_done = std::mem::take(&mut self.state.borrow_mut().syncs_done);
         let tokens_done = std::mem::take(&mut self.state.borrow_mut().tokens_done);
         let exported = std::mem::take(&mut self.state.borrow_mut().exported);
+        let drag_events = std::mem::take(&mut self.state.borrow_mut().drag_events);
+        let drag_source_events = std::mem::take(&mut self.state.borrow_mut().drag_source_events);
         for (fd, bytes) in writes {
             write_to_pipe(&self.event_loop, fd, bytes);
         }
@@ -1291,6 +1425,12 @@ impl Connection {
         for mode in selection_changes {
             crate::clipboard::Clipboard::emit_changed(mode);
         }
+        for event in drag_source_events {
+            self.drag_source_event(event);
+        }
+        for event in drag_events {
+            self.drag_event(event);
+        }
         for (key, handle) in exported {
             let waiting = {
                 let mut exports = self.exports.borrow_mut();
@@ -1316,6 +1456,240 @@ impl Connection {
             if let Some(done) = done {
                 done(token);
             }
+        }
+    }
+
+    fn handler(&self, key: Option<SurfaceKey>) -> Option<Rc<dyn SurfaceHandler>> {
+        key.and_then(|key| self.handlers.borrow().get(&key).and_then(Weak::upgrade))
+    }
+
+    fn drag_event(&self, event: DragWire) {
+        match event {
+            DragWire::Enter { serial, surface, point, offer } => {
+                self.end_target();
+                let Some(offer) = offer else { return };
+                let types = offer.data::<OfferData>().map(OfferData::types).unwrap_or_default();
+                let local = self.drag.borrow().as_ref().map(|run| run.drag.clone());
+                let offer = Rc::new(WaylandDropOffer { connection: self.this.clone(), offer, types, local });
+                {
+                    let mut state = self.drop_state.borrow_mut();
+                    state.offer = Some(offer.clone());
+                    state.serial = serial;
+                    state.surface = surface;
+                    state.accepted = false;
+                    state.accepted_action = !0;
+                }
+                let modifiers = self.modifiers();
+                let action = self.handler(surface).map_or(0, |handler| handler.drag_enter(point, offer, modifiers));
+                self.update_target(action);
+            }
+            DragWire::Motion(point) => {
+                let (has_offer, surface) = {
+                    let state = self.drop_state.borrow();
+                    (state.offer.is_some(), state.surface)
+                };
+                let Some(handler) = self.handler(surface).filter(|_| has_offer) else { return };
+                let action = handler.drag_motion(point, self.modifiers());
+                self.update_target(action);
+            }
+            DragWire::Leave => {
+                let surface = self.drop_state.borrow_mut().surface.take();
+                if let Some(handler) = self.handler(surface) {
+                    handler.drag_leave();
+                }
+                self.end_target();
+            }
+            DragWire::Drop => {
+                let (offer, surface, accepted) = {
+                    let mut state = self.drop_state.borrow_mut();
+                    (state.offer.clone(), state.surface.take(), state.accepted)
+                };
+                // Kept alive through the handler, which may read from it.
+                let Some(offer) = offer else { return };
+                let handler = self.handler(surface).filter(|_| accepted);
+                let mut action = handler.map_or(0, |handler| SurfaceHandler::drop(&*handler));
+                action = crate::window::finished_drop_action(action, offer.source_actions());
+                if action != 0 && offer.offer.version() >= 3 {
+                    // The source hears the final action, the one picked
+                    // after an ask included.
+                    if action != offer.action() {
+                        let action = wayland_client::protocol::wl_data_device_manager::DndAction::from_bits_truncate(action);
+                        offer.offer.set_actions(action, action);
+                    }
+                    offer.offer.finish();
+                }
+                self.end_target();
+                self.flush();
+            }
+        }
+    }
+
+    // Tells the compositor what the target window takes.
+    fn update_target(&self, answer: u32) {
+        let mut state = self.drop_state.borrow_mut();
+        let Some(offer) = state.offer.clone() else { return };
+        let (accepted, preferred) = target_actions(answer, offer.source_actions());
+        let target = drop_actions(accepted, preferred);
+        if target == state.accepted_action {
+            return;
+        }
+        state.accepted_action = target;
+        state.accepted = accepted != 0;
+        let mime = (state.accepted && !offer.types.is_empty()).then(|| offer.types[0].clone());
+        offer.offer.accept(state.serial, mime);
+        if offer.offer.version() >= 3 {
+            offer.offer.set_actions(
+                wayland_client::protocol::wl_data_device_manager::DndAction::from_bits_truncate(accepted),
+                wayland_client::protocol::wl_data_device_manager::DndAction::from_bits_truncate(preferred),
+            );
+        }
+        drop(state);
+        self.flush();
+    }
+
+    // Lets go of the offer; one still read keeps it for its reader.
+    fn end_target(&self) {
+        let mut state = self.drop_state.borrow_mut();
+        state.offer = None;
+        state.accepted = false;
+        state.accepted_action = 0;
+    }
+
+    /// Starts a drag from the last button press on `origin`; `attached` is
+    /// a toplevel the compositor moves with the pointer. False when a drag
+    /// already runs or the compositor takes none.
+    pub fn start_drag(&self, origin: &super::toplevel::Toplevel, mut source: DragSource, attached: Option<&super::toplevel::Toplevel>) -> bool {
+        if self.drag.borrow().is_some() {
+            return false;
+        }
+        let (Some(manager), Some(device)) = (&self.globals.data_device_manager, self.state.borrow().data_device.clone()) else {
+            return false;
+        };
+        let on_finished = source.on_finished.take();
+        let on_ended = source.on_ended.take();
+        let wire = manager.create_data_source(&self.qh, SourceData { entries: Vec::new(), drag: true });
+        for mime in &source.mime_types {
+            wire.offer(mime.clone());
+        }
+        if wire.version() >= 3 {
+            wire.set_actions(wayland_client::protocol::wl_data_device_manager::DndAction::from_bits_truncate(source.actions));
+        }
+        let mut toplevel_drag = None;
+        if let (Some(attached), Some(manager)) = (attached.and_then(|shell| shell.xdg_toplevel()), &self.globals.toplevel_drag_manager) {
+            let drag = manager.get_xdg_toplevel_drag(&wire, &self.qh, ());
+            drag.attach(attached, source.attached_offset.x.round() as i32, source.attached_offset.y.round() as i32);
+            toplevel_drag = Some(drag);
+        }
+        let icon = self.drag_icon(&source);
+        device.start_drag(Some(&wire), origin.surface(), icon.as_ref().map(|(surface, _)| surface), self.button_serial());
+        let icon = icon.map(|(surface, buffer)| {
+            let scale = if source.icon_scale > 0.0 { source.icon_scale } else { 1.0 };
+            let (width, height) = (source.icon.width(), source.icon.height());
+            // Kept with the surface: destroying it would drop the destination.
+            let viewport = self.globals.viewporter.as_ref().map(|viewporter| {
+                let viewport = viewporter.get_viewport(&surface, &self.qh, ());
+                viewport.set_destination(
+                    ((f64::from(width) / scale).round() as i32).max(1),
+                    ((f64::from(height) / scale).round() as i32).max(1),
+                );
+                viewport
+            });
+            // The hot spot sits under the pointer.
+            surface.attach(Some(&buffer), -(source.hot_spot.x.round() as i32), -(source.hot_spot.y.round() as i32));
+            surface.damage_buffer(0, 0, width, height);
+            surface.commit();
+            (surface, viewport, buffer)
+        });
+        *self.drag.borrow_mut() = Some(DragRun {
+            source: wire,
+            drag: Rc::new(source),
+            on_finished,
+            on_ended,
+            toplevel_drag,
+            icon,
+            action: 0,
+            drop_performed: false,
+        });
+        self.flush();
+        true
+    }
+
+    // The drag's icon as a surface with its buffer; none without one.
+    fn drag_icon(&self, source: &DragSource) -> Option<(WlSurface, WlBuffer)> {
+        let shm = self.globals.shm.as_ref()?;
+        if source.icon.is_null() {
+            return None;
+        }
+        let pixels = source.icon.converted(crate::bitmap::Format::Argb32Premultiplied);
+        let (width, height) = (pixels.width(), pixels.height());
+        let stride = width as usize * 4;
+        let size = stride * height as usize;
+        // SAFETY: a new memory file, owned at once.
+        let fd = unsafe { libc::memfd_create(c"danphe-drag-icon".as_ptr(), libc::MFD_CLOEXEC) };
+        if fd < 0 {
+            return None;
+        }
+        // SAFETY: memfd_create just made it.
+        let mut file = std::fs::File::from(unsafe { OwnedFd::from_raw_fd(fd) });
+        for y in 0..height {
+            std::io::Write::write_all(&mut file, &pixels.const_scan_line(y)[..stride]).ok()?;
+        }
+        let fd = OwnedFd::from(file);
+        let pool: WlShmPool = shm.create_pool(fd.as_fd(), size as i32, &self.qh, ());
+        let buffer = pool.create_buffer(0, width, height, stride as i32, wl_shm::Format::Argb8888, &self.qh, ());
+        pool.destroy();
+        let surface = self.globals.compositor.create_surface(&self.qh, 0);
+        Some((surface, buffer))
+    }
+
+    fn drag_source_event(&self, event: DragSourceWire) {
+        match event {
+            DragSourceWire::Send(mime, fd) => {
+                let drag = self.drag.borrow().as_ref().map(|run| run.drag.clone());
+                let Some(drag) = drag else { return };
+                if !drag.mime_types.iter().any(|offered| *offered == mime) {
+                    return;
+                }
+                let Some(data) = &drag.data else { return };
+                write_to_pipe(&self.event_loop, fd, data(&mime));
+            }
+            DragSourceWire::Cancelled => self.end_source(NO_ACTION),
+            DragSourceWire::DropPerformed => {
+                if let Some(run) = self.drag.borrow_mut().as_mut() {
+                    run.drop_performed = true;
+                }
+            }
+            DragSourceWire::Finished => {
+                let action = self.drag.borrow().as_ref().map_or(NO_ACTION, |run| run.action);
+                self.end_source(action);
+            }
+            DragSourceWire::Action(action) => {
+                if let Some(run) = self.drag.borrow_mut().as_mut() {
+                    run.action = action;
+                }
+            }
+        }
+    }
+
+    fn end_source(&self, action: DropAction) {
+        let Some(run) = self.drag.borrow_mut().take() else { return };
+        if let Some(drag) = &run.toplevel_drag {
+            drag.destroy();
+        }
+        run.source.destroy();
+        if let Some((surface, viewport, buffer)) = &run.icon {
+            if let Some(viewport) = viewport {
+                viewport.destroy();
+            }
+            surface.destroy();
+            buffer.destroy();
+        }
+        self.flush();
+        // A cancel after the release is a drop nothing took.
+        if let Some(ended) = run.on_ended {
+            ended(action, run.drop_performed);
+        } else if let Some(finished) = run.on_finished {
+            finished(action);
         }
     }
 
@@ -2139,6 +2513,7 @@ delegate_noop!(State: ZxdgOutputManagerV1);
 delegate_noop!(State: ZwpTextInputManagerV3);
 delegate_noop!(State: ZwpPrimarySelectionDeviceManagerV1);
 delegate_noop!(State: XdgToplevelDragManagerV1);
+delegate_noop!(State: XdgToplevelDragV1);
 
 impl Dispatch<DanpheWindowHintsV1, ()> for State {
     fn event(
@@ -2380,18 +2755,13 @@ impl Dispatch<WlDataDevice, ()> for State {
                     state.selection_changes.push(ClipboardMode::Clipboard);
                 }
             }
-            // Drags over our surfaces: taken by nothing until drag and drop
-            // is ported; the offer goes when the drag leaves.
-            wl_data_device::Event::Enter { id, .. } => {
-                if let Some(old) = std::mem::replace(&mut state.drag_offer, id) {
-                    old.destroy();
-                }
+            wl_data_device::Event::Enter { serial, surface, x, y, id } => {
+                let surface = surface_key(&surface);
+                state.drag_events.push(DragWire::Enter { serial, surface, point: PointF::new(x, y), offer: id });
             }
-            wl_data_device::Event::Leave | wl_data_device::Event::Drop => {
-                if let Some(offer) = state.drag_offer.take() {
-                    offer.destroy();
-                }
-            }
+            wl_data_device::Event::Motion { x, y, .. } => state.drag_events.push(DragWire::Motion(PointF::new(x, y))),
+            wl_data_device::Event::Leave => state.drag_events.push(DragWire::Leave),
+            wl_data_device::Event::Drop => state.drag_events.push(DragWire::Drop),
             _ => {}
         }
     }
@@ -2403,16 +2773,48 @@ impl Dispatch<WlDataDevice, ()> for State {
 
 impl Dispatch<WlDataOffer, OfferData> for State {
     fn event(_: &mut Self, _: &WlDataOffer, event: wl_data_offer::Event, data: &OfferData, _: &WlConnection, _: &QueueHandle<Self>) {
-        if let wl_data_offer::Event::Offer { mime_type } = event {
-            if let Ok(mut types) = data.types.lock() {
-                types.push(mime_type);
+        match event {
+            wl_data_offer::Event::Offer { mime_type } => {
+                if let Ok(mut types) = data.types.lock() {
+                    types.push(mime_type);
+                }
             }
+            wl_data_offer::Event::SourceActions { source_actions } => {
+                let bits = match source_actions {
+                    WEnum::Value(actions) => actions.bits(),
+                    WEnum::Unknown(bits) => bits,
+                };
+                data.source_actions.store(bits, std::sync::atomic::Ordering::Relaxed);
+            }
+            wl_data_offer::Event::Action { dnd_action } => {
+                let bits = match dnd_action {
+                    WEnum::Value(action) => action.bits(),
+                    WEnum::Unknown(bits) => bits,
+                };
+                data.action.store(bits, std::sync::atomic::Ordering::Relaxed);
+            }
+            _ => {}
         }
     }
 }
 
 impl Dispatch<WlDataSource, SourceData> for State {
     fn event(state: &mut Self, source: &WlDataSource, event: wl_data_source::Event, data: &SourceData, _: &WlConnection, _: &QueueHandle<Self>) {
+        if data.drag {
+            let wire = match event {
+                wl_data_source::Event::Send { mime_type, fd } => DragSourceWire::Send(mime_type, fd),
+                wl_data_source::Event::Cancelled => DragSourceWire::Cancelled,
+                wl_data_source::Event::DndDropPerformed => DragSourceWire::DropPerformed,
+                wl_data_source::Event::DndFinished => DragSourceWire::Finished,
+                wl_data_source::Event::Action { dnd_action } => DragSourceWire::Action(match dnd_action {
+                    WEnum::Value(action) => action.bits(),
+                    WEnum::Unknown(bits) => bits,
+                }),
+                _ => return,
+            };
+            state.drag_source_events.push(wire);
+            return;
+        }
         match event {
             wl_data_source::Event::Send { mime_type, fd } => {
                 let current = state.clipboard.source.as_ref() == Some(source);
@@ -2433,7 +2835,23 @@ impl Dispatch<WlDataSource, SourceData> for State {
 
 #[cfg(test)]
 mod tests {
-    use super::expected_scale;
+    use super::{expected_scale, target_actions};
+    use crate::drag::{ASK_ACTION, COPY_ACTION, MOVE_ACTION, NO_ACTION, drop_actions};
+
+    // A target taking a copy or a move tells the compositor both and its
+    // preference; one action is both the mask and the preference; a
+    // preference the source does not allow is dropped, the rest stays.
+    #[test]
+    fn targets_offer_every_action_they_take() {
+        assert_eq!(target_actions(drop_actions(COPY_ACTION | MOVE_ACTION, MOVE_ACTION), 0), (COPY_ACTION | MOVE_ACTION, MOVE_ACTION));
+        assert_eq!(target_actions(COPY_ACTION, 0), (COPY_ACTION, COPY_ACTION));
+        assert_eq!(target_actions(drop_actions(COPY_ACTION | MOVE_ACTION, MOVE_ACTION), COPY_ACTION), (COPY_ACTION, NO_ACTION));
+        assert_eq!(target_actions(NO_ACTION, COPY_ACTION | MOVE_ACTION), (NO_ACTION, NO_ACTION));
+        // A drop finishes with one action, never ask.
+        assert_eq!(crate::window::finished_drop_action(ASK_ACTION, COPY_ACTION | MOVE_ACTION), COPY_ACTION);
+        assert_eq!(crate::window::finished_drop_action(ASK_ACTION, MOVE_ACTION), MOVE_ACTION);
+        assert_eq!(crate::window::finished_drop_action(MOVE_ACTION, COPY_ACTION), MOVE_ACTION);
+    }
 
     #[test]
     fn a_new_window_expects_the_primary_outputs_scale() {

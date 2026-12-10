@@ -134,6 +134,23 @@ pub trait View: Any {
     fn gesture(&self, _event: &crate::event::GestureEvent) -> bool {
         false
     }
+    /// Drops: a drag goes to the topmost view under it, or the nearest
+    /// parent, whose `can_drop` takes the offer. It hears `drag_enter`,
+    /// then `drag_update` on every move, which returns the action it would
+    /// take (one drop action, or several with
+    /// [`crate::drag::drop_actions`]), then `drag_leave` or `drop`, which
+    /// returns the action taken.
+    fn can_drop(&self, _offer: &dyn crate::drag::DropOffer) -> bool {
+        false
+    }
+    fn drag_enter(&self, _event: &crate::drag::DragEvent) {}
+    fn drag_update(&self, _event: &crate::drag::DragEvent) -> u32 {
+        0
+    }
+    fn drag_leave(&self) {}
+    fn drop(&self, _event: &crate::drag::DragEvent) -> u32 {
+        0
+    }
 
     /// Views that edit text take input methods while they have focus.
     fn accepts_text_input(&self) -> bool {
@@ -203,6 +220,15 @@ pub fn new_view<T: View>(make: impl FnOnce(ViewCore) -> T) -> Rc<T> {
     Rc::new_cyclic(|this: &Weak<T>| {
         let this: Weak<dyn View> = this.clone();
         make(ViewCore::new(this))
+    })
+}
+
+/// As [`new_view`], `make` also given the view's own weak reference, for
+/// parts that point back at it.
+pub fn new_view_cyclic<T: View>(make: impl FnOnce(ViewCore, &Weak<T>) -> T) -> Rc<T> {
+    Rc::new_cyclic(|this: &Weak<T>| {
+        let view: Weak<dyn View> = this.clone();
+        make(ViewCore::new(view), this)
     })
 }
 
@@ -288,6 +314,13 @@ impl ViewCore {
 
     pub(crate) fn window_inner(&self) -> Option<Rc<WindowInner>> {
         self.window.borrow().upgrade()
+    }
+
+    /// Hands the window's pointer to a drag of `source`, from the press
+    /// the view holds: the view hears no release. False when nothing can
+    /// drag, as headless.
+    pub fn start_drag(&self, source: crate::drag::DragSource) -> bool {
+        self.window_inner().is_some_and(|window| window.start_drag(source))
     }
 
     /// The window the view is in, if any.
@@ -743,20 +776,19 @@ pub(crate) fn paint_tree(view: &Rc<dyn View>, painter: &mut Painter) {
         apply_transform(painter, geometry, transform);
     }
     painter.multiply_opacity(core.opacity.get());
+    // A view that clips its children is clipped itself too, as the C++
+    // toolkit paints it.
+    if core.clips_children.get() {
+        let radius = core.child_clip_radius.get();
+        if radius > 0.0 {
+            painter.clip_rounded_rect(core.local_rect(), radius, crate::painter::Corners::Circular);
+        } else {
+            painter.clip(core.local_rect());
+        }
+    }
     view.paint(painter);
-    let children = core.children();
-    if !children.is_empty() {
-        if core.clips_children.get() {
-            let radius = core.child_clip_radius.get();
-            if radius > 0.0 {
-                painter.clip_rounded_rect(core.local_rect(), radius, crate::painter::Corners::Circular);
-            } else {
-                painter.clip(core.local_rect());
-            }
-        }
-        for child in &children {
-            paint_tree(child, painter);
-        }
+    for child in &core.children() {
+        paint_tree(child, painter);
     }
     painter.restore();
 }
@@ -785,5 +817,73 @@ pub trait ViewRc {
 impl<T: View> ViewRc for Rc<T> {
     fn as_view(&self) -> Rc<dyn View> {
         self.clone()
+    }
+}
+
+/// `view` as the view type it is, when it is a `T`.
+pub fn downcast<T: View>(view: &Rc<dyn View>) -> Option<Rc<T>> {
+    if Any::type_id(&**view) != std::any::TypeId::of::<T>() {
+        return None;
+    }
+    let raw = Rc::into_raw(view.clone()) as *const T;
+    // SAFETY: the type id says the view is a `T`; the pointer came from an
+    // `Rc` of it and goes back into one.
+    Some(unsafe { Rc::from_raw(raw) })
+}
+
+/// `view` as the view type it is, borrowed, when it is a `T`.
+pub fn downcast_ref<T: View>(view: &dyn View) -> Option<&T> {
+    if Any::type_id(view) != std::any::TypeId::of::<T>() {
+        return None;
+    }
+    // SAFETY: the type id says the view is a `T`.
+    Some(unsafe { &*(view as *const dyn View as *const T) })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geometry::{Color, SizeF};
+    use crate::test_input::TestInput;
+    use crate::window::Window;
+
+    /// Paints a block reaching `reach` past its own rect.
+    struct Spill {
+        core: ViewCore,
+        reach: f64,
+    }
+
+    impl View for Spill {
+        fn core(&self) -> &ViewCore {
+            &self.core
+        }
+        fn paint(&self, painter: &mut Painter) {
+            let reach = self.reach;
+            painter.fill_rect(self.core.local_rect().adjusted(-reach, -reach, reach, reach), Color::rgb(0xFF0000));
+        }
+    }
+
+    // As the C++ toolkit paints it: a view that clips its children is
+    // clipped itself, half pixels of its edge included.
+    #[test]
+    fn a_clipping_view_clips_its_own_paint() {
+        let outer = Container::new();
+        let spill = new_view(|core| Spill { core, reach: 4.0 });
+        outer.core().add_child(spill.clone());
+        let placed = spill.clone();
+        outer.set_layout(move |_| placed.core().set_geometry(RectF::new(10.0, 10.0, 20.0, 20.0)));
+        let window = Window::new();
+        window.resize(SizeF::new(40.0, 40.0));
+        window.set_background_color(Some(Color::WHITE.into()));
+        window.set_content_view(outer.clone());
+        TestInput::layout(&window);
+        let red = |image: &skia_safe::Image, x: i32, y: i32| image.peek_pixels().unwrap().get_color((x, y)).g() < 128;
+        let loose = TestInput::grab(&window, 1.0);
+        assert!(red(&loose, 7, 15));
+        spill.core().set_clips_children(true);
+        let clipped = TestInput::grab(&window, 1.0);
+        assert!(!red(&clipped, 7, 15));
+        assert!(red(&clipped, 10, 15));
+        assert!(!red(&clipped, 30, 15));
     }
 }

@@ -461,6 +461,10 @@ impl TextBlock {
         self.relief = relief;
     }
 
+    pub fn relief(&self) -> TextRelief {
+        self.relief
+    }
+
     /// The window's scale and whether its layout is hinted; set before
     /// measuring and painting.
     pub fn set_layout_mode(&mut self, mode: TextLayoutMode) {

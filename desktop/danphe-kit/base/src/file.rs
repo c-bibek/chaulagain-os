@@ -54,6 +54,29 @@ pub fn write_atomically(path: impl AsRef<Path>, contents: impl AsRef<[u8]>) -> i
     }
 }
 
+/// Writes to `fd` with SIGPIPE blocked on this thread, and takes back one
+/// a reader that went raised, so that the caller only sees EPIPE.
+pub fn write_without_sigpipe(fd: std::os::fd::RawFd, data: &[u8]) -> io::Result<usize> {
+    // SAFETY: signal masks of this thread and a write from a live buffer.
+    unsafe {
+        let mut sigpipe: libc::sigset_t = std::mem::zeroed();
+        libc::sigemptyset(&mut sigpipe);
+        libc::sigaddset(&mut sigpipe, libc::SIGPIPE);
+        let mut previous: libc::sigset_t = std::mem::zeroed();
+        libc::pthread_sigmask(libc::SIG_BLOCK, &sigpipe, &mut previous);
+        let n = libc::write(fd, data.as_ptr().cast(), data.len());
+        let error = io::Error::last_os_error();
+        if n < 0 && error.raw_os_error() == Some(libc::EPIPE) {
+            let zero = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+            while libc::sigtimedwait(&sigpipe, std::ptr::null_mut(), &zero) == -1
+                && io::Error::last_os_error().raw_os_error() == Some(libc::EINTR)
+            {}
+        }
+        libc::pthread_sigmask(libc::SIG_SETMASK, &previous, std::ptr::null_mut());
+        if n < 0 { Err(error) } else { Ok(n as usize) }
+    }
+}
+
 /// A new folder, removed with everything in it when the value goes.
 #[derive(Debug)]
 pub struct TemporaryDirectory {

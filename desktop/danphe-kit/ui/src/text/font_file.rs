@@ -12,6 +12,7 @@ use skia_safe::{self as sk, Font, FontHinting, RoundOut, Typeface};
 use super::context::TextContext;
 use super::fontconfig::{self as fc, FontSet, Pattern};
 use super::lines::paint_paragraph;
+use crate::bitmap::{Bitmap, Format};
 use crate::geometry::{Color, PointF, SizeF};
 use crate::painter::Painter;
 
@@ -182,11 +183,13 @@ pub fn installed_font_files(face: &FontFace) -> Vec<String> {
 
 /// A few characters in one face of a font file, alone on a transparent
 /// bitmap cut to their ink: each character's own glyph at its advance,
-/// unshaped, at the size in device pixels, premultiplied BGRA. `index` is a
-/// [`FontFace`]'s. None when the file is no font or the face draws nothing
-/// for the text.
-pub fn render_font_glyphs(path: &str, index: i32, text: &str, pixel_size: f64, color: Color) -> Option<sk::Bitmap> {
-    let typeface = TextContext::current().typeface_from_file(path, index as u32)?;
+/// unshaped, at the size in device pixels. `index` is a [`FontFace`]'s. A
+/// null bitmap when the file is no font or the face draws nothing for the
+/// text. Any thread.
+pub fn render_font_glyphs(path: &str, index: i32, text: &str, pixel_size: f64, color: Color) -> Bitmap {
+    let Some(typeface) = TextContext::current().typeface_from_file(path, index as u32) else {
+        return Bitmap::default();
+    };
     let mut font = Font::new(typeface, pixel_size as f32);
     font.set_edging(sk::font::Edging::AntiAlias);
     font.set_hinting(FontHinting::None);
@@ -197,24 +200,20 @@ pub fn render_font_glyphs(path: &str, index: i32, text: &str, pixel_size: f64, c
 
     let (_, ink) = font.measure_str(text, Some(&paint));
     if ink.is_empty() {
-        return None;
+        return Bitmap::default();
     }
     let bounds: sk::IRect = ink.round_out();
-    let mut bitmap = sk::Bitmap::new();
-    let info = sk::ImageInfo::new(
-        (bounds.width(), bounds.height()),
-        sk::ColorType::BGRA8888,
-        sk::AlphaType::Premul,
-        None,
-    );
-    if !bitmap.try_alloc_pixels_info(&info, None) {
-        return None;
+    let mut bitmap = Bitmap::new(bounds.width(), bounds.height(), Format::Argb32Premultiplied);
+    if bitmap.is_null() {
+        return bitmap;
     }
-    bitmap.erase_color(sk::Color::TRANSPARENT);
-    let canvas = sk::Canvas::from_bitmap(&bitmap, None)?;
+    let (info, stride) = (bitmap.sk_image_info(), bitmap.stride());
+    let Some(canvas) = sk::Canvas::from_raster_direct(&info, bitmap.bits_mut(), stride, None) else {
+        return Bitmap::default();
+    };
     canvas.draw_str(text, (-bounds.left as f32, -bounds.top as f32), &font, &paint);
     drop(canvas);
-    Some(bitmap)
+    bitmap
 }
 
 /// One line laid out, kept for drawing again.
@@ -542,22 +541,15 @@ mod tests {
         assert_eq!(inked(&image), 0);
     }
 
-    /// The pixel's alpha and its premultiplied ARGB, from BGRA.
-    fn argb(bitmap: &sk::Bitmap, x: i32, y: i32) -> u32 {
-        let pixmap = bitmap.pixmap();
-        let bytes = pixmap.bytes().unwrap();
-        let at = y as usize * pixmap.row_bytes() + x as usize * 4;
-        u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
-    }
-
     #[test]
     fn glyphs_render_on_a_bitmap_cut_to_their_ink() {
         if !installed(&[REGULAR]) {
             return;
         }
         let colour = Color::rgb(0x102030);
-        let small = render_font_glyphs(REGULAR, 0, "Ag", 50.0, colour).unwrap();
-        let large = render_font_glyphs(REGULAR, 0, "Ag", 100.0, colour).unwrap();
+        let small = render_font_glyphs(REGULAR, 0, "Ag", 50.0, colour);
+        let large = render_font_glyphs(REGULAR, 0, "Ag", 100.0, colour);
+        assert!(!small.is_null() && !large.is_null());
         assert!((large.width() - small.width() * 2).abs() <= 3);
         assert!((large.height() - small.height() * 2).abs() <= 3);
         // Cap height and the descender of the g: about the size.
@@ -567,7 +559,7 @@ mod tests {
         let mut ink = [large.width(), large.height(), -1, -1];
         for y in 0..large.height() {
             for x in 0..large.width() {
-                if argb(&large, x, y) >> 24 < 128 {
+                if large.alpha(x, y) < 128 {
                     continue;
                 }
                 ink = [ink[0].min(x), ink[1].min(y), ink[2].max(x), ink[3].max(y)];
@@ -577,18 +569,18 @@ mod tests {
         assert!(ink[2] >= large.width() - 2 && ink[3] >= large.height() - 2);
 
         // The stem of the g, in the colour.
-        let solid = (large.width() / 2..large.width()).any(|x| argb(&large, x, large.height() / 2) == 0xFF102030);
+        let solid = (large.width() / 2..large.width()).any(|x| large.pixel(x, large.height() / 2) == 0xFF102030);
         assert!(solid);
     }
 
     #[test]
     fn glyphs_of_no_font_render_nothing() {
-        assert!(render_font_glyphs("/nonexistent/font.ttf", 0, "Ag", 50.0, Color::rgb(0)).is_none());
+        assert!(render_font_glyphs("/nonexistent/font.ttf", 0, "Ag", 50.0, Color::rgb(0)).is_null());
         if !installed(&[REGULAR]) {
             return;
         }
-        assert!(render_font_glyphs(REGULAR, 0, "", 50.0, Color::rgb(0)).is_none());
-        assert!(render_font_glyphs(REGULAR, 0, " ", 50.0, Color::rgb(0)).is_none());
+        assert!(render_font_glyphs(REGULAR, 0, "", 50.0, Color::rgb(0)).is_null());
+        assert!(render_font_glyphs(REGULAR, 0, " ", 50.0, Color::rgb(0)).is_null());
     }
 
     #[test]
@@ -599,7 +591,8 @@ mod tests {
         let faces = read_font_faces(COLLECTION);
         let last = faces.last().unwrap();
         let bitmap =
-            render_font_glyphs(COLLECTION, last.index, &last.characters(0x4E00, 0x9FFF, 2), 60.0, Color::rgb(0)).unwrap();
+            render_font_glyphs(COLLECTION, last.index, &last.characters(0x4E00, 0x9FFF, 2), 60.0, Color::rgb(0));
+        assert!(!bitmap.is_null());
         assert!(bitmap.width() > 60);
     }
 }

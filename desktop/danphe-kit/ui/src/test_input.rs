@@ -8,10 +8,9 @@
 
 use skia_safe as sk;
 
-use crate::event::{CursorShape, KeyEvent, Modifiers, MouseButton, NO_MODIFIER, TextInputEvent};
+use crate::event::{CursorShape, KeyEvent, Modifiers, MouseButton, NO_MODIFIER, ScrollEvent, TextInputEvent};
 use crate::geometry::{PointF, SizeF};
 use crate::painter::Painter;
-use crate::view;
 use crate::wayland::{SurfaceEvent, SurfaceHandler, WindowStates};
 use crate::window::Window;
 
@@ -26,6 +25,18 @@ impl TestInput {
     /// the window.
     pub fn configure(window: &Window, width: i32, height: i32, states: WindowStates) {
         Self::send(window, SurfaceEvent::Configure { width, height, states });
+    }
+
+    /// The person dragging an edge of the window to `size`.
+    pub fn resize_interactively(window: &Window, size: SizeF) {
+        Self::send(window, SurfaceEvent::InteractiveResize(true));
+        Self::configure(window, size.width as i32, size.height as i32, window.states());
+        Self::send(window, SurfaceEvent::InteractiveResize(false));
+    }
+
+    /// The largest size the compositor lets the window take.
+    pub fn configure_bounds(window: &Window, width: i32, height: i32) {
+        Self::send(window, SurfaceEvent::ConfigureBounds { width, height });
     }
 
     /// The compositor's preferred scale.
@@ -50,6 +61,22 @@ impl TestInput {
 
     pub fn move_pointer(window: &Window, position: PointF) {
         Self::send(window, SurfaceEvent::PointerMotion(position));
+    }
+
+    /// A wheel or touchpad scroll with the pointer at `position`.
+    pub fn scroll(window: &Window, position: PointF, event: ScrollEvent) {
+        Self::move_pointer(window, position);
+        Self::send(window, SurfaceEvent::Scroll(event));
+    }
+
+    /// A touchpad gesture over the window, as the compositor sends it.
+    pub fn gesture(window: &Window, event: crate::event::GestureEvent) {
+        Self::send(window, SurfaceEvent::Gesture(event));
+    }
+
+    /// Fingers coming to rest on the touchpad.
+    pub fn hold(window: &Window) {
+        Self::send(window, SurfaceEvent::Hold);
     }
 
     pub fn leave_pointer(window: &Window) {
@@ -79,9 +106,14 @@ impl TestInput {
         Self::send(window, SurfaceEvent::Key { event, pressed: false });
     }
 
+    /// A key event, not repeated, with no hardware code.
+    pub fn key(key: u32, modifiers: Modifiers, text: &str) -> KeyEvent {
+        KeyEvent { key, keycode: 0, text: text.to_owned(), modifiers, repeat: false }
+    }
+
     /// A press and a release.
     pub fn type_key(window: &Window, key: u32, modifiers: Modifiers, text: &str) {
-        let event = KeyEvent { key, keycode: 0, text: text.to_owned(), modifiers, repeat: false };
+        let event = Self::key(key, modifiers, text);
         Self::press_key(window, event.clone());
         Self::release_key(window, event);
     }
@@ -97,6 +129,25 @@ impl TestInput {
     /// As an input method sends it to the focused view.
     pub fn input_method(window: &Window, event: TextInputEvent) {
         Self::send(window, SurfaceEvent::TextInput(event));
+    }
+
+    /// A drag entering the window at `position`, offered `offer`; the
+    /// action the target would take.
+    pub fn drag_enter(window: &Window, position: PointF, offer: std::rc::Rc<dyn crate::drag::DropOffer>) -> u32 {
+        window.inner().drag_enter(position, offer, NO_MODIFIER)
+    }
+
+    pub fn drag_move(window: &Window, position: PointF) -> u32 {
+        window.inner().drag_motion(position, NO_MODIFIER)
+    }
+
+    pub fn drag_leave(window: &Window) {
+        window.inner().drag_leave();
+    }
+
+    /// The drop; the action the target took.
+    pub fn drop(window: &Window) -> u32 {
+        window.inner().drop_here()
     }
 
     /// The compositor asking the window to close, as its close control or
@@ -120,13 +171,8 @@ impl TestInput {
         let mut surface = sk::surfaces::raster_n32_premul((width, height)).expect("a raster surface");
         let background = window.background_color();
         surface.canvas().clear(sk::Color::from_argb(background.a, background.r, background.g, background.b));
-        if let Some(content) = window.content_view() {
-            let mut painter = Painter::new(surface.canvas(), scale);
-            view::paint_tree(&content, &mut painter);
-            if let Some(tip) = window.inner().tool_tip_view() {
-                view::paint_tree(&tip, &mut painter);
-            }
-        }
+        let mut painter = Painter::new(surface.canvas(), scale);
+        window.inner().paint_views(&mut painter);
         surface.image_snapshot()
     }
 
