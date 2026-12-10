@@ -1106,3 +1106,1187 @@ impl WindowInner {
         Some(surface.image_snapshot())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+
+    use skia_safe as sk;
+
+    use crate::button::Button;
+    use crate::check_box::CheckBox;
+    use crate::combo_box::ComboBox;
+    use crate::dialog_window::DialogButton;
+    use crate::event::{FocusReason, MouseButton, SHIFT, ScrollEvent};
+    use crate::geometry::{Color, Margins, PointF, RectF, SizeF, Transform};
+    use crate::icon::Icon;
+    use crate::keys;
+    use crate::label::Label;
+    use crate::layout::BoxLayout;
+    use crate::painter::{Corners, Painter};
+    use crate::progress_bar::ProgressBar;
+    use crate::scroll_view::ScrollView;
+    use crate::segmented_control::{SegmentedControl, TabBar};
+    use crate::slider::Slider;
+    use crate::switch::Switch;
+    use crate::test_input::TestInput;
+    use crate::text::{FontSpec, TextLayout};
+    use crate::text_field::TextField;
+    use crate::theme::Theme;
+    use crate::view::{BackdropArea, LayoutHints, View, ViewCore, ViewRc, new_view};
+    use crate::window::Window;
+    use crate::window_header::{self, WindowHeader};
+
+    const FRAME_NS: u64 = 16_666_667;
+    // What a translucent pixel can gain or lose in 8-bit channels by being
+    // blended into a transparent texture before the window.
+    const TEXTURE_ROUNDING: i32 = 3;
+
+    fn centre_of(view: &Rc<dyn View>) -> PointF {
+        let g = view.core().geometry();
+        view.core().map_to_window(PointF::new(g.width / 2.0, g.height / 2.0))
+    }
+
+    fn for_each_view(view: &Rc<dyn View>, f: &mut dyn FnMut(&Rc<dyn View>)) {
+        f(view);
+        for child in view.core().children() {
+            for_each_view(&child, f);
+        }
+    }
+
+    fn mismatches(a: &sk::Image, b: &sk::Image) -> (i32, String) {
+        if a.width() != b.width() || a.height() != b.height() {
+            return (-1, format!("size {}x{} != {}x{}", a.width(), a.height(), b.width(), b.height()));
+        }
+        let pa = a.peek_pixels().expect("pixels a");
+        let pb = b.peek_pixels().expect("pixels b");
+        let mut count = 0;
+        let mut first = String::new();
+        for y in 0..a.height() {
+            for x in 0..a.width() {
+                if pa.get_color((x, y)) == pb.get_color((x, y)) {
+                    continue;
+                }
+                if count == 0 {
+                    first = format!("{x},{y}");
+                }
+                count += 1;
+            }
+        }
+        (count, first)
+    }
+
+    fn max_difference(a: &sk::Image, b: &sk::Image) -> i32 {
+        max_difference_in(a, b, 0, 0, a.width(), a.height())
+    }
+
+    fn max_difference_in(a: &sk::Image, b: &sk::Image, x0: i32, y0: i32, x1: i32, y1: i32) -> i32 {
+        assert_eq!((a.width(), a.height()), (b.width(), b.height()));
+        let pa = a.peek_pixels().expect("pixels a");
+        let pb = b.peek_pixels().expect("pixels b");
+        let mut largest = 0i32;
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let p = pa.get_color((x, y));
+                let q = pb.get_color((x, y));
+                largest = largest
+                    .max((i32::from(p.r()) - i32::from(q.r())).abs())
+                    .max((i32::from(p.g()) - i32::from(q.g())).abs())
+                    .max((i32::from(p.b()) - i32::from(q.b())).abs())
+                    .max((i32::from(p.a()) - i32::from(q.a())).abs());
+            }
+        }
+        largest
+    }
+
+    struct Controls {
+        scroll: Rc<ScrollView>,
+        page: Rc<BoxLayout>,
+        buttons: Rc<BoxLayout>,
+        toggle: Rc<Switch>,
+        check_box: Rc<CheckBox>,
+        slider: Rc<Slider>,
+        segments: Rc<SegmentedControl>,
+        tabs: Rc<SegmentedControl>,
+        field: Rc<TextField>,
+        button: Rc<Button>,
+    }
+
+    fn build_controls() -> (Rc<dyn View>, Controls) {
+        let root = BoxLayout::column();
+        let header = WindowHeader::new(window_header::DEFAULT_HEIGHT);
+        header.core().set_layout_hints(LayoutHints { fill_width: true, ..LayoutHints::default() });
+        header.set_content_view(Label::new("Controls").as_view());
+        root.core().add_child(header.as_view());
+
+        let scroll = ScrollView::new();
+        scroll.core().set_layout_hints(LayoutHints { fill_width: true, fill_height: true, ..LayoutHints::default() });
+        root.core().add_child(scroll.as_view());
+
+        let page = BoxLayout::column();
+        page.set_margins(Margins::all(24.0));
+        page.set_spacing(14.0);
+        scroll.set_content(page.clone());
+
+        let buttons = BoxLayout::row();
+        buttons.set_spacing(10.0);
+        let button = Button::new("Button");
+        buttons.core().add_child(button.as_view());
+        let disabled = Button::new("Disabled");
+        disabled.core().set_enabled(false);
+        buttons.core().add_child(disabled.as_view());
+        buttons.core().add_child(DialogButton::new("Cancel", false).as_view());
+        buttons.core().add_child(DialogButton::new("Confirm", true).as_view());
+        page.core().add_child(buttons.as_view());
+
+        let toggles = BoxLayout::row();
+        toggles.set_spacing(10.0);
+        let toggle = Switch::new("Switch");
+        toggles.core().add_child(toggle.as_view());
+        let check_box = CheckBox::new("Check box");
+        toggles.core().add_child(check_box.as_view());
+        page.core().add_child(toggles.as_view());
+
+        let slider = Slider::new();
+        slider.set_value(0.4);
+        slider.core().set_layout_hints(LayoutHints { fill_width: true, ..LayoutHints::default() });
+        page.core().add_child(slider.as_view());
+
+        let bar = ProgressBar::new();
+        bar.set_value(0.65);
+        page.core().add_child(bar.as_view());
+
+        let choices = BoxLayout::row();
+        choices.set_spacing(10.0);
+        let segments = SegmentedControl::new(&["Day", "Week", "Month"]);
+        choices.core().add_child(segments.as_view());
+        choices.core().add_child(ComboBox::new(&["Automatic", "Light", "Dark"]).as_view());
+        page.core().add_child(choices.as_view());
+
+        let tabs = TabBar::new(&["General", "Display", "Sound"]);
+        tabs.core().set_layout_hints(LayoutHints { fill_width: true, ..LayoutHints::default() });
+        page.core().add_child(tabs.as_view());
+
+        let field = TextField::new("");
+        field.set_placeholder("Search");
+        field.core().set_layout_hints(LayoutHints { fill_width: true, ..LayoutHints::default() });
+        page.core().add_child(field.as_view());
+
+        let icons = BoxLayout::row();
+        for name in ["check", "close", "search", "folder"] {
+            icons.core().add_child(Icon::new(name, 16.0).as_view());
+        }
+        page.core().add_child(icons.as_view());
+
+        for i in 0..12 {
+            page.core().add_child(Label::new(&format!("Row {i} of text that scrolls")).as_view());
+        }
+
+        (
+            root.as_view(),
+            Controls { scroll, page, buttons, toggle, check_box, slider, segments, tabs, field, button },
+        )
+    }
+
+    struct Shapes {
+        core: ViewCore,
+        paints: Cell<i32>,
+        color: Cell<Color>,
+    }
+
+    impl Shapes {
+        fn new() -> Rc<Shapes> {
+            new_view(|core| Shapes { core, paints: Cell::new(0), color: Cell::new(Color::rgb(0x2E7DF7)) })
+        }
+    }
+
+    impl View for Shapes {
+        fn core(&self) -> &ViewCore {
+            &self.core
+        }
+
+        fn size_hint(&self) -> SizeF {
+            SizeF::new(60.0, 40.0)
+        }
+
+        fn paint(&self, painter: &mut Painter) {
+            self.paints.set(self.paints.get() + 1);
+            let rect = self.core.local_rect();
+            painter.fill_rounded_rect(rect, 8.5, self.color.get(), Corners::Circular);
+            painter.stroke_rounded_rect(rect.adjusted(4.3, 4.3, -4.3, -4.3), 4.0, Color::WHITE, 1, Corners::Circular);
+            painter.draw_shadow(RectF::new(10.0, 10.0, 20.0, 12.0), 3.0, 2.0, Color::BLACK.with_alpha(0.4), PointF::default());
+        }
+    }
+
+    struct FixedGrid {
+        core: ViewCore,
+        paints: Cell<i32>,
+        painted: RefCell<Vec<RectF>>,
+    }
+
+    impl FixedGrid {
+        fn new() -> Rc<FixedGrid> {
+            new_view(|core| FixedGrid { core, paints: Cell::new(0), painted: RefCell::new(Vec::new()) })
+        }
+    }
+
+    impl View for FixedGrid {
+        fn core(&self) -> &ViewCore {
+            &self.core
+        }
+
+        fn paint(&self, painter: &mut Painter) {
+            self.paints.set(self.paints.get() + 1);
+            *self.painted.borrow_mut() = painter.clip_rects();
+            let rect = self.core.local_rect();
+            painter.clip(rect);
+            painter.fill_rect(rect, Color::rgb(0xF0F0F0));
+            let mut y = 0.0;
+            while y < rect.height {
+                let mut x = 0.0;
+                while x < rect.width {
+                    painter.fill_rect(RectF::new(x + 4.0, y + 4.0, 12.0, 12.0), Color::rgb(0x2E7DF7));
+                    x += 20.0;
+                }
+                y += 20.0;
+            }
+        }
+    }
+
+    struct Fill {
+        core: ViewCore,
+        color: Cell<Color>,
+        paints: Cell<i32>,
+    }
+
+    impl Fill {
+        fn new(color: Color) -> Rc<Fill> {
+            new_view(|core| Fill { core, color: Cell::new(color), paints: Cell::new(0) })
+        }
+    }
+
+    impl View for Fill {
+        fn core(&self) -> &ViewCore {
+            &self.core
+        }
+
+        fn paint(&self, painter: &mut Painter) {
+            self.paints.set(self.paints.get() + 1);
+            painter.fill_rect(self.core.local_rect(), self.color.get());
+        }
+    }
+
+    struct Board {
+        core: ViewCore,
+        colors: RefCell<Vec<Color>>,
+        last_clip: Cell<RectF>,
+    }
+
+    impl Board {
+        fn new() -> Rc<Board> {
+            new_view(|core| Board {
+                core,
+                colors: RefCell::new(vec![Color::rgb(0x2E7DF7); 10 * 5]),
+                last_clip: Cell::new(RectF::default()),
+            })
+        }
+    }
+
+    impl View for Board {
+        fn core(&self) -> &ViewCore {
+            &self.core
+        }
+
+        fn paint(&self, painter: &mut Painter) {
+            self.last_clip.set(painter.clip_bounds());
+            for (i, color) in self.colors.borrow().iter().enumerate() {
+                painter.fill_rect(RectF::new(f64::from((i % 10) as i32) * 20.0, f64::from((i / 10) as i32) * 20.0, 20.0, 20.0), *color);
+            }
+        }
+    }
+
+    struct Document {
+        core: ViewCore,
+        offset: Cell<f64>,
+        highlighted: Cell<i32>,
+        squares: Cell<Color>,
+        paints: Cell<i32>,
+    }
+
+    impl Document {
+        fn new(offset: f64) -> Rc<Document> {
+            new_view(|core| Document {
+                core,
+                offset: Cell::new(offset),
+                highlighted: Cell::new(-1),
+                squares: Cell::new(Color::rgb(0x2E7DF7)),
+                paints: Cell::new(0),
+            })
+        }
+    }
+
+    impl View for Document {
+        fn core(&self) -> &ViewCore {
+            &self.core
+        }
+
+        fn paint(&self, painter: &mut Painter) {
+            self.paints.set(self.paints.get() + 1);
+            let rect = self.core.local_rect();
+            painter.clip(rect);
+            painter.fill_rect(rect, Color::WHITE);
+            let scale = painter.scale();
+            let offset = self.offset.get();
+            let mut row = (offset / 18.0).floor() as i32;
+            while f64::from(row) * 18.0 - offset < rect.height {
+                let y = f64::from(row) * 18.0 - offset;
+                let color = if row == self.highlighted.get() { Color::rgb(0xE5484D) } else { self.squares.get() };
+                painter.fill_rect(RectF::new(4.0, y + 3.0, 12.0, 12.0), color);
+                let mut line = TextLayout::new(
+                    format!("Line {row} of the scrolled document"),
+                    &FontSpec::new("Noto Sans", 10.0),
+                    scale,
+                    true,
+                );
+                line.set_default_color(Color::rgb(0x1C1C1E));
+                line.begin_layout();
+                line.create_line(rect.width - 24.0, PointF::new(22.0, y + 1.0));
+                line.end_layout();
+                line.draw(painter, PointF::default());
+                row += 1;
+            }
+        }
+    }
+
+    fn document_window(scale: f64, offset: f64) -> (Window, Rc<Document>) {
+        let root = crate::view::Container::new();
+        let document = Document::new(offset);
+        document.core().set_geometry(RectF::new(10.0, 20.0, 220.0, 150.0));
+        document.core().set_layered(true);
+        document.core().set_opaque_layer(true);
+        root.core().add_child(document.as_view());
+        let window = Window::new();
+        window.resize(SizeF::new(240.0, 180.0));
+        window.set_background_color(Some(Color::rgb(0xF6F6F7).into()));
+        window.set_content_view(root.as_view());
+        window.set_scale(scale);
+        window.show();
+        (window, document)
+    }
+
+    #[test]
+    fn visual_rects_hold_everything_painted() {
+        for scale in [1.0, 1.5] {
+            let window = Window::new();
+            let (root, _) = build_controls();
+            window.resize(SizeF::new(760.0, 900.0));
+            window.set_content_view(root);
+            window.set_scale(scale);
+            window.show();
+            TestInput::set_keyboard_focus(&window, true);
+            window.grab(0);
+
+            let check = |view: &Rc<dyn View>, state: &str| {
+                let visual = view.visual_rect();
+                let ink = TestInput::ink_rect(view, scale);
+                if ink.width == 0 {
+                    return;
+                }
+                let left = (visual.x * scale).floor() as i32 - 1;
+                let top = (visual.y * scale).floor() as i32 - 1;
+                let right = (visual.right() * scale).ceil() as i32 + 1;
+                let bottom = (visual.bottom() * scale).ceil() as i32 + 1;
+                assert!(
+                    ink.x >= left && ink.y >= top && ink.x + ink.width <= right && ink.y + ink.height <= bottom,
+                    "{} {state} at {scale}: ink {},{} {}x{} outside {left},{top} {}x{}",
+                    std::any::type_name_of_val(&**view),
+                    ink.x,
+                    ink.y,
+                    ink.width,
+                    ink.height,
+                    right - left,
+                    bottom - top,
+                );
+            };
+
+            let content = window.content_view().unwrap();
+            for_each_view(&content, &mut |view| check(view, "at rest"));
+            for_each_view(&content, &mut |view| {
+                if !view.accepts_focus() || !view.core().is_enabled() {
+                    return;
+                }
+                view.core().set_focus(FocusReason::Keyboard);
+                window.grab(0);
+                check(view, "focused");
+            });
+            for_each_view(&content, &mut |view| {
+                if !view.accepts_pointer() || !view.core().is_enabled() || Rc::ptr_eq(view, &content) {
+                    return;
+                }
+                TestInput::move_pointer(&window, centre_of(view));
+                window.grab(0);
+                check(view, "hovered");
+                TestInput::press(&window, centre_of(view), MouseButton::Left);
+                window.grab(0);
+                check(view, "pressed");
+                TestInput::release(&window, PointF::new(1.0, 899.0), MouseButton::Left);
+            });
+        }
+    }
+
+    fn translate(x: f64, y: f64) -> Transform {
+        Transform { translation: PointF::new(x, y), scale: 1.0 }
+    }
+
+    #[test]
+    fn incremental_frames_match_full_repaints() {
+        let original = Theme::current();
+        for scale in [1.0, 1.5] {
+            let window = Window::new();
+            let (root, controls) = build_controls();
+            window.resize(SizeF::new(560.0, 640.0));
+            window.set_content_view(root.clone());
+            window.set_scale(scale);
+            window.show();
+
+            let mut now = 1_000_000_000u64;
+            let mut frames = 0;
+            let mut frame = |step: &str, count: usize| {
+                for _ in 0..count {
+                    now += FRAME_NS;
+                    let incremental = TestInput::present_frame(&window, now).expect("present");
+                    let full = window.grab(now).expect("grab");
+                    let (wrong, first) = mismatches(&incremental, &full);
+                    frames += 1;
+                    assert_eq!(wrong, 0, "{step}, frame {frames} at {scale}, first at {first}");
+                }
+            };
+
+            frame("start", 4);
+            let mut interactive = Vec::new();
+            for_each_view(&root, &mut |view| {
+                if view.accepts_pointer() && !Rc::ptr_eq(view, &root) {
+                    interactive.push(view.clone());
+                }
+            });
+            for view in &interactive {
+                TestInput::move_pointer(&window, centre_of(view));
+                frame("hover", 2);
+            }
+            TestInput::click(&window, centre_of(&controls.toggle.as_view()), MouseButton::Left);
+            frame("toggles", 20);
+            TestInput::click(&window, centre_of(&controls.check_box.as_view()), MouseButton::Left);
+            frame("check_box", 10);
+
+            let seg_child = controls.segments.core().children()[1].clone();
+            let tab_child = controls.tabs.core().children()[2].clone();
+            TestInput::click(&window, centre_of(&seg_child), MouseButton::Left);
+            TestInput::click(&window, centre_of(&tab_child), MouseButton::Left);
+            frame("segments", 20);
+
+            TestInput::click(&window, centre_of(&controls.field.as_view()), MouseButton::Left);
+            TestInput::type_text(&window, "hello");
+            frame("text", 3);
+            TestInput::type_key(&window, keys::LEFT, SHIFT, "");
+            frame("select", 2);
+
+            let start = centre_of(&controls.slider.as_view());
+            TestInput::press(&window, start, MouseButton::Left);
+            TestInput::move_pointer(&window, PointF::new(start.x + 60.0, start.y));
+            frame("slider", 2);
+            TestInput::release(&window, PointF::new(start.x + 60.0, start.y), MouseButton::Left);
+            frame("slider release", 2);
+
+            let mut wheel = ScrollEvent::default();
+            wheel.delta_y = 48.0;
+            wheel.value120_y = 120;
+            TestInput::scroll(&window, centre_of(&controls.scroll.as_view()), wheel);
+            frame("scroll", 30);
+
+            controls.buttons.core().set_transform(translate(30.0, 5.0));
+            frame("translate", 2);
+            controls.buttons.core().set_transform(Transform { translation: PointF::new(30.4, 7.7), scale: 0.9 });
+            frame("scale", 2);
+            controls.buttons.core().set_opacity(0.5);
+            frame("opacity", 2);
+            controls.buttons.core().set_transform(Transform::default());
+            controls.buttons.core().set_opacity(1.0);
+            frame("reset transform", 2);
+
+            controls.page.core().set_layered(true);
+            frame("layered", 2);
+            TestInput::move_pointer(&window, centre_of(&controls.button.as_view()));
+            frame("layered hover", 2);
+            controls.page.core().set_layered(false);
+            frame("unlayered", 2);
+
+            controls.buttons.core().set_visible(false);
+            frame("hidden", 2);
+            controls.buttons.core().set_visible(true);
+            controls.button.core().set_enabled(false);
+            frame("shown disabled", 2);
+
+            Theme::set_current(Theme::dark());
+            frame("dark", 3);
+            Theme::set_current(original.clone());
+            frame("light", 3);
+            assert!(frames > 100);
+        }
+    }
+
+    #[test]
+    fn layer_at_rest_paints_the_same_pixels() {
+        for scale in [1.0, 1.25, 1.5, 1.75] {
+            let window = Window::new();
+            let root = crate::view::Container::new();
+            let group = crate::view::Container::new();
+            group.core().set_geometry(RectF::new(13.3, 7.7, 200.0, 120.0));
+            let s1 = Shapes::new();
+            s1.core().set_geometry(RectF::new(5.5, 3.25, 60.0, 40.0));
+            let s2 = Shapes::new();
+            s2.core().set_geometry(RectF::new(70.2, 50.6, 61.3, 40.1));
+            group.core().add_child(s1.as_view());
+            group.core().add_child(s2.as_view());
+            root.core().add_child(group.as_view());
+            window.resize(SizeF::new(240.0, 160.0));
+            window.set_content_view(root.as_view());
+            window.set_scale(scale);
+            window.show();
+
+            let direct = window.grab(0).expect("direct");
+            group.core().set_layered(true);
+            let layered = window.grab(0).expect("layered");
+            assert!(max_difference(&direct, &layered) <= TEXTURE_ROUNDING, "scale {scale}");
+        }
+    }
+
+    #[test]
+    fn composed_at_another_scale_textures_land_on_the_buffers_pixels() {
+        let window = Window::new();
+        let root = crate::view::Container::new();
+        let white = Fill::new(Color::WHITE);
+        white.core().set_geometry(RectF::new(0.0, 0.0, 40.0, 20.0));
+        white.core().set_layered(true);
+        white.core().set_opaque_layer(true);
+        let square = Fill::new(Color::BLACK);
+        square.core().set_geometry(RectF::new(28.0, 4.0, 8.0, 8.0));
+        square.core().set_layered(true);
+        root.core().add_child(white.as_view());
+        root.core().add_child(square.as_view());
+        window.resize(SizeF::new(40.0, 20.0));
+        window.set_content_view(root.as_view());
+        window.set_scale(2.0);
+        window.show();
+
+        let image = TestInput::compose_frame(&window, 1.75).expect("composed");
+        assert_eq!(image.width(), 70);
+        let px = image.peek_pixels().unwrap();
+        // The square spans 49..63 in the 1.75 buffer.
+        assert!(px.get_color((50, 14)).r() <= 2);
+        assert!(px.get_color((62, 14)).r() <= 2);
+        assert!(px.get_color((47, 14)).r() >= 253);
+        assert!(px.get_color((64, 14)).r() >= 253);
+    }
+
+    #[test]
+    fn transforms_move_textures_without_repainting() {
+        for scale in [1.0, 1.5] {
+            let window = Window::new();
+            let root = crate::view::Container::new();
+            let moved = Shapes::new();
+            moved.core().set_geometry(RectF::new(20.0, 20.0, 60.0, 40.0));
+            root.core().add_child(moved.as_view());
+            window.resize(SizeF::new(200.0, 100.0));
+            window.set_content_view(root.as_view());
+            window.set_scale(scale);
+            window.show();
+
+            let mut now = 1_000_000_000u64;
+            now += FRAME_NS;
+            TestInput::present_frame(&window, now);
+            moved.core().set_transform(translate(10.0, 0.0));
+            now += FRAME_NS;
+            TestInput::present_frame(&window, now);
+            let paints = moved.paints.get();
+            moved.core().set_transform(translate(40.0, 10.0));
+            now += FRAME_NS;
+            let translated = TestInput::present_frame(&window, now).expect("translated");
+            moved.core().set_transform(Transform { translation: PointF::new(40.0, 10.0), scale: 0.8 });
+            now += FRAME_NS;
+            TestInput::present_frame(&window, now);
+            moved.core().set_opacity(0.5);
+            now += FRAME_NS;
+            TestInput::present_frame(&window, now);
+            assert_eq!(moved.paints.get(), paints);
+
+            moved.core().set_opacity(1.0);
+            moved.core().set_transform(Transform::default());
+            moved.core().set_geometry(RectF::new(60.0, 30.0, 60.0, 40.0));
+            assert!(max_difference(&translated, &window.grab(0).unwrap()) <= TEXTURE_ROUNDING);
+        }
+    }
+
+    fn ink_centre_x(image: &sk::Image) -> f64 {
+        let px = image.peek_pixels().unwrap();
+        let mut sum = 0.0;
+        let mut weight = 0.0;
+        for y in 0..image.height() {
+            for x in 0..image.width() {
+                let ink = f64::from(255 - px.get_color((x, y)).r());
+                sum += ink * (f64::from(x) + 0.5);
+                weight += ink;
+            }
+        }
+        if weight > 0.0 { sum / weight } else { 0.0 }
+    }
+
+    #[test]
+    fn a_scaled_texture_moves_by_fractions_of_a_pixel() {
+        for scale in [1.0, 1.75] {
+            let window = Window::new();
+            window.set_background_color(Some(Color::WHITE.into()));
+            let root = crate::view::Container::new();
+            let moved = Shapes::new();
+            moved.color.set(Color::BLACK);
+            moved.core().set_geometry(RectF::new(20.0, 20.0, 60.0, 40.0));
+            root.core().add_child(moved.as_view());
+            window.resize(SizeF::new(200.0, 100.0));
+            window.set_content_view(root.as_view());
+            window.set_scale(scale);
+            window.show();
+
+            let mut now = 1_000_000_000u64;
+            let mut first = 0.0;
+            let mut previous = 0.0;
+            for step in 0..=4 {
+                moved.core().set_transform(Transform { translation: PointF::new(f64::from(step) * 0.25 / scale, 0.0), scale: 0.8 });
+                now += FRAME_NS;
+                let centre = ink_centre_x(&TestInput::present_frame(&window, now).unwrap());
+                if step == 0 {
+                    first = centre;
+                } else {
+                    assert!((0.25 - (centre - previous)).abs() <= 0.12, "scale {scale} step {step}");
+                }
+                previous = centre;
+            }
+            assert!((1.0 - (previous - first)).abs() <= 0.05, "scale {scale}");
+
+            moved.core().set_transform(translate(0.4 / scale, 0.0));
+            now += FRAME_NS;
+            let nearly = TestInput::present_frame(&window, now).unwrap();
+            moved.core().set_transform(Transform::default());
+            now += FRAME_NS;
+            assert_eq!(0, max_difference(&nearly, &TestInput::present_frame(&window, now).unwrap()));
+        }
+    }
+
+    #[test]
+    fn moved_layers_keep_their_textures() {
+        for scale in [1.0, 1.5] {
+            let window = Window::new();
+            let root = crate::view::Container::new();
+            let group = crate::view::Container::new();
+            group.core().set_geometry(RectF::new(0.0, 0.0, 200.0, 100.0));
+            let moved = Shapes::new();
+            moved.core().set_geometry(RectF::new(20.0, 20.0, 60.0, 40.0));
+            moved.core().set_layered(true);
+            group.core().add_child(moved.as_view());
+            root.core().add_child(group.as_view());
+            window.resize(SizeF::new(200.0, 100.0));
+            window.set_content_view(root.as_view());
+            window.set_scale(scale);
+            window.show();
+
+            let mut now = 1_000_000_000u64;
+            now += FRAME_NS;
+            TestInput::present_frame(&window, now);
+            let paints = moved.paints.get();
+            moved.core().set_geometry(RectF::new(20.0 + 2.0 / scale, 20.0, 60.0, 40.0));
+            now += FRAME_NS;
+            TestInput::present_frame(&window, now);
+            group.core().set_geometry(RectF::new(0.0, 4.0 / scale, 200.0, 100.0));
+            now += FRAME_NS;
+            let kept = TestInput::present_frame(&window, now).unwrap();
+            assert_eq!(moved.paints.get(), paints);
+            moved.core().set_layered(false);
+            assert!(max_difference(&kept, &window.grab(0).unwrap()) <= TEXTURE_ROUNDING);
+
+            moved.core().set_layered(true);
+            now += FRAME_NS;
+            TestInput::present_frame(&window, now);
+            let layered_paints = moved.paints.get();
+            moved.core().set_geometry(RectF::new(20.25, 20.0, 60.0, 40.0));
+            now += FRAME_NS;
+            TestInput::present_frame(&window, now);
+            assert!(moved.paints.get() > layered_paints);
+        }
+    }
+
+    fn paints_at(rects: &[RectF], point: PointF) -> bool {
+        rects.iter().any(|rect| rect.contains(point))
+    }
+
+    #[test]
+    fn resized_layers_keep_their_textures() {
+        for scale in [1.0, 1.5] {
+            let window = Window::new();
+            let root = crate::view::Container::new();
+            let grid = FixedGrid::new();
+            grid.core().set_geometry(RectF::new(10.0, 10.0, 100.0, 60.0));
+            grid.core().set_layered(true);
+            grid.core().set_opaque_layer(true);
+            grid.core().set_keeps_layer_on_resize(true);
+            root.core().add_child(grid.as_view());
+            window.resize(SizeF::new(400.0, 300.0));
+            window.set_content_view(root.as_view());
+            window.set_scale(scale);
+            window.show();
+
+            let mut now = 1_000_000_000u64;
+            now += FRAME_NS;
+            TestInput::present_frame(&window, now);
+            for size in [SizeF::new(120.0, 70.0), SizeF::new(300.0, 240.0), SizeF::new(80.0, 50.0)] {
+                let paints = grid.paints.get();
+                let before = grid.core().geometry();
+                grid.core().set_geometry(RectF::new(10.0, 10.0, size.width, size.height));
+                now += FRAME_NS;
+                let kept = TestInput::present_frame(&window, now).unwrap();
+                if size.width > before.width {
+                    assert!(grid.paints.get() > paints);
+                    let painted = grid.painted.borrow();
+                    assert!(!paints_at(&painted, PointF::new(before.width / 2.0, before.height / 2.0)));
+                    assert!(paints_at(&painted, PointF::new(size.width - 1.0, size.height - 1.0)));
+                } else {
+                    assert_eq!(grid.paints.get(), paints);
+                }
+                grid.core().set_layered(false);
+                assert!(max_difference(&kept, &window.grab(0).unwrap()) <= TEXTURE_ROUNDING);
+                grid.core().set_layered(true);
+                now += FRAME_NS;
+                TestInput::present_frame(&window, now);
+            }
+
+            grid.core().set_keeps_layer_on_resize(false);
+            grid.core().set_geometry(RectF::new(10.0, 10.0, 90.0, 60.0));
+            now += FRAME_NS;
+            TestInput::present_frame(&window, now);
+            assert!(paints_at(&grid.painted.borrow(), PointF::new(45.0, 30.0)));
+        }
+    }
+
+    #[test]
+    fn clipped_away_layers_paint_once_in_view() {
+        for scale in [1.0, 1.5] {
+            let window = Window::new();
+            let root = crate::view::Container::new();
+            let clip = crate::view::Container::new();
+            clip.core().set_geometry(RectF::new(10.0, 10.0, 150.0, 80.0));
+            clip.core().set_clips_children(true);
+            let shapes = Shapes::new();
+            shapes.core().set_geometry(RectF::new(20.0, 120.0, 60.0, 40.0));
+            shapes.core().set_transform(Transform { translation: PointF::default(), scale: 0.9 });
+            clip.core().add_child(shapes.as_view());
+            root.core().add_child(clip.as_view());
+            window.resize(SizeF::new(200.0, 200.0));
+            window.set_content_view(root.as_view());
+            window.set_scale(scale);
+            window.show();
+
+            let mut now = 1_000_000_000u64;
+            for _ in 0..3 {
+                now += FRAME_NS;
+                TestInput::present_frame(&window, now);
+            }
+            shapes.core().set_geometry(RectF::new(20.0, 130.5, 60.0, 40.0));
+            now += FRAME_NS;
+            TestInput::present_frame(&window, now);
+            assert_eq!(shapes.paints.get(), 0);
+
+            shapes.core().set_transform(Transform { translation: PointF::new(3.0, -100.0), scale: 0.9 });
+            now += FRAME_NS;
+            let incremental = TestInput::present_frame(&window, now).unwrap();
+            assert!(shapes.paints.get() > 0);
+            assert_eq!(mismatches(&incremental, &window.grab(now).unwrap()).0, 0);
+            shapes.core().set_transform(Transform { translation: PointF::new(3.0, 0.0), scale: 0.9 });
+            now += FRAME_NS;
+            let incremental = TestInput::present_frame(&window, now).unwrap();
+            assert_eq!(mismatches(&incremental, &window.grab(now).unwrap()).0, 0);
+            shapes.core().set_geometry(RectF::new(25.0, 20.5, 60.0, 40.0));
+            shapes.core().set_transform(Transform { translation: PointF::new(3.0, 0.0), scale: 0.95 });
+            now += FRAME_NS;
+            let incremental = TestInput::present_frame(&window, now).unwrap();
+            assert_eq!(mismatches(&incremental, &window.grab(now).unwrap()).0, 0);
+        }
+    }
+
+    #[test]
+    fn damage_stays_with_the_changed_view() {
+        let window = Window::new();
+        let root = crate::view::Container::new();
+        let left = Shapes::new();
+        left.core().set_geometry(RectF::new(10.0, 10.0, 60.0, 40.0));
+        let right = Shapes::new();
+        right.core().set_geometry(RectF::new(200.0, 10.0, 60.0, 40.0));
+        root.core().add_child(left.as_view());
+        root.core().add_child(right.as_view());
+        window.resize(SizeF::new(300.0, 100.0));
+        window.set_content_view(root.as_view());
+        window.show();
+
+        let mut now = 1_000_000_000u64;
+        for _ in 0..4 {
+            now += FRAME_NS;
+            TestInput::present_frame(&window, now);
+        }
+        let right_paints = right.paints.get();
+        let left_paints = left.paints.get();
+        left.color.set(Color::rgb(0xE5484D));
+        left.core().request_paint();
+        now += FRAME_NS;
+        TestInput::present_frame(&window, now);
+        assert_eq!(left.paints.get(), left_paints + 1);
+        assert_eq!(right.paints.get(), right_paints);
+    }
+
+    #[test]
+    fn partial_paint_repaints_only_the_rect() {
+        let window = Window::new();
+        let root = crate::view::Container::new();
+        let board = Board::new();
+        board.core().set_geometry(RectF::new(10.0, 10.0, 200.0, 100.0));
+        root.core().add_child(board.as_view());
+        window.resize(SizeF::new(220.0, 120.0));
+        window.set_background_color(Some(Color::WHITE.into()));
+        window.set_content_view(root.as_view());
+        window.show();
+
+        let mut now = 1_000_000_000u64;
+        for _ in 0..4 {
+            now += FRAME_NS;
+            TestInput::present_frame(&window, now);
+        }
+        {
+            let mut colors = board.colors.borrow_mut();
+            colors[0] = Color::rgb(0x30A46C);
+            colors[12] = Color::rgb(0xE5484D);
+        }
+        board.core().request_paint_rect(RectF::new(40.0, 20.0, 20.0, 20.0));
+        now += FRAME_NS;
+        let incremental = TestInput::present_frame(&window, now).unwrap();
+        let scale = window.scale();
+        let at = |x: f64, y: f64| ((x * scale).round() as i32, (y * scale).round() as i32);
+        let inc_px = incremental.peek_pixels().unwrap();
+        assert_eq!(inc_px.get_color(at(60.0, 40.0)).r(), 0xE5);
+        assert_eq!(inc_px.get_color(at(20.0, 20.0)).r(), 0x2E);
+        let clip = board.last_clip.get();
+        assert!(clip.x <= 40.0 && clip.y <= 20.0 && clip.right() >= 60.0 && clip.bottom() >= 40.0);
+
+        let full = window.grab(now).unwrap();
+        let full_px = full.peek_pixels().unwrap();
+        assert_eq!(full_px.get_color(at(20.0, 20.0)).r(), 0x30);
+        assert_eq!(full_px.get_color(at(60.0, 40.0)).r(), 0xE5);
+        let full_clip = board.last_clip.get();
+        assert!(full_clip.right() >= 200.0 && full_clip.bottom() >= 100.0);
+    }
+
+    #[test]
+    fn scrolled_layers_match_a_fresh_paint() {
+        for scale in [1.0, 1.5, 2.0] {
+            let (scrolled_win, document) = document_window(scale, 40.0);
+            let mut now = 1_000_000_000u64;
+            for _ in 0..3 {
+                now += FRAME_NS;
+                TestInput::present_frame(&scrolled_win, now);
+            }
+            let all = document.core().local_rect();
+
+            for step in [2.0, -6.0, 30.0] {
+                document.offset.set(document.offset.get() + step);
+                document.core().scroll_painted(all, 0.0, -step);
+                now += FRAME_NS;
+                let incremental = TestInput::present_frame(&scrolled_win, now).unwrap();
+                let (fresh_win, _) = document_window(scale, document.offset.get());
+                assert_eq!(mismatches(&incremental, &fresh_win.grab(0).unwrap()).0, 0, "scale {scale} step {step}");
+            }
+
+            document.squares.set(Color::rgb(0x30A46C));
+            document.offset.set(document.offset.get() + 30.0);
+            document.core().scroll_painted(all, 0.0, -30.0);
+            now += FRAME_NS;
+            let moved = TestInput::present_frame(&scrolled_win, now).unwrap();
+            let top = (20.0 * scale).round() as i32;
+            let uncovered = ((20.0 + all.height - 30.0) * scale).round() as i32;
+            let bottom = ((20.0 + all.height) * scale).round() as i32;
+            let px = moved.peek_pixels().unwrap();
+            let (mut green_above, mut green_below) = (0, 0);
+            for y in top..bottom {
+                for x in 0..moved.width() {
+                    let c = px.get_color((x, y));
+                    if c.r() == 0x30 && c.g() == 0xA4 && c.b() == 0x6C {
+                        if y < uncovered {
+                            green_above += 1;
+                        } else {
+                            green_below += 1;
+                        }
+                    }
+                }
+            }
+            assert_eq!(green_above, 0);
+            assert!(green_below > 0);
+
+            document.squares.set(Color::rgb(0x2E7DF7));
+            document.core().request_paint();
+            now += FRAME_NS;
+            TestInput::present_frame(&scrolled_win, now);
+
+            let highlighted = (document.offset.get() / 18.0) as i32 + 3;
+            document.highlighted.set(highlighted);
+            document.core().request_paint_rect(RectF::new(
+                0.0,
+                f64::from(highlighted) * 18.0 - document.offset.get(),
+                all.width,
+                18.0,
+            ));
+            document.offset.set(document.offset.get() + 4.0);
+            document.core().scroll_painted(all, 0.0, -4.0);
+            now += FRAME_NS;
+            let incremental = TestInput::present_frame(&scrolled_win, now).unwrap();
+            let (fresh_win, fresh_doc) = document_window(scale, document.offset.get());
+            fresh_doc.highlighted.set(highlighted);
+            assert_eq!(mismatches(&incremental, &fresh_win.grab(0).unwrap()).0, 0);
+
+            let paints = document.paints.get();
+            document.offset.set(document.offset.get() + 1.0 / 3.0);
+            document.core().scroll_painted(all, 0.0, -1.0 / 3.0);
+            now += FRAME_NS;
+            let incremental = TestInput::present_frame(&scrolled_win, now).unwrap();
+            assert_eq!(document.paints.get(), paints + 1);
+            let (frac_win, frac_doc) = document_window(scale, document.offset.get());
+            frac_doc.highlighted.set(highlighted);
+            assert_eq!(mismatches(&incremental, &frac_win.grab(0).unwrap()).0, 0);
+        }
+    }
+
+    #[test]
+    fn resized_layers_match_a_fresh_paint() {
+        for scale in [1.0, 1.5] {
+            let (resized_win, resized_doc) = document_window(scale, 10.0);
+            let mut now = 1_000_000_000u64;
+            now += FRAME_NS;
+            TestInput::present_frame(&resized_win, now);
+            for width in [226.0, 214.0, 230.0, 160.0, 228.0] {
+                let geom = RectF::new(10.0, 20.0, width, 150.0 - (230.0 - width) / 4.0);
+                resized_doc.core().set_geometry(geom);
+                now += FRAME_NS;
+                let incremental = TestInput::present_frame(&resized_win, now).unwrap();
+                let (fresh_win, fresh_doc) = document_window(scale, 10.0);
+                fresh_doc.core().set_geometry(geom);
+                assert_eq!(mismatches(&incremental, &fresh_win.grab(0).unwrap()).0, 0, "scale {scale} width {width}");
+            }
+        }
+    }
+
+    #[test]
+    fn opaque_layers_keep_subpixel_text() {
+        let (layered, _) = document_window(1.0, 0.0);
+        let (direct, direct_doc) = document_window(1.0, 0.0);
+        direct_doc.core().set_layered(false);
+        assert_eq!(mismatches(&layered.grab(0).unwrap(), &direct.grab(0).unwrap()).0, 0);
+    }
+
+    #[test]
+    fn layered_opacity_applies_to_the_group() {
+        let window = Window::new();
+        let root = crate::view::Container::new();
+        let group = crate::view::Container::new();
+        group.core().set_geometry(RectF::new(0.0, 0.0, 100.0, 100.0));
+        let back = Shapes::new();
+        back.core().set_geometry(RectF::new(0.0, 0.0, 60.0, 60.0));
+        back.color.set(Color::rgb(0xFF0000));
+        let front = Shapes::new();
+        front.core().set_geometry(RectF::new(30.0, 30.0, 60.0, 60.0));
+        front.color.set(Color::rgb(0x0000FF));
+        group.core().add_child(back.as_view());
+        group.core().add_child(front.as_view());
+        root.core().add_child(group.as_view());
+        window.resize(SizeF::new(100.0, 100.0));
+        window.set_background_color(Some(Color::WHITE.into()));
+        window.set_content_view(root.as_view());
+        window.show();
+
+        group.core().set_opacity(0.5);
+        let separate = window.grab(0).unwrap().peek_pixels().unwrap().get_color((32, 58));
+        group.core().set_layered(true);
+        let together = window.grab(0).unwrap().peek_pixels().unwrap().get_color((32, 58));
+        assert!((i32::from(separate.g()) - 64).abs() <= 2);
+        assert!((i32::from(separate.b()) - 191).abs() <= 2);
+        assert!((i32::from(together.g()) - 128).abs() <= 2);
+        assert!(together.b() >= 254);
+    }
+
+    #[test]
+    fn input_follows_the_transform() {
+        let window = Window::new();
+        let root = crate::view::Container::new();
+        let button = Button::new("Moved");
+        button.core().set_geometry(RectF::new(10.0, 10.0, 80.0, 32.0));
+        let clicks = Rc::new(Cell::new(0));
+        let counted = clicks.clone();
+        button.set_on_clicked(move || counted.set(counted.get() + 1));
+        root.core().add_child(button.as_view());
+        window.resize(SizeF::new(300.0, 100.0));
+        window.set_content_view(root.as_view());
+        window.show();
+        window.grab(0);
+
+        button.core().set_transform(translate(150.0, 0.0));
+        window.grab(0);
+        TestInput::click(&window, PointF::new(50.0, 26.0), MouseButton::Left);
+        assert_eq!(clicks.get(), 0);
+        TestInput::click(&window, PointF::new(200.0, 26.0), MouseButton::Left);
+        assert_eq!(clicks.get(), 1);
+        assert_eq!(button.core().map_to_window(PointF::default()).x, 160.0);
+    }
+
+    // BackdropTest ports.
+    struct Stripes {
+        core: ViewCore,
+        band: Cell<bool>,
+    }
+
+    impl Stripes {
+        fn new() -> Rc<Stripes> {
+            new_view(|core| Stripes { core, band: Cell::new(false) })
+        }
+    }
+
+    impl View for Stripes {
+        fn core(&self) -> &ViewCore {
+            &self.core
+        }
+
+        fn paint(&self, painter: &mut Painter) {
+            let rect = self.core.local_rect();
+            painter.fill_rect(rect, Color::WHITE);
+            let mut x = 0.0;
+            while x < rect.width {
+                painter.fill_rect(RectF::new(x, 0.0, 4.0, rect.height), Color::BLACK);
+                x += 8.0;
+            }
+            if self.band.get() {
+                painter.fill_rect(RectF::new(0.0, 0.0, rect.width, 44.0), Color::rgb(0xFF0000));
+            }
+        }
+    }
+
+    struct Veil {
+        core: ViewCore,
+    }
+
+    impl Veil {
+        fn new() -> Rc<Veil> {
+            new_view(|core| Veil { core })
+        }
+    }
+
+    impl View for Veil {
+        fn core(&self) -> &ViewCore {
+            &self.core
+        }
+
+        fn paint(&self, painter: &mut Painter) {
+            painter.fill_rect(self.core.local_rect(), Color::WHITE.with_alpha(0.3));
+            painter.fill_rect(RectF::new(4.0, 4.0, 6.0, 6.0), Color::rgb(0x2050A0));
+        }
+    }
+
+    fn backdrop_scene(scale: f64) -> (Window, Rc<Stripes>, Rc<Veil>) {
+        let root = crate::view::Container::new();
+        let stripes = Stripes::new();
+        stripes.core().set_geometry(RectF::new(0.0, 0.0, 200.0, 120.0));
+        let veil = Veil::new();
+        veil.core().set_geometry(RectF::new(40.0, 40.0, 120.0, 60.0));
+        veil.core().set_layered(true);
+        root.core().add_child(stripes.as_view());
+        root.core().add_child(veil.as_view());
+        let window = Window::new();
+        window.resize(SizeF::new(200.0, 120.0));
+        window.set_content_view(root.as_view());
+        window.set_scale(scale);
+        window.show();
+        (window, stripes, veil)
+    }
+
+    fn green_range(image: &sk::Image, x0: i32, x1: i32, y: i32) -> i32 {
+        let px = image.peek_pixels().unwrap();
+        let mut low = 255i32;
+        let mut high = 0i32;
+        for x in x0..x1 {
+            let g = i32::from(px.get_color((x, y)).g());
+            low = low.min(g);
+            high = high.max(g);
+        }
+        high - low
+    }
+
+    #[test]
+    fn backdrop_no_areas_composite_the_texture_alone() {
+        let areas = [BackdropArea { rect: RectF::new(20.0, 10.0, 80.0, 40.0), radius: 8.0 }];
+        for scale in [1.0, 1.5] {
+            let (plain, _, _) = backdrop_scene(scale);
+            let before = TestInput::present_frame(&plain, 1_000_000_000 + FRAME_NS).unwrap();
+
+            let (cleared, _, veil) = backdrop_scene(scale);
+            let mut then = 1_000_000_000 + FRAME_NS;
+            TestInput::present_frame(&cleared, then);
+            veil.core().set_backdrop(&areas, 10.0, 1.8);
+            then += FRAME_NS;
+            TestInput::present_frame(&cleared, then);
+            veil.core().set_backdrop(&[], 10.0, 1.0);
+            then += FRAME_NS;
+            let after = TestInput::present_frame(&cleared, then).unwrap();
+            assert_eq!(0, max_difference(&before, &after));
+        }
+    }
+
+    #[test]
+    fn backdrop_areas_blur_what_lies_under_the_view() {
+        let areas = [BackdropArea { rect: RectF::new(20.0, 10.0, 80.0, 40.0), radius: 8.0 }];
+        for scale in [1.0, 1.5] {
+            let (window, _, veil) = backdrop_scene(scale);
+            veil.core().set_backdrop(&areas, 10.0, 1.0);
+            let shown = TestInput::present_frame(&window, 1_000_000_000 + FRAME_NS).unwrap();
+            let px = |logical: f64| (logical * scale) as i32;
+            assert!(green_range(&shown, px(80.0), px(120.0), px(70.0)) < 40);
+            assert!(green_range(&shown, px(80.0), px(120.0), px(110.0)) > 200);
+            assert!(green_range(&shown, px(42.0), px(58.0), px(95.0)) > 120);
+            let mark = shown.peek_pixels().unwrap().get_color((px(46.0), px(46.0)));
+            assert!(mark.r() < 0x50);
+        }
+    }
+
+    #[test]
+    fn backdrop_changes_under_the_area_blur_it_again() {
+        let areas = [BackdropArea { rect: RectF::new(20.0, 10.0, 80.0, 40.0), radius: 8.0 }];
+        for scale in [1.0, 1.5] {
+            let (window, stripes, veil) = backdrop_scene(scale);
+            veil.core().set_backdrop(&areas, 10.0, 1.0);
+            let mut now = 1_000_000_000u64;
+            for _ in 0..4 {
+                now += FRAME_NS;
+                TestInput::present_frame(&window, now);
+            }
+            stripes.band.set(true);
+            stripes.core().request_paint_rect(RectF::new(0.0, 0.0, 200.0, 44.0));
+            now += FRAME_NS;
+            let changed = TestInput::present_frame(&window, now).unwrap();
+
+            let (fresh, fresh_stripes, fresh_veil) = backdrop_scene(scale);
+            fresh_stripes.band.set(true);
+            fresh_veil.core().set_backdrop(&areas, 10.0, 1.0);
+            let whole = TestInput::present_frame(&fresh, 1_000_000_000 + FRAME_NS).unwrap();
+            assert!(max_difference(&changed, &whole) <= 2);
+        }
+    }
+}

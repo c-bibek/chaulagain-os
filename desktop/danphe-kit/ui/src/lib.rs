@@ -99,7 +99,7 @@ pub use painter::{Corners, Painter, RoundedShape};
 pub use path::{LineCap, LineJoin, LinearGradient, Path};
 pub use scroll_view::ScrollView;
 pub use theme::Theme;
-pub use view::{View, ViewCore, new_view};
+pub use view::{BackdropArea, View, ViewCore, new_view};
 pub use window::{GlassMaterial, PopupAnchor, PopupPlacement, Window};
 pub use menu::Menu;
 pub use window_header::WindowHeader;

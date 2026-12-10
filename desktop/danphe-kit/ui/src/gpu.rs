@@ -5,13 +5,14 @@
 //! all windows, and Skia drawing through it into each window's surface.
 
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::ffi::c_void;
 use std::rc::Rc;
 use std::time::Duration;
 
 use khronos_egl as egl;
 use skia_safe::gpu::{self, DirectContext, SurfaceOrigin, gl::FramebufferInfo};
-use skia_safe::{ColorType, Surface, SurfaceProps};
+use skia_safe::{AlphaType, BlendMode, ColorType, IRect, ImageInfo, Paint, Region, Surface, SurfaceProps, region::RegionOp};
 use wayland_client::Proxy;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_egl::WlEglSurface;
@@ -175,7 +176,16 @@ impl Gpu {
         .map_err(|_| "cannot create an EGL window surface".to_owned())?;
         self.bind_drawing_to_back(egl_surface);
         let _ = self.egl.swap_interval(self.display, 0);
-        Ok(WindowSurface { window, egl_surface, width: width.max(1), height: height.max(1), skia: None })
+        Ok(WindowSurface {
+            window,
+            egl_surface,
+            width: width.max(1),
+            height: height.max(1),
+            skia: None,
+            offscreen: None,
+            offscreen_drawn: false,
+            offscreen_damage: VecDeque::new(),
+        })
     }
 
     fn make_current(&self, surface: egl::Surface) -> bool {
@@ -188,14 +198,17 @@ impl Gpu {
     /// Draws a frame: makes the surface current, hands `paint` a Skia
     /// surface over the buffer and the buffer's age, and presents it with
     /// the damage `paint` returns (device pixels from the top left), which
-    /// commits the wl_surface. `before_swap` runs right before the swap,
-    /// for the state that lands with the commit.
+    /// commits the wl_surface. With `offscreen`, draws into a persistent
+    /// texture first (so backdrop blurs read a texture instead of FBO 0)
+    /// and blits what changed since `buffer_age`. `before_swap` runs right
+    /// before the swap, for the state that lands with the commit.
     pub fn render(
         &self,
         target: &mut WindowSurface,
         width: i32,
         height: i32,
         props: &SurfaceProps,
+        offscreen: bool,
         paint: impl FnOnce(&mut Surface, i32) -> Vec<Rect>,
         before_swap: impl FnOnce(),
     ) -> Result<(), String> {
@@ -226,7 +239,54 @@ impl Gpu {
         let Some(surface) = target.skia.as_mut() else { return Err("Skia couldn't draw into the window".to_owned()) };
         // Asked before drawing: the query fixes which buffer is the back one.
         let age = self.buffer_age_of(target.egl_surface);
-        let damage = paint(surface, age);
+        if !offscreen {
+            target.offscreen = None;
+            target.offscreen_drawn = false;
+            target.offscreen_damage.clear();
+        } else if target.offscreen.as_ref().is_none_or(|off| off.width() != width || off.height() != height) {
+            let info = ImageInfo::new((width, height), ColorType::RGBA8888, AlphaType::Premul, None);
+            target.offscreen = gpu::surfaces::render_target(
+                &mut *skia,
+                gpu::Budgeted::No,
+                &info,
+                None,
+                SurfaceOrigin::TopLeft,
+                Some(props),
+                None,
+                None,
+            );
+            target.offscreen_drawn = false;
+            target.offscreen_damage.clear();
+        }
+        let damage = if let Some(offscreen_surface) = offscreen.then_some(target.offscreen.as_mut()).flatten() {
+            let damage = paint(offscreen_surface, i32::from(target.offscreen_drawn));
+            target.offscreen_drawn = true;
+            target.offscreen_damage.push_front(damage.clone());
+            let whole = age <= 0 || age as usize > target.offscreen_damage.len();
+            let mut changed = Region::new();
+            if !whole {
+                for frame_rects in target.offscreen_damage.iter().take(age as usize) {
+                    for rect in frame_rects {
+                        changed.op_rect(IRect::from_xywh(rect.x, rect.y, rect.width, rect.height), RegionOp::Union);
+                    }
+                }
+            }
+            target.offscreen_damage.truncate(4);
+            if whole || !changed.is_empty() {
+                let canvas = surface.canvas();
+                canvas.save();
+                if !whole {
+                    canvas.clip_region(&changed, None);
+                }
+                let mut copy = Paint::default();
+                copy.set_blend_mode(BlendMode::Src);
+                canvas.draw_image(offscreen_surface.image_snapshot(), (0, 0), Some(&copy));
+                canvas.restore();
+            }
+            damage
+        } else {
+            paint(surface, age)
+        };
         skia.flush_and_submit_surface(surface, None);
         drop(skia);
         before_swap();
@@ -265,9 +325,10 @@ impl Gpu {
     }
 
     pub fn destroy_surface(&self, surface: WindowSurface) {
-        let WindowSurface { window, egl_surface, skia, .. } = surface;
+        let WindowSurface { window, egl_surface, skia, offscreen, .. } = surface;
         // Skia lets go of the buffer with the context current on it.
         self.make_current(egl_surface);
+        drop(offscreen);
         drop(skia);
         if self.egl.get_current_surface(egl::DRAW) == Some(egl_surface) {
             let _ = self.egl.make_current(self.display, None, None, Some(self.context));
@@ -322,6 +383,9 @@ pub struct WindowSurface {
     width: i32,
     height: i32,
     skia: Option<Surface>,
+    offscreen: Option<Surface>,
+    offscreen_drawn: bool,
+    offscreen_damage: VecDeque<Vec<Rect>>,
 }
 
 impl WindowSurface {

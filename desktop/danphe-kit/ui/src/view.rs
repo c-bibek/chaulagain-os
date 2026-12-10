@@ -73,6 +73,14 @@ impl Default for LayoutHints {
     }
 }
 
+/// A rounded rectangle in a layered view's coordinates where what lies
+/// under the view is blurred before the view's texture goes over it.
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub struct BackdropArea {
+    pub rect: RectF,
+    pub radius: f64,
+}
+
 /// A view. Every method but [`View::core`] has a default.
 pub trait View: Any {
     fn core(&self) -> &ViewCore;

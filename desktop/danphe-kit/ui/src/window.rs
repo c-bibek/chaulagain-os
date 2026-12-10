@@ -10,6 +10,8 @@
 //! popup's is made when it shows, once its size is known. A configure is
 //! answered by the next commit with a buffer of the new size.
 
+pub(crate) mod compositing;
+
 use std::cell::{Cell, Ref, RefCell};
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
@@ -25,7 +27,7 @@ use crate::event::{
     ALT, CONTROL, CursorShape, FocusReason, GestureEvent, GestureType, KeyEvent, Modifiers, MouseButton, PointerDevice,
     PointerEvent, SHIFT, SUPER, ScrollEvent, TextInputEvent,
 };
-use crate::geometry::{Color, PointF, Rect, RectF, SizeF};
+use crate::geometry::{Color, PointF, RectF, SizeF};
 use crate::gpu::{Gpu, WindowSurface};
 use crate::keys;
 use crate::menu::Menu;
@@ -293,9 +295,11 @@ pub struct WindowInner {
     configure_unanswered: Cell<bool>,
     configure_answered: Cell<bool>,
     configure_timer: Cell<Option<TimerId>>,
-    needs_paint: Cell<bool>,
+    needs_frame: Cell<bool>,
     render_scheduled: Cell<bool>,
     rendering: Cell<bool>,
+    frame_damage: RefCell<compositing::FrameDamage>,
+    headless_buffers: RefCell<compositing::BufferChain>,
     keyboard_focus: Cell<bool>,
     pointer: Cell<PointF>,
     pointer_inside: Cell<bool>,
@@ -512,9 +516,11 @@ impl Window {
             configure_unanswered: Cell::new(false),
             configure_answered: Cell::new(false),
             configure_timer: Cell::new(None),
-            needs_paint: Cell::new(true),
+            needs_frame: Cell::new(true),
             render_scheduled: Cell::new(false),
             rendering: Cell::new(false),
+            frame_damage: RefCell::new(compositing::FrameDamage::default()),
+            headless_buffers: RefCell::new(compositing::BufferChain::default()),
             keyboard_focus: Cell::new(false),
             pointer: Cell::new(PointF::default()),
             pointer_inside: Cell::new(false),
@@ -650,7 +656,7 @@ impl Window {
             if let Some(inner) = weak.upgrade() {
                 // Font sizes may have changed: everything measures again.
                 inner.invalidate_trees();
-                inner.request_paint();
+                inner.damage_all();
             }
         }));
         Window(inner)
@@ -1078,7 +1084,7 @@ impl Window {
             return;
         }
         self.0.invalidate_trees();
-        self.0.request_paint();
+        self.0.damage_all();
     }
 
     pub fn hinted_text_layout(&self) -> bool {
@@ -1498,8 +1504,10 @@ impl Window {
     /// Whether text over translucent parts stays subpixel, blended per
     /// channel; on at first, off for glass.
     pub fn set_translucent_subpixel_text(&self, subpixel: bool) {
-        self.0.translucent_subpixel.set(subpixel);
-        self.0.request_paint();
+        if self.0.translucent_subpixel.replace(subpixel) == subpixel {
+            return;
+        }
+        self.0.damage_all();
     }
 
     pub fn minimize(&self) {
@@ -1556,7 +1564,14 @@ impl Window {
     /// Every view lays out again, keeping its measurements: for state that
     /// views read as they lay out, such as whether the window is active.
     pub fn request_layout(&self) {
+        self.0.invalidate_trees();
         self.0.schedule_layout();
+    }
+
+    /// The window drawn whole at `frame_time_ns` (or now when 0), ticking
+    /// animations and laying out first.
+    pub fn grab(&self, frame_time_ns: u64) -> Option<skia_safe::Image> {
+        self.0.grab_at(frame_time_ns)
     }
 
     /// The window's background colour, resolved.
@@ -2040,16 +2055,17 @@ impl WindowInner {
     }
 
     pub(crate) fn schedule_layout(&self) {
-        self.request_paint();
+        self.schedule_frame();
     }
 
     pub(crate) fn request_paint(&self) {
-        self.needs_paint.set(true);
-        self.schedule_render();
+        self.damage_whole();
+        self.schedule_frame();
     }
 
-    // A frame for state the next commit carries, nothing to repaint.
-    fn schedule_frame(&self) {
+    // A frame for state the next commit carries, or after per-view damage.
+    pub(crate) fn schedule_frame(&self) {
+        self.needs_frame.set(true);
         self.schedule_render();
     }
 
@@ -2211,10 +2227,11 @@ impl WindowInner {
         } else if laid_out || crate::animation::hover_stale(&window) {
             crate::animation::clear_hover_stale(&window);
             self.update_hover();
+        // A scroll or an animation may have moved a view under the pointer.
         } else if self.pointer_inside.get() {
-            // A scroll or an animation may have moved a view under the pointer.
             self.update_hover_chain();
         }
+        self.collect_all_damage();
         true
     }
 
@@ -2228,10 +2245,10 @@ impl WindowInner {
     }
 
     // True when a frame went out, drawn or unchanged.
-    fn render_frame(&self, frame_time_ns: u64) -> bool {
+    pub(crate) fn render_frame(&self, frame_time_ns: u64) -> bool {
         if let Some(since) = self.hold_since.get() {
             if crate::animation::monotonic_ns().saturating_sub(since) < PRESENTATION_HOLD_LIMIT_NS {
-                self.needs_paint.set(true);
+                self.needs_frame.set(true);
                 return false;
             }
             self.hold_since.set(None);
@@ -2242,7 +2259,7 @@ impl WindowInner {
             return false;
         }
         // Whatever asked for a paint until here is drawn by this frame.
-        let paint = self.needs_paint.replace(false);
+        self.needs_frame.set(false);
         let background = self.background_color();
         let opaque = background.a == 255;
         let size = self.size.get();
@@ -2251,7 +2268,7 @@ impl WindowInner {
         // A frame that changes nothing, such as one an animation without
         // visible progress ticks, keeps the frame callbacks coming without
         // drawing.
-        if !paint {
+        if !self.has_pending_damage() {
             let unchanged = {
                 let toplevel = self.toplevel.borrow();
                 let surface = self.surface.borrow();
@@ -2274,13 +2291,13 @@ impl WindowInner {
                 return true;
             }
         }
-        let presented = self.present(width, height, opaque, paint);
+        let presented = self.present(width, height, opaque);
         self.rendering.set(false);
         if !presented {
-            self.needs_paint.set(true);
+            self.needs_frame.set(true);
             return false;
         }
-        self.frame_pending.set(true);
+        self.frame_pending.set(self.wayland.is_some());
         self.frame_pending_unchanged.set(false);
         if self.configure_unanswered.replace(false) {
             self.configure_answered.set(true);
@@ -2294,14 +2311,13 @@ impl WindowInner {
         true
     }
 
-    // Draws the frame on the GPU into the window's buffer and commits it.
-    // The whole window is drawn; the damage says what changed: all of it
-    // for a frame with something to paint, one pixel for one that only
-    // answers a configure, as the toolkit reports an unchanged frame.
-    fn present(&self, width: i32, height: i32, opaque: bool, changed: bool) -> bool {
-        let Some(side) = &self.wayland else { return false };
+    // Draws the frame on the GPU into the window's buffer (or into the
+    // headless buffer chain) and commits it.
+    fn present(&self, width: i32, height: i32, opaque: bool) -> bool {
+        let Some(side) = &self.wayland else {
+            return self.present_headless(width, height);
+        };
         let size = self.size.get();
-        let scale = self.scale.get();
         {
             let toplevel = self.toplevel.borrow();
             let Some(toplevel) = toplevel.as_ref() else { return false };
@@ -2317,6 +2333,7 @@ impl WindowInner {
         }
         self.apply_text_target();
         let props = crate::text::TextContext::current().surface_props(true);
+        let offscreen = compositing::window_has_backdrop(self);
         let mut surface = self.surface.borrow_mut();
         let Some(surface) = surface.as_mut() else { return false };
         let result = side.gpu.render(
@@ -2324,10 +2341,8 @@ impl WindowInner {
             width,
             height,
             &props,
-            |target, _age| {
-                self.paint_content(target.canvas(), scale);
-                if changed { vec![Rect::new(0, 0, width.max(1), height.max(1))] } else { vec![Rect::new(0, 0, 1, 1)] }
-            },
+            offscreen,
+            |target, age| self.paint_frame(target.canvas(), age),
             || {
                 if let Some(toplevel) = self.toplevel.borrow().as_ref() {
                     toplevel.prepare_commit(size.width as i32, size.height as i32, opaque);
@@ -2350,26 +2365,6 @@ impl WindowInner {
             transparent_window: self.background.get().is_some() && background.a == 0 && self.embedded.is_none(),
             translucent_subpixel: self.translucent_subpixel.get(),
         });
-    }
-
-    // Everything, over the background colour: the content, the overlay and
-    // the tool tip.
-    fn paint_content(&self, canvas: &skia_safe::Canvas, scale: f64) {
-        let background = self.background_color();
-        canvas.clear(skia_safe::Color::from_argb(background.a, background.r, background.g, background.b));
-        let content = self.content.borrow().clone();
-        let overlay = self.overlay.borrow().clone();
-        let tip = self.tool_tip_view();
-        let mut painter = Painter::new(canvas, scale);
-        if let Some(content) = &content {
-            view::paint_tree(content, &mut painter);
-        }
-        if let Some(overlay) = &overlay {
-            view::paint_tree(overlay, &mut painter);
-        }
-        if let Some(tip) = &tip {
-            view::paint_tree(tip, &mut painter);
-        }
     }
 
     fn start_move(&self) {
@@ -2617,17 +2612,23 @@ impl WindowInner {
             }
             view::layout_tree(&as_view);
         }
+        if let Some(old) = self.tool_tip.borrow().as_ref() {
+            let old_view: Rc<dyn View> = old.clone();
+            self.damage_now(&old_view);
+        }
         *self.tool_tip.borrow_mut() = Some(tip);
         *self.tool_tip_owner.borrow_mut() = Some(Rc::downgrade(view));
-        self.request_paint();
+        as_view.core().invalidate();
     }
 
     pub(crate) fn hide_tool_tip(&self) {
         self.stop_tool_tip_timer();
         self.tool_tip_owner.borrow_mut().take();
         self.tool_tip_pinned.set(false);
-        if self.tool_tip.borrow_mut().take().is_some() {
-            self.request_paint();
+        if let Some(old) = self.tool_tip.borrow_mut().take() {
+            let old_view: Rc<dyn View> = old;
+            self.damage_now(&old_view);
+            self.schedule_frame();
         }
     }
 
@@ -2648,12 +2649,23 @@ impl WindowInner {
         );
         let mut surface = skia_safe::surfaces::raster(&info, None, Some(&props))?;
         if self.content.borrow().is_some() {
-            self.paint_content(surface.canvas(), scale);
+            self.paint_window_content(surface.canvas(), None);
         } else {
             let background = self.background_color();
             surface.canvas().clear(skia_safe::Color::from_argb(background.a, background.r, background.g, background.b));
         }
         Some(surface.image_snapshot())
+    }
+
+    pub(crate) fn grab_at(&self, frame_time_ns: u64) -> Option<skia_safe::Image> {
+        if self.content.borrow().is_none() {
+            return None;
+        }
+        let time = if frame_time_ns != 0 { frame_time_ns } else { crate::animation::monotonic_ns() };
+        if !self.prepare_frame(time) {
+            return None;
+        }
+        self.grab_frame()
     }
 
     pub(crate) fn tool_tip_view(&self) -> Option<Rc<dyn View>> {
@@ -3020,7 +3032,7 @@ impl WindowInner {
         // Text is shaped at the device size: everything measures and lays
         // out again.
         self.invalidate_trees();
-        self.request_paint();
+        self.damage_all();
     }
 
     fn stop_configure_timer(&self) {
@@ -3079,7 +3091,8 @@ impl WindowInner {
         let size = self.size.get();
         if width > 0 && height > 0 && (f64::from(width) != size.width || f64::from(height) != size.height) {
             self.size.set(SizeF::new(f64::from(width), f64::from(height)));
-            self.needs_paint.set(true);
+            self.damage_whole();
+            self.needs_frame.set(true);
             if self.interactive_resize.get() {
                 self.resized.set(true);
             }
@@ -3098,8 +3111,11 @@ impl WindowInner {
         self.states.set(states);
         let others_changed = WindowStates { activated: old.activated, ..states } != old;
         self.configured.set(true);
+        if others_changed {
+            self.damage_whole();
+        }
         if others_changed || !self.shown_frame() {
-            self.needs_paint.set(true);
+            self.needs_frame.set(true);
         }
         // Focus rings and title colours follow the activation once the whole
         // batch of configures is in: focus passing to a dialog leaves the
@@ -3169,7 +3185,7 @@ impl WindowInner {
         }
         self.frame_pending.set(false);
         self.configure_answered.set(false);
-        if self.needs_paint.get() || self.ticking() || self.hover_stale() {
+        if self.needs_frame.get() || self.has_pending_damage() || self.ticking() || self.hover_stale() {
             self.post_render();
         }
     }
@@ -3419,7 +3435,8 @@ impl WindowInner {
             return;
         }
         self.size.set(size);
-        self.request_paint();
+        self.damage_whole();
+        self.schedule_frame();
     }
 
     pub(crate) fn embedded_set_keyboard_focus(&self, focused: bool) {
@@ -3468,7 +3485,9 @@ impl WindowInner {
     }
 
     pub(crate) fn embedded_needs_render(&self) -> bool {
-        self.configured.get() && self.content.borrow().is_some() && (self.needs_paint.get() || self.ticking() || self.hover_stale())
+        self.configured.get()
+            && self.content.borrow().is_some()
+            && (self.has_pending_damage() || self.needs_frame.get() || self.ticking() || self.hover_stale())
     }
 
     pub(crate) fn embedded_renderable(&self) -> bool {
@@ -3476,7 +3495,7 @@ impl WindowInner {
     }
 
     pub(crate) fn embedded_wants_another_frame(&self) -> bool {
-        self.needs_paint.get() || self.ticking() || self.hover_stale()
+        self.has_pending_damage() || self.needs_frame.get() || self.ticking() || self.hover_stale()
     }
 
     // Ticks and lays out for a frame at that time; false when nothing is
@@ -3505,7 +3524,7 @@ impl WindowInner {
         let platform = self.embedded()?;
         if let Some(since) = self.hold_since.get() {
             if crate::animation::monotonic_ns().saturating_sub(since) < PRESENTATION_HOLD_LIMIT_NS {
-                self.needs_paint.set(true);
+                self.needs_frame.set(true);
                 return Some(false);
             }
             self.hold_since.set(None);
@@ -3522,19 +3541,22 @@ impl WindowInner {
             let frame = crate::embedded_window::frame_of(&platform);
             frame.width != width || frame.height != height
         };
-        let paint = self.needs_paint.replace(false) || resized || gpu.is_some_and(|target| !target.keeps_last_frame);
-        if !paint {
+        if resized || gpu.is_some_and(|target| !target.keeps_last_frame) {
+            self.damage_whole();
+        }
+        self.needs_frame.set(false);
+        if !self.has_pending_damage() {
             self.rendering.set(false);
             return Some(false);
         }
         self.apply_text_target();
         let opaque = self.background_color().a == 255;
-        let drawn = platform.present(width, height, opaque, gpu, |canvas, _holds_frame| {
-            self.paint_content(canvas, scale);
+        let drawn = platform.present(width, height, opaque, gpu, |canvas, holds_frame| {
+            self.paint_frame(canvas, i32::from(holds_frame));
         });
         self.rendering.set(false);
         if !drawn {
-            self.needs_paint.set(true);
+            self.needs_frame.set(true);
             return None;
         }
         let mut statistics = self.statistics.get();
