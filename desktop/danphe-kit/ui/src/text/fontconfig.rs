@@ -55,6 +55,22 @@ unsafe extern "C" {
     fn FcDefaultSubstitute(pattern: *mut RawPattern);
     fn FcFontMatch(config: *mut c_void, pattern: *mut RawPattern, result: *mut c_int) -> *mut RawPattern;
     fn FcNameParse(name: *const c_char) -> *mut RawPattern;
+    fn FcFontSetCreate() -> *mut RawFontSet;
+    fn FcFreeTypeQueryAll(
+        file: *const c_char,
+        id: std::ffi::c_uint,
+        blanks: *mut c_void,
+        count: *mut c_int,
+        set: *mut RawFontSet,
+    ) -> std::ffi::c_uint;
+    fn FcPatternGetDouble(pattern: *const RawPattern, object: *const c_char, n: c_int, value: *mut f64) -> c_int;
+    fn FcPatternGetCharSet(pattern: *const RawPattern, object: *const c_char, n: c_int, value: *mut *mut c_void)
+    -> c_int;
+    fn FcCharSetFirstPage(characters: *const c_void, map: *mut u32, next: *mut u32) -> u32;
+    fn FcCharSetNextPage(characters: *const c_void, map: *mut u32, next: *mut u32) -> u32;
+    fn FcWeightToOpenTypeDouble(weight: f64) -> f64;
+    fn FcInitLoadConfigAndFonts() -> *mut c_void;
+    fn FcConfigDestroy(config: *mut c_void);
 }
 
 pub const FAMILY: &CStr = c"family";
@@ -72,6 +88,15 @@ pub const ANTIALIAS: &CStr = c"antialias";
 pub const RGBA: &CStr = c"rgba";
 pub const HINTING: &CStr = c"hinting";
 pub const HINT_STYLE: &CStr = c"hintstyle";
+pub const FONT_FORMAT: &CStr = c"fontformat";
+pub const STYLE_LANG: &CStr = c"stylelang";
+pub const POSTSCRIPT_NAME: &CStr = c"postscriptname";
+pub const FONT_VERSION: &CStr = c"fontversion";
+pub const CHARSET: &CStr = c"charset";
+
+/// Words in a character set's page map, and the end of its pages.
+const CHARSET_MAP_SIZE: usize = 256 / 32;
+const CHARSET_DONE: u32 = u32::MAX;
 
 pub const WEIGHT_THIN: i32 = 0;
 pub const WEIGHT_EXTRALIGHT: i32 = 40;
@@ -187,6 +212,15 @@ impl Pattern {
 
     /// The installed fonts matching the pattern, with only these objects.
     pub fn font_list(&mut self, objects: &[&CStr]) -> Option<FontSet> {
+        // SAFETY: the current configuration.
+        unsafe { self.font_list_in(std::ptr::null_mut(), objects) }
+    }
+
+    /// The same in a configuration; null for the current one.
+    ///
+    /// # Safety
+    /// `config` is null or a live fontconfig configuration.
+    unsafe fn font_list_in(&mut self, config: *mut c_void, objects: &[&CStr]) -> Option<FontSet> {
         // The variadic set builder wants a null-terminated list, so the set
         // is built from at most eight names.
         let mut names = [std::ptr::null::<c_char>(); 9];
@@ -206,7 +240,7 @@ impl Pattern {
         // SAFETY: valid pattern and object set; the object set is destroyed
         // right after, the font set is ours.
         let fonts = unsafe {
-            let fonts = FcFontList(std::ptr::null_mut(), self.raw(), set);
+            let fonts = FcFontList(config, self.raw(), set);
             FcObjectSetDestroy(set);
             fonts
         };
@@ -254,6 +288,48 @@ impl PatternRef<'_> {
         (found == RESULT_MATCH).then_some(value)
     }
 
+    pub fn double(&self, object: &CStr, n: i32) -> Option<f64> {
+        let mut value = 0.0;
+        // SAFETY: a valid pattern and an out parameter.
+        let found = unsafe { FcPatternGetDouble(self.raw, object.as_ptr(), n, &mut value) };
+        (found == RESULT_MATCH).then_some(value)
+    }
+
+    /// The characters of a character set value, as inclusive ranges in
+    /// ascending order.
+    pub fn character_ranges(&self, object: &CStr, n: i32) -> Option<Vec<(u32, u32)>> {
+        let mut characters: *mut c_void = std::ptr::null_mut();
+        // SAFETY: a valid pattern; the set belongs to it and is only read
+        // while the borrow lives.
+        unsafe {
+            if FcPatternGetCharSet(self.raw, object.as_ptr(), n, &mut characters) != RESULT_MATCH
+                || characters.is_null()
+            {
+                return None;
+            }
+            let mut ranges: Vec<(u32, u32)> = Vec::new();
+            let mut map = [0u32; CHARSET_MAP_SIZE];
+            let mut next = 0u32;
+            let mut page = FcCharSetFirstPage(characters, map.as_mut_ptr(), &mut next);
+            while page != CHARSET_DONE {
+                for (word, bits) in map.iter().enumerate() {
+                    for bit in 0..32 {
+                        if bits & (1 << bit) == 0 {
+                            continue;
+                        }
+                        let character = page + (word * 32 + bit) as u32;
+                        match ranges.last_mut() {
+                            Some(last) if last.1 + 1 == character => last.1 = character,
+                            _ => ranges.push((character, character)),
+                        }
+                    }
+                }
+                page = FcCharSetNextPage(characters, map.as_mut_ptr(), &mut next);
+            }
+            Some(ranges)
+        }
+    }
+
     pub fn boolean(&self, object: &CStr, n: i32) -> Option<bool> {
         let mut value: c_int = 0;
         // SAFETY: a valid pattern and an out parameter.
@@ -265,7 +341,42 @@ impl PatternRef<'_> {
 /// A set of fonts this side owns.
 pub struct FontSet(NonNull<RawFontSet>);
 
+/// FreeType's weight scale from fontconfig's.
+pub fn weight_to_open_type(weight: f64) -> f64 {
+    // SAFETY: a pure conversion.
+    unsafe { FcWeightToOpenTypeDouble(weight) }
+}
+
 impl FontSet {
+    /// Every face of a font file as fontconfig reads it, named instances of
+    /// variable fonts included; empty for other files.
+    pub fn query_file(path: &str) -> Option<FontSet> {
+        let path = CString::new(path).ok()?;
+        // SAFETY: a new set we own, filled by fontconfig from the file.
+        unsafe {
+            let set = NonNull::new(FcFontSetCreate())?;
+            let mut count: c_int = 0;
+            FcFreeTypeQueryAll(path.as_ptr(), u32::MAX, std::ptr::null_mut(), &mut count, set.as_ptr());
+            Some(FontSet(set))
+        }
+    }
+
+    /// The fonts of a freshly loaded configuration that match the pattern,
+    /// with only these objects: the font directories are read anew.
+    pub fn list_fresh(pattern: &mut Pattern, objects: &[&CStr]) -> Option<FontSet> {
+        // SAFETY: a configuration of our own, destroyed after the listing,
+        // which the returned set does not borrow from.
+        unsafe {
+            let config = FcInitLoadConfigAndFonts();
+            if config.is_null() {
+                return None;
+            }
+            let fonts = pattern.font_list_in(config, objects);
+            FcConfigDestroy(config);
+            fonts
+        }
+    }
+
     pub fn patterns(&self) -> impl Iterator<Item = PatternRef<'_>> {
         // SAFETY: the set's array holds `nfont` patterns for the set's life.
         let set = unsafe { self.0.as_ref() };
@@ -282,5 +393,72 @@ impl Drop for FontSet {
     fn drop(&mut self) {
         // SAFETY: the set is ours.
         unsafe { FcFontSetDestroy(self.0.as_ptr()) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+    use std::process::Command;
+
+    use super::*;
+
+    // The names, constants and the font set's layout above against the
+    // system's fontconfig header: a C program prints the header's own
+    // values. Without the header (no libfontconfig-dev) the check is
+    // skipped; with it, a program that does not build fails it.
+    #[test]
+    fn bindings_match_the_header() {
+        if !Path::new("/usr/include/fontconfig/fontconfig.h").exists() {
+            eprintln!("fontconfig's header is not installed; bindings not checked");
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("danphe-fc-check-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let source = dir.join("check.c");
+        std::fs::write(
+            &source,
+            r#"
+#include <stddef.h>
+#include <stdio.h>
+#include <fontconfig/fontconfig.h>
+int main(void)
+{
+    printf("%s %s %s %s %s %s %s %s %s %s\n", FC_FAMILY, FC_FAMILYLANG, FC_STYLE, FC_STYLELANG, FC_FILE, FC_INDEX,
+           FC_FONTFORMAT, FC_POSTSCRIPT_NAME, FC_FONTVERSION, FC_CHARSET);
+    printf("%s %s %s %s %s\n", FC_WEIGHT, FC_SLANT, FC_SPACING, FC_VARIABLE, FC_LANG);
+    printf("%d %u %d %d %d %d %d\n", FC_CHARSET_MAP_SIZE, (unsigned)FC_CHARSET_DONE, FC_WEIGHT_REGULAR,
+           FC_SLANT_ROMAN, FC_MONO, (int)FcResultMatch, (int)FcMatchPattern);
+    printf("%zu %zu %zu\n", offsetof(FcFontSet, nfont), offsetof(FcFontSet, sfont), offsetof(FcFontSet, fonts));
+    return 0;
+}
+"#,
+        )
+        .unwrap();
+        let program = dir.join("check");
+        let built = Command::new("cc").arg(&source).arg("-o").arg(&program).status().expect("a C compiler");
+        assert!(built.success(), "the fontconfig check does not build");
+        let output = Command::new(&program).output().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        let printed = String::from_utf8(output.stdout).unwrap();
+        let name = |value: &CStr| value.to_str().unwrap().to_owned();
+        let expected = format!(
+            "{}\n{}\n{} {} {} {} {} {} {}\n{} {} {}\n",
+            [FAMILY, FAMILY_LANG, STYLE, STYLE_LANG, FILE, INDEX, FONT_FORMAT, POSTSCRIPT_NAME, FONT_VERSION, CHARSET]
+                .map(name)
+                .join(" "),
+            [WEIGHT, SLANT, SPACING, VARIABLE, LANG].map(name).join(" "),
+            CHARSET_MAP_SIZE,
+            CHARSET_DONE,
+            WEIGHT_REGULAR,
+            SLANT_ROMAN,
+            MONO,
+            RESULT_MATCH,
+            MATCH_PATTERN,
+            std::mem::offset_of!(RawFontSet, nfont),
+            std::mem::offset_of!(RawFontSet, sfont),
+            std::mem::offset_of!(RawFontSet, fonts),
+        );
+        assert_eq!(printed, expected);
     }
 }
