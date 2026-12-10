@@ -360,13 +360,20 @@ impl Subsurface {
         let queue_qh = queue.handle();
 
         let egl = egl::Instance::new(egl::Static);
-        let display = gpu.egl_display();
-        let config = gpu.egl_config();
-        let context = match egl.create_context(display, config, None, &[egl::CONTEXT_MAJOR_VERSION, 3, egl::NONE]) {
-            Ok(ctx) => Some(ctx),
-            Err(_) => {
-                eprintln!("danphe-kit: cannot create a GLES 3 context for a subsurface");
-                None
+        let (display, config, context) = match gpu.egl_display_and_config() {
+            Ok((display, config)) => {
+                let context = match egl.create_context(display, config, None, &[egl::CONTEXT_MAJOR_VERSION, 3, egl::NONE]) {
+                    Ok(ctx) => Some(ctx),
+                    Err(_) => {
+                        eprintln!("danphe-kit: cannot create a GLES 3 context for a subsurface");
+                        None
+                    }
+                };
+                (Some(display), Some(config), context)
+            }
+            Err(err) => {
+                eprintln!("danphe-kit: {err}");
+                (None, None, None)
             }
         };
 
@@ -379,21 +386,24 @@ impl Subsurface {
             viewport,
             parent_surface: Some(parent_surface),
         };
-        *shared.drawing.lock().unwrap() = Some(EglHandles {
-            egl,
-            display,
-            config,
-            context,
-            egl_window: None,
-            egl_surface: None,
-            swap_interval_set: false,
-            egl_size: Size::default(),
-            frame_size: Size::default(),
-            frame_logical: SizeF::default(),
-            frame_serial: 0,
-            committed_logical: SizeF::default(),
-            committed_opaque: false,
-        });
+        *shared.drawing.lock().unwrap() = match (display, config) {
+            (Some(display), Some(config)) => Some(EglHandles {
+                egl,
+                display,
+                config,
+                context,
+                egl_window: None,
+                egl_surface: None,
+                swap_interval_set: false,
+                egl_size: Size::default(),
+                frame_size: Size::default(),
+                frame_logical: SizeF::default(),
+                frame_serial: 0,
+                committed_logical: SizeF::default(),
+                committed_opaque: false,
+            }),
+            _ => None,
+        };
         *shared.queue.lock().unwrap() = Some(DrawingQueue {
             queue,
             qh: queue_qh,

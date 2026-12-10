@@ -83,7 +83,7 @@ impl Application {
         }
         let event_loop = EventLoop::new().map_err(|e| format!("no event loop: {e}"))?;
         let connection = Connection::connect(&event_loop)?;
-        let gpu = Gpu::new(&connection)?;
+        let gpu = Gpu::new_in_background(&connection);
         let inner = Rc::new(Inner {
             platform: Platform::Wayland,
             gpu: Some(Rc::new(gpu)),
