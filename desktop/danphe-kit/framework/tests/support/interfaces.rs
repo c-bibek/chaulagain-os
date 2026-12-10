@@ -78,3 +78,16 @@ impl StandIn {
         }
     }
 }
+
+impl StandIn {
+    /// Declares org.freedesktop.DBus.Properties, for a stand-in that reads
+    /// its properties out in a way of its own.
+    pub fn declare_properties(&self) {
+        let mut types = InterfaceTypes::default();
+        types.methods.insert("Get".into(), ("ss".into(), "v".into()));
+        types.methods.insert("GetAll".into(), ("s".into(), "a{sv}".into()));
+        types.methods.insert("Set".into(), ("ssv".into(), String::new()));
+        types.signals.insert("PropertiesChanged".into(), "sa{sv}as".into());
+        self.declare("org.freedesktop.DBus.Properties", types);
+    }
+}

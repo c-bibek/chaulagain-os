@@ -569,7 +569,11 @@ impl StandIn {
                 types: &inner.types,
                 sender: call.sender.clone(),
             };
+            let overridden = interface == "org.freedesktop.DBus.Properties" && handler.is_some();
             let answer = match (interface.as_str(), member.as_str()) {
+                // A stand-in of its own for reading properties, as one whose
+                // objects go away once read.
+                ("org.freedesktop.DBus.Properties", _) if overridden => (handler.clone().unwrap().1)(&mut context, &call),
                 ("org.freedesktop.DBus.Properties", "Get") => properties_get(&mut context, &call),
                 ("org.freedesktop.DBus.Properties", "GetAll") => properties_get_all(&mut context, &call),
                 ("org.freedesktop.DBus.Properties", "Set") => properties_set(&mut context, &call, setter),
@@ -617,7 +621,7 @@ impl From<Result<Arguments, Refusal>> for Answer {
     }
 }
 
-fn properties_get(context: &mut Context<'_>, call: &Call) -> Answer {
+pub fn properties_get(context: &mut Context<'_>, call: &Call) -> Answer {
     if call.signature != "ss" {
         return Answer::Error(Refusal::new("org.freedesktop.DBus.Error.InvalidArgs", "Get takes (ss)"));
     }
@@ -634,7 +638,7 @@ fn properties_get(context: &mut Context<'_>, call: &Call) -> Answer {
     }
 }
 
-fn properties_get_all(context: &mut Context<'_>, call: &Call) -> Answer {
+pub fn properties_get_all(context: &mut Context<'_>, call: &Call) -> Answer {
     if call.signature != "s" {
         return Answer::Error(Refusal::new("org.freedesktop.DBus.Error.InvalidArgs", "GetAll takes (s)"));
     }
