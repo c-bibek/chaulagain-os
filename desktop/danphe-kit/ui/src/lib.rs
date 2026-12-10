@@ -74,6 +74,13 @@ pub mod image;
 pub mod image_decoder;
 pub mod image_formats;
 pub mod raster_image;
+pub mod animated_image;
+pub mod image_info;
+pub mod bitmap_painter;
+pub mod thumbnail_cache;
+pub mod masked_layer;
+pub mod image_view;
+pub mod zoomable_image_view;
 // Text, fonts and blur effects.
 pub mod blurred_copy;
 pub mod fast_blur;

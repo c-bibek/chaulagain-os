@@ -19,6 +19,7 @@ pub(crate) mod jxl;
 pub(crate) mod skcms;
 pub(crate) mod tiff;
 pub(crate) mod webp;
+pub(crate) mod zlib;
 
 /// A shared library's functions, looked up once by the library's SONAME:
 /// `Name::get()` is none when the library or one of the functions is
@@ -196,6 +197,14 @@ mod tests {
         c!("JXL_PRIMARIES_SRGB", jxl::JXL_PRIMARIES_SRGB);
         c!("JXL_TRANSFER_FUNCTION_SRGB", jxl::JXL_TRANSFER_FUNCTION_SRGB);
         c!("JXL_RENDERING_INTENT_PERCEPTUAL", jxl::JXL_RENDERING_INTENT_PERCEPTUAL);
+
+        s!("z_stream", zlib::z_stream);
+        o!("z_stream", zlib::z_stream, next_in, avail_in, total_in, next_out, avail_out, total_out, msg, state, opaque, data_type, adler);
+        c!("Z_OK", zlib::Z_OK);
+        c!("Z_STREAM_END", zlib::Z_STREAM_END);
+        c!("Z_SYNC_FLUSH", zlib::Z_SYNC_FLUSH);
+        c!("Z_FINISH", zlib::Z_FINISH);
+        c!("MAX_WBITS", zlib::MAX_WBITS);
         text
     }
 
@@ -294,7 +303,7 @@ mod tests {
     #[test]
     fn codec_declarations_match_the_headers_installed() {
         let flags = Command::new("pkg-config")
-            .args(["--cflags", "libwebp", "libwebpdemux", "libtiff-4", "libheif", "libjxl", "libjxl_threads"])
+            .args(["--cflags", "libwebp", "libwebpdemux", "libtiff-4", "libheif", "libjxl", "libjxl_threads", "zlib"])
             .output();
         let Some(flags) = flags.ok().filter(|output| output.status.success()) else {
             eprintln!("skipped: no pkg-config or development packages");
@@ -340,6 +349,7 @@ mod tests {
             ("libheif.so", heif::Heif::SONAME),
             ("libjxl.so", jxl::Jxl::SONAME),
             ("libjxl_threads.so", jxl::JxlThreads::SONAME),
+            ("libz.so", zlib::Zlib::SONAME),
         ] {
             let Ok(target) = std::fs::canonicalize(directory.join(link)) else {
                 eprintln!("skipped {link}: no development package");

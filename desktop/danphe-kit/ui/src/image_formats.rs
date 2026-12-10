@@ -695,6 +695,48 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn draws_icns_plates_as_large_as_theme_plates() {
+        use crate::bitmap::{Bitmap, Format};
+        use crate::geometry::{Color, SizeF};
+        use crate::image_view::tests::{Folder, Grab};
+
+        let _event_loop = danphe_base::event_loop::EventLoop::new().unwrap();
+        // An application icon's plate: 824 of a 1024 canvas.
+        let mut picture = Bitmap::new(1024, 1024, Format::Argb32Premultiplied);
+        for y in 100..924 {
+            for x in 100..924 {
+                picture.set_pixel(x, y, RED);
+            }
+        }
+        let png = picture.encode_png().expect("a PNG");
+        let folder = Folder::new("icns-plate");
+        let path = folder.path("plate.icns");
+        std::fs::write(&path, icns(&icns_member(b"ic10", &png))).unwrap();
+        let window = crate::window::Window::new();
+        window.resize(SizeF::new(64.0, 64.0));
+        window.set_background_color(Some(Color::WHITE.into()));
+        window.set_content_view(crate::icon::ThemeIcon::new(&path, 64.0));
+        window.show();
+        let image = Grab::of(&window);
+        assert_eq!(image.width(), 64);
+        // The theme's plates are 56 of 64, 4 in from every edge.
+        let (mut row, mut left, mut column, mut top) = (0.0, 0.0, 0.0, 0.0);
+        for i in 0..64 {
+            let across = 1.0 - f64::from(image.pixel(i, 32).g) / 255.0;
+            let down = 1.0 - f64::from(image.pixel(32, i).g) / 255.0;
+            row += across;
+            column += down;
+            if i < 32 {
+                left += across;
+                top += down;
+            }
+        }
+        for (value, expected) in [(row, 56.0), (column, 56.0), (left, 28.0), (top, 28.0)] {
+            assert!((value - expected).abs() <= 0.5, "{value} for {expected}");
+        }
+    }
+
+    #[test]
     fn xbm_hex_values_read_as_strtoul_does() {
         assert_eq!(strtoul_hex(b"ff, "), (0xff, 2));
         assert_eq!(strtoul_hex(b" 1f}"), (0x1f, 3));
