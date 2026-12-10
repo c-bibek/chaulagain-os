@@ -221,7 +221,12 @@ fn the_region_is_stored_and_published() {
         .into_iter()
         .filter(|locale| !danphe_core_common::language::is_available(locale.as_bytes()))
         .collect();
-    assert_eq!(expected.last().map(String::as_str), Some("kl_GL.UTF-8"));
+    // A system with every locale built (locales-all) has nothing to generate.
+    if danphe_core_common::language::is_available(b"kl_GL.UTF-8") {
+        eprintln!("kl_GL.UTF-8 is already available here; only checking that nothing it has is generated again");
+    } else {
+        assert_eq!(expected.last().map(String::as_str), Some("kl_GL.UTF-8"));
+    }
     assert_eq!(*requested.borrow(), expected);
 }
 
