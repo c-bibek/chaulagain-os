@@ -23,6 +23,7 @@ static USER_DATA: Mutex<String> = Mutex::new(String::new());
 /// restores the default.
 pub fn set_user_data_directory(path: &str) {
     *USER_DATA.lock().unwrap_or_else(|e| e.into_inner()) = path.to_owned();
+    *DATABASE.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
 /// ~/.local/share, where the user's MIME types and thumbnailers are.

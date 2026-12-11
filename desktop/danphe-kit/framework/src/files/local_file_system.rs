@@ -16,7 +16,7 @@ use super::file_enumerator::FileEnumerator;
 use super::file_item::{FileItemList, is_mount_root as statx_mount_root, statx};
 use super::operation_context::{ConflictPolicy, OperationContext};
 use super::path_utils::{absolute_path_of, canonical_path, clean_path, concat, file_name_of, joined, lstat, os, stat};
-use super::posix::{Fd, Parent, check, children, fstat, fstatat, is_dir, is_lnk, is_reg, native, openat};
+use super::posix::{Parent, check, children, fstat, fstatat, is_dir, is_lnk, is_reg, native, openat};
 use super::url::Url;
 
 pub(crate) const RENAME_NOREPLACE: u32 = 1;
@@ -873,6 +873,6 @@ impl LocalFileSystem {
         let folder = bytes_of(&folder);
         let Ok(c) = native(folder) else { return false };
         // SAFETY: a terminated path.
-        unsafe { libc::access(c.as_ptr(), libc::W_OK | libc::X_OK) == 0 } || applications_folder::needs_helper(folder)
+        (unsafe { libc::access(c.as_ptr(), libc::W_OK | libc::X_OK) == 0 }) || applications_folder::needs_helper(folder)
     }
 }

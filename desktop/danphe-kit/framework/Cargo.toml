@@ -11,7 +11,7 @@ publish = false
 # One feature per client, as each was a library of its own; a program takes
 # the ones it shows. Sound needs PipeWire's library to link.
 [features]
-default = ["accounts", "appearance", "audio", "bluez", "display", "fprint", "networkmanager", "packagekit", "powerprofiles", "timedate", "upower"]
+default = ["accounts", "appearance", "files", "fprint", "packagekit", "powerprofiles", "thumbnails", "timedate", "upower"]
 accounts = []
 appearance = []
 audio = []
@@ -26,9 +26,14 @@ upower = []
 # Files: listing, operations, the trash and volumes; the Applications
 # folder takes applications out through PackageKit.
 files = ["packagekit"]
+# Thumbnails: freedesktop thumbnail cache and external thumbnailers.
+thumbnails = ["files", "dep:danphe-ui"]
+# PDF: document reading and rendering via PDFium.
+pdf = []
 
 [dependencies]
 danphe-base = { path = "../base" }
+danphe-ui = { path = "../ui", optional = true }
 libc = "0.2"
 # D-Bus, as the rest of the kit talks it; async-io runs zbus's futures.
 zbus = "5"

@@ -62,7 +62,7 @@ impl Volume {
 /// Interfaces to their properties.
 pub type Interfaces = BTreeMap<String, VariantMap>;
 /// Object paths to their interfaces, as GetManagedObjects answers.
-pub type Objects = BTreeMap<OwnedObjectPath, Interfaces>;
+pub type Objects = HashMap<OwnedObjectPath, Interfaces>;
 
 fn decode_path(bytes: &[u8]) -> String {
     let bytes = bytes.strip_suffix(b"\0").unwrap_or(bytes);

@@ -3,8 +3,11 @@
 # theirs. From busctl introspect on the test laptop (Debian 13: NetworkManager
 # 1.52.1, BlueZ 5.82, UPower 1.90.9, accountsservice 23.13.9,
 # power-profiles-daemon 0.30, PackageKit 1.3.1, systemd 257, and Danphe's own
-# services); fprintd 1.94.5's interface files (file); and, for interfaces no
-# object on the laptop showed, the services' documentation (documented).
+# services); fprintd 1.94.5's interface files (file); libudisks2-dev
+# 2.10.1-12.1+deb13u2's GDBusInterfaceInfo (libudisks2-dev);
+# desktop/danphe-core/applicationsfolder/src/service.rs (service); and, for
+# interfaces no object on the laptop showed, the services' documentation
+# (documented).
 interface net.hadess.PowerProfiles system
   method HoldProfile sss u
   method ReleaseProfile u -
@@ -821,3 +824,97 @@ interface org.freedesktop.timedate1 system
   property RTCTimeUSec t read
   property TimeUSec t read
   property Timezone s read
+interface org.danphe.ApplicationsFolder system
+  method discard s -
+  method prepare - s
+  method publish ssb s
+  method release s s
+interface org.freedesktop.UDisks2.Block system
+  method AddConfigurationItem (sa{sv})a{sv} -
+  method RemoveConfigurationItem (sa{sv})a{sv} -
+  method UpdateConfigurationItem (sa{sv})(sa{sv})a{sv} -
+  method GetSecretConfiguration a{sv} a(sa{sv})
+  method Format sa{sv} -
+  method OpenForBackup a{sv} h
+  method OpenForRestore a{sv} h
+  method OpenForBenchmark a{sv} h
+  method OpenDevice sa{sv} h
+  method Rescan a{sv} -
+  property Device ay read
+  property PreferredDevice ay read
+  property Symlinks aay read
+  property DeviceNumber t read
+  property Id s read
+  property Size t read
+  property ReadOnly b read
+  property Drive o read
+  property MDRaid o read
+  property MDRaidMember o read
+  property IdUsage s read
+  property IdType s read
+  property IdVersion s read
+  property IdLabel s read
+  property IdUUID s read
+  property Configuration a(sa{sv}) read
+  property CryptoBackingDevice o read
+  property HintPartitionable b read
+  property HintSystem b read
+  property HintIgnore b read
+  property HintAuto b read
+  property HintName s read
+  property HintIconName s read
+  property HintSymbolicIconName s read
+  property UserspaceMountOptions as read
+interface org.freedesktop.UDisks2.Drive system
+  method Eject a{sv} -
+  method SetConfiguration a{sv}a{sv} -
+  method PowerOff a{sv} -
+  property Vendor s read
+  property Model s read
+  property Revision s read
+  property Serial s read
+  property WWN s read
+  property Id s read
+  property Configuration a{sv} read
+  property Media s read
+  property MediaCompatibility as read
+  property MediaRemovable b read
+  property MediaAvailable b read
+  property MediaChangeDetected b read
+  property Size t read
+  property TimeDetected t read
+  property TimeMediaDetected t read
+  property Optical b read
+  property OpticalBlank b read
+  property OpticalNumTracks u read
+  property OpticalNumAudioTracks u read
+  property OpticalNumDataTracks u read
+  property OpticalNumSessions u read
+  property RotationRate i read
+  property ConnectionBus s read
+  property Seat s read
+  property Removable b read
+  property Ejectable b read
+  property SortKey s read
+  property CanPowerOff b read
+  property SiblingId s read
+interface org.freedesktop.UDisks2.Encrypted system
+  method Unlock sa{sv} o
+  method Lock a{sv} -
+  method ChangePassphrase ssa{sv} -
+  method Resize ta{sv} -
+  property ChildConfiguration a(sa{sv}) read
+  property HintEncryptionType s read
+  property MetadataSize t read
+  property CleartextDevice o read
+interface org.freedesktop.UDisks2.Filesystem system
+  method SetLabel sa{sv} -
+  method SetUUID sa{sv} -
+  method Mount a{sv} s
+  method Unmount a{sv} -
+  method Resize ta{sv} -
+  method Check a{sv} b
+  method Repair a{sv} b
+  method TakeOwnership a{sv} -
+  property MountPoints aay read
+  property Size t read

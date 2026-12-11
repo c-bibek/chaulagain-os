@@ -432,7 +432,8 @@ pub(crate) fn parse_iso_date(text: &[u8]) -> Option<i64> {
             return None;
         }
         // SAFETY: as above.
-        unsafe { libc::timegm(&mut fields) } - i64::from(sign * (offset_hours * 3600 + offset_minutes * 60))
+        let utc = unsafe { libc::timegm(&mut fields) };
+        utc - i64::from(sign * (offset_hours * 3600 + offset_minutes * 60))
     } else {
         return None;
     };

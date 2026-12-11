@@ -112,6 +112,6 @@ pub fn release(name: &[u8]) -> Result<Vec<u8>> {
 }
 
 pub fn discard(staging: &[u8]) -> Result<()> {
-    call("discard", staging, &(text(staging, staging)?,))?;
+    let _ = call("discard", staging, &(text(staging, staging)?,))?;
     Ok(())
 }

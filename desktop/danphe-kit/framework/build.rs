@@ -58,5 +58,6 @@ fn main() {
             println!("cargo:rustc-link-search=native={directory}");
         }
         println!("cargo:rustc-link-lib=pdfium");
+        println!("cargo:rustc-link-lib=fontconfig");
     }
 }

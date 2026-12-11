@@ -25,6 +25,8 @@ mod packaged_applications;
 mod path_utils;
 mod posix;
 mod task;
+#[cfg(feature = "thumbnails")]
+pub mod thumbnails;
 mod trash;
 mod trash_directory;
 mod url;
@@ -47,6 +49,8 @@ pub use task::{
     DropAction, Operation, Task, TaskController, TaskProgress, TaskRequest, TaskResult, TaskState, copy_to, del,
     drop_urls, empty_trash, mkdir, move_to, paste, restore_from_trash, trash,
 };
+#[cfg(feature = "thumbnails")]
+pub use thumbnails::{Thumbnail, ThumbnailCache};
 pub use url::{Url, up_url};
 pub use volume_manager::{Interfaces, Objects, Volume, VolumeManager};
 
@@ -67,5 +71,7 @@ pub mod internal {
         TrashDirectory, WatchEntries, home_trash_root, set_home_trash_root, set_mount_table, trash_directories,
         trash_directories_and_mount_points, trash_watches, volume_takes_trash,
     };
+    #[cfg(feature = "thumbnails")]
+    pub use super::thumbnails::{md5_hex, set_thumbnail_cache_root};
     pub use super::user_paths::runtime_directory;
 }
