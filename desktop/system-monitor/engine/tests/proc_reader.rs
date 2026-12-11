@@ -116,6 +116,7 @@ fn sampling_and_pid_reuse() {
     assert!(write_file(&format!("{proc}/stat"), "cpu 100 0 50 850 0 0 0 0\ncpu0 100 0 50 850 0 0 0 0\n"));
     assert!(write_file(&format!("{proc}/meminfo"), "MemTotal: 1000 kB\nMemAvailable: 600 kB\n"));
     assert!(write_file(&format!("{proc}/123/stat"), process_stat(123, "sample", 20, 1000, 0)));
+    assert!(write_file(&format!("{proc}/123/status"), format!("Uid:\t{0}\t{0}\t{0}\t{0}\n", uid())));
     symlink("/usr/bin/fixture-tool (deleted)", format!("{proc}/123/exe")).unwrap();
     let mut reader = ProcReader::new(&proc, &sys);
     let first = reader.sample();
@@ -259,11 +260,14 @@ fn sampled_scopes_and_pss() {
     assert!(write_file(&format!("{proc}/stat"), "cpu 100 0 50 850 0 0 0 0\n"));
     assert!(write_file(&format!("{proc}/meminfo"), "MemTotal: 1000 kB\nMemAvailable: 600 kB\n"));
     assert!(write_file(&format!("{proc}/100/stat"), process_stat(100, "viewer", 0, 1000, 0)));
+    assert!(write_file(&format!("{proc}/100/status"), format!("Uid:\t{0}\t{0}\t{0}\t{0}\n", uid())));
     assert!(write_file(&format!("{proc}/100/cgroup"), "0::/user.slice/user-1000.slice/session-2.scope\n"));
     assert!(write_file(&format!("{proc}/100/smaps_rollup"), "Pss: 300 kB\n"));
     assert!(write_file(&format!("{proc}/200/stat"), process_stat(200, "tool", 0, 1000, 0)));
+    assert!(write_file(&format!("{proc}/200/status"), format!("Uid:\t{0}\t{0}\t{0}\t{0}\n", uid())));
     assert!(write_file(&format!("{proc}/200/smaps_rollup"), "Pss: 50 kB\n"));
     assert!(write_file(&format!("{proc}/400/stat"), process_stat(400, "locked", 0, 1000, 0)));
+    assert!(write_file(&format!("{proc}/400/status"), format!("Uid:\t{0}\t{0}\t{0}\t{0}\n", uid())));
     let mut reader = ProcReader::new(&proc, &format!("{}/sys", path_of(&directory)));
     let mut snapshot = reader.sample();
     assert_eq!(snapshot.processes.len(), 3);
@@ -293,6 +297,7 @@ fn sampled_scopes_and_pss() {
     assert!(write_file(&format!("{proc}/100/smaps_rollup"), "Pss: 400 kB\n"));
     let child = process_stat(300, "helper", 0, 1100, 0).replacen(" S 42 ", " S 200 ", 1);
     assert!(write_file(&format!("{proc}/300/stat"), child));
+    assert!(write_file(&format!("{proc}/300/status"), format!("Uid:\t{0}\t{0}\t{0}\t{0}\n", uid())));
     assert!(write_file(&format!("{proc}/300/smaps_rollup"), "Pss: 20 kB\n"));
     snapshot = reader.sample();
     assert_eq!(snapshot.processes.len(), 4);

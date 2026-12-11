@@ -23,6 +23,9 @@ libc = "0.2"
 # The single instance and its activateWindow method on the session bus.
 zbus = "5"
 
+[dev-dependencies]
+zbus = { version = "5", features = ["p2p"] }
+
 [profile.release]
 lto = true
 codegen-units = 1
