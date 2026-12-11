@@ -2,18 +2,30 @@ Source: danphe-system-monitor
 Section: utils
 Priority: optional
 Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
-Build-Depends: cmake,
+Build-Depends: cargo,
+               danphe-kit-skia,
                debhelper-compat (= 13),
-               danphe-toolkit,
+               gettext,
+               libegl-dev,
+               libexpat1-dev,
+               libfontconfig-dev,
+               libfreetype-dev,
+               libgles-dev,
+               libharfbuzz-dev,
                libicu-dev,
-               pkg-config
+               libjpeg-dev,
+               libpng-dev,
+               libwayland-dev,
+               libxkbcommon-dev,
+               pkgconf,
+               rustc,
+               zlib1g-dev
 Standards-Version: 4.7.2
 Homepage: https://github.com/c-bibek/chaulagain-os
 
 Package: danphe-system-monitor
 Architecture: any
-Depends: danphe-toolkit,
-         ${misc:Depends},
+Depends: ${misc:Depends},
          ${shlibs:Depends}
 Description: CPU, memory, disk and network usage
  Shows CPU, memory, disk, network and graphics usage, and lists the running

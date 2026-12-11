@@ -1,11 +1,31 @@
 #!/usr/bin/make -f
 
+# Skia comes prebuilt from danphe-kit-skia.
+include /usr/share/danphe-kit/rust.mk
+
+# Cargo fetches the crates (pinned by system-monitor/Cargo.lock) into a
+# folder of its own.
+export CARGO_HOME = $(CURDIR)/debian/cargo-home
+export CARGO_TARGET_DIR = $(CURDIR)/target
+
 %:
 	dh $@
 
-# The tests need a Wayland compositor and a session bus; they run in
-# development builds, not in the package build.
 override_dh_auto_configure:
-	dh_auto_configure -- -DBUILD_TESTING=OFF
 
+override_dh_auto_build:
+	cd system-monitor && cargo build --release --locked
+	$(call danphe_check_skia,$(CARGO_TARGET_DIR))
+
+# The tests of the readers, the monitor and the window, against recorded
+# /proc and /sys snapshots.
 override_dh_auto_test:
+	cd system-monitor && cargo test --release --locked --workspace
+
+override_dh_auto_install:
+	install -D -m 755 target/release/danphe-system-monitor debian/danphe-system-monitor/usr/bin/danphe-system-monitor
+	bash danphe-kit/scripts/install-translations.sh danphe-system-monitor system-monitor debian/danphe-system-monitor \
+		system-monitor/danphe-system-monitor.desktop
+
+override_dh_auto_clean:
+	rm -rf target debian/cargo-home
