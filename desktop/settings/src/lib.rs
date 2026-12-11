@@ -7,3 +7,5 @@ pub mod history;
 pub mod metrics;
 pub mod options;
 pub mod pagelist;
+pub mod widgets;
+
