@@ -543,3 +543,9 @@ impl FolderContents {
         ThreadPool::global().post(move || drop(old));
     }
 }
+
+impl Drop for FolderContents {
+    fn drop(&mut self) {
+        self.cancel_preparation();
+    }
+}

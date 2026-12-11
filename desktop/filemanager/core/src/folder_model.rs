@@ -7,7 +7,6 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::CString;
-use std::os::unix::ffi::OsStrExt;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::time::Duration;
@@ -2166,7 +2165,7 @@ impl FolderModel {
     }
 
     /// `action` is a drop action; x and y where it landed in the view, for the desktop.
-    pub fn drop(&self, urls: &[String], row: i32, action: u32, x: i32, y: i32) {
+    pub fn drop_urls(&self, urls: &[String], row: i32, action: u32, x: i32, y: i32) {
         // Whatever cell the view set for this drop is used up, whether it is used or not.
         let cell = self.new_document_cell.get();
         self.new_document_x.set(-1);
@@ -2407,13 +2406,5 @@ impl FolderModel {
     /// The path of a file as the lister saw it, for tools.
     pub fn local_path_of_url(url: &str) -> String {
         local_path_of(url)
-    }
-}
-
-impl Drop for FolderModel {
-    fn drop(&mut self) {
-        // The listing and its worker stop with the model.
-        self.contents.cancel_preparation();
-        let _ = OsStrExt::as_bytes(std::ffi::OsStr::new(""));
     }
 }
