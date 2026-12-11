@@ -4,6 +4,7 @@
 //! Danphe File Manager: the browser window, its views and the process around
 //! them. The models and file operations are in `danphe-filemanager-core`.
 
+pub mod busy_indicator;
 pub mod colors;
 pub mod frame_ticker;
 pub mod grab;

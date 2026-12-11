@@ -1176,6 +1176,11 @@ impl Menu {
         self.open(&window, placement, from_keyboard, true);
     }
 
+    /// Runs the handler that fills the menu before it opens, as opening does.
+    pub fn about_to_show(&self) {
+        self.run_about_to_show();
+    }
+
     pub(crate) fn run_about_to_show(&self) {
         let handler = self.0.about_to_show.borrow().clone();
         if let Some(handler) = handler {

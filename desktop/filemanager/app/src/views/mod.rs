@@ -5,8 +5,10 @@
 //! and what they share.
 
 pub mod completion_popup;
+pub mod folder_menu;
 pub mod folder_page;
 pub mod folder_view;
+pub mod folder_window;
 pub mod grid_view;
 pub mod icon_grid;
 pub mod list_view;
