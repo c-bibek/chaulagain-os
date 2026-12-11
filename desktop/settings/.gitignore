@@ -11,3 +11,5 @@ CMakeLists.txt.user*
 # Editor files
 .vscode/
 *~
+/target
+
