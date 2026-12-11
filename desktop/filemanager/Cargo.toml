@@ -3,4 +3,4 @@
 
 [workspace]
 resolver = "3"
-members = ["core", "compare"]
+members = ["core", "compare", "app"]
