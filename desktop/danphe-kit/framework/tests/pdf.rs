@@ -122,7 +122,7 @@ fn text_has_its_characters_and_boxes() {
     let matches = doc.find(0, "danphe", false);
     assert_eq!(matches.len(), 1);
     assert_eq!(matches[0].first, 6);
-    assert_eq!(matches[0].count, 8);
+    assert_eq!(matches[0].count, 6);
     assert_eq!(matches[0].rects.len(), 1);
     assert!(matches[0].rects[0].left() > h.right());
     assert!(doc.find(0, "danphe", true).is_empty());
@@ -288,4 +288,99 @@ fn calls_from_several_threads_take_turns() {
     }
     let rendered: i32 = handles.into_iter().map(|h| h.join().unwrap()).sum();
     assert_eq!(rendered, 40);
+}
+
+#[test]
+fn pdfium_header_abi_matches() {
+    let include_dir = std::env::var("PDFIUM_INCLUDE_DIR")
+        .ok()
+        .map(PathBuf::from)
+        .filter(|p| p.join("fpdfview.h").is_file());
+    let Some(include_dir) = include_dir else {
+        eprintln!("skipping pdfium_header_abi_matches: PDFIUM_INCLUDE_DIR not set");
+        return;
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("check.c");
+    let obj = dir.path().join("check.o");
+    let code = r#"
+#include <stddef.h>
+#include "fpdfview.h"
+#include "fpdf_doc.h"
+#include "fpdf_formfill.h"
+#include "fpdf_progressive.h"
+#include "fpdf_sysfontinfo.h"
+#include "fpdf_text.h"
+
+_Static_assert(sizeof(FS_RECTF) == 16, "FS_RECTF size");
+_Static_assert(offsetof(FS_RECTF, left) == 0, "FS_RECTF.left");
+_Static_assert(offsetof(FS_RECTF, top) == 4, "FS_RECTF.top");
+_Static_assert(offsetof(FS_RECTF, right) == 8, "FS_RECTF.right");
+_Static_assert(offsetof(FS_RECTF, bottom) == 12, "FS_RECTF.bottom");
+
+_Static_assert(sizeof(FS_SIZEF) == 8, "FS_SIZEF size");
+_Static_assert(offsetof(FS_SIZEF, width) == 0, "FS_SIZEF.width");
+_Static_assert(offsetof(FS_SIZEF, height) == 4, "FS_SIZEF.height");
+
+_Static_assert(sizeof(FPDF_LIBRARY_CONFIG) == 56, "FPDF_LIBRARY_CONFIG size");
+_Static_assert(offsetof(FPDF_LIBRARY_CONFIG, version) == 0, "version");
+_Static_assert(offsetof(FPDF_LIBRARY_CONFIG, m_pUserFontPaths) == 8, "m_pUserFontPaths");
+_Static_assert(offsetof(FPDF_LIBRARY_CONFIG, m_pIsolate) == 16, "m_pIsolate");
+_Static_assert(offsetof(FPDF_LIBRARY_CONFIG, m_v8EmbedderSlot) == 24, "m_v8EmbedderSlot");
+_Static_assert(offsetof(FPDF_LIBRARY_CONFIG, m_pPlatform) == 32, "m_pPlatform");
+_Static_assert(offsetof(FPDF_LIBRARY_CONFIG, m_RendererType) == 40, "m_RendererType");
+
+_Static_assert(sizeof(FPDF_FORMFILLINFO) == 280, "FPDF_FORMFILLINFO size");
+_Static_assert(offsetof(FPDF_FORMFILLINFO, version) == 0, "form.version");
+_Static_assert(offsetof(FPDF_FORMFILLINFO, xfa_disabled) == 136, "form.xfa_disabled");
+_Static_assert(offsetof(FPDF_FORMFILLINFO, FFI_DoURIActionWithKeyboardModifier) == 272, "form.last");
+
+_Static_assert(sizeof(IFSDK_PAUSE) == 24, "IFSDK_PAUSE size");
+_Static_assert(offsetof(IFSDK_PAUSE, version) == 0, "pause.version");
+_Static_assert(offsetof(IFSDK_PAUSE, NeedToPauseNow) == 8, "pause.NeedToPauseNow");
+_Static_assert(offsetof(IFSDK_PAUSE, user) == 16, "pause.user");
+
+_Static_assert(sizeof(FPDF_SYSFONTINFO) == 72, "FPDF_SYSFONTINFO size");
+_Static_assert(offsetof(FPDF_SYSFONTINFO, version) == 0, "sysfont.version");
+_Static_assert(offsetof(FPDF_SYSFONTINFO, Release) == 8, "sysfont.Release");
+_Static_assert(offsetof(FPDF_SYSFONTINFO, EnumFonts) == 16, "sysfont.EnumFonts");
+_Static_assert(offsetof(FPDF_SYSFONTINFO, MapFont) == 24, "sysfont.MapFont");
+_Static_assert(offsetof(FPDF_SYSFONTINFO, GetFont) == 32, "sysfont.GetFont");
+_Static_assert(offsetof(FPDF_SYSFONTINFO, GetFontData) == 40, "sysfont.GetFontData");
+_Static_assert(offsetof(FPDF_SYSFONTINFO, GetFaceName) == 48, "sysfont.GetFaceName");
+_Static_assert(offsetof(FPDF_SYSFONTINFO, GetFontCharset) == 56, "sysfont.GetFontCharset");
+_Static_assert(offsetof(FPDF_SYSFONTINFO, DeleteFont) == 64, "sysfont.DeleteFont");
+
+_Static_assert(FPDF_ERR_SUCCESS == 0, "FPDF_ERR_SUCCESS");
+_Static_assert(FPDF_ERR_PASSWORD == 4, "FPDF_ERR_PASSWORD");
+_Static_assert(FPDFBitmap_BGRA == 4, "FPDFBitmap_BGRA");
+_Static_assert(FPDF_ANNOT == 0x01, "FPDF_ANNOT");
+_Static_assert(FPDF_RENDER_READY == 0, "FPDF_RENDER_READY");
+_Static_assert(FPDF_RENDER_TOBECONTINUED == 1, "FPDF_RENDER_TOBECONTINUED");
+_Static_assert(FPDF_RENDER_DONE == 2, "FPDF_RENDER_DONE");
+_Static_assert(FPDF_MATCHCASE == 0x00000001, "FPDF_MATCHCASE");
+_Static_assert(PDFACTION_GOTO == 1, "PDFACTION_GOTO");
+_Static_assert(PDFACTION_URI == 3, "PDFACTION_URI");
+_Static_assert(FXFONT_ANSI_CHARSET == 0, "FXFONT_ANSI_CHARSET");
+_Static_assert(FXFONT_DEFAULT_CHARSET == 1, "FXFONT_DEFAULT_CHARSET");
+_Static_assert(FXFONT_SHIFTJIS_CHARSET == 128, "FXFONT_SHIFTJIS_CHARSET");
+_Static_assert(FXFONT_HANGEUL_CHARSET == 129, "FXFONT_HANGEUL_CHARSET");
+_Static_assert(FXFONT_GB2312_CHARSET == 134, "FXFONT_GB2312_CHARSET");
+_Static_assert(FXFONT_CHINESEBIG5_CHARSET == 136, "FXFONT_CHINESEBIG5_CHARSET");
+_Static_assert(FXFONT_FF_FIXEDPITCH == 1, "FXFONT_FF_FIXEDPITCH");
+_Static_assert(FXFONT_FF_ROMAN == 16, "FXFONT_FF_ROMAN");
+_Static_assert(FXFONT_FF_SCRIPT == 64, "FXFONT_FF_SCRIPT");
+"#;
+    fs::write(&src, code).unwrap();
+    let status = std::process::Command::new("cc")
+        .arg("-c")
+        .arg("-I")
+        .arg(&include_dir)
+        .arg(&src)
+        .arg("-o")
+        .arg(&obj)
+        .status()
+        .expect("invoke cc for PDFium header check");
+    assert!(status.success(), "PDFium header ABI check failed to compile");
 }

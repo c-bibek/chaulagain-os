@@ -9,6 +9,7 @@ include /usr/share/dpkg/architecture.mk
 
 export SKIA_BINARIES_URL = file:///usr/lib/$(DEB_HOST_MULTIARCH)/danphe-kit/skia/{tag}/skia-binaries-{key}.tar.gz
 export SKIA_USE_SYSTEM_LIBRARIES = 1
+export PDFIUM_LIB_DIR = /usr/lib/$(DEB_HOST_MULTIARCH)/danphe-kit/pdfium
 
 # Fails unless the build took the prebuilt Skia: when the bindings miss the
 # archive (other features, another version) they build Skia themselves.

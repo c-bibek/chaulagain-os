@@ -207,6 +207,11 @@ const _: () = {
     assert!(offset_of!(IFSDK_PAUSE, NeedToPauseNow) == 8);
     assert!(offset_of!(IFSDK_PAUSE, user) == 16);
 
+    assert!(size_of::<FPDF_FORMFILLINFO>() == 280);
+    assert!(offset_of!(FPDF_FORMFILLINFO, version) == 0);
+    assert!(offset_of!(FPDF_FORMFILLINFO, xfa_disabled) == 136);
+    assert!(offset_of!(FPDF_FORMFILLINFO, FFI_DoURIActionWithKeyboardModifier) == 272);
+
     assert!(size_of::<FPDF_SYSFONTINFO>() == 72);
     assert!(offset_of!(FPDF_SYSFONTINFO, version) == 0);
     assert!(offset_of!(FPDF_SYSFONTINFO, Release) == 8);

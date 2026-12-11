@@ -83,6 +83,17 @@ jobs:
       - name: Fetch PDFium
         run: desktop/danphe-framework/scripts/fetch-pdfium.sh
 
+      - name: Cache PDFium for the Rust kit
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            desktop/danphe-kit/third_party/pdfium
+            desktop/danphe-kit/third_party/pdfium-deps
+          key: pdfium-rust-${{ matrix.arch }}-${{ hashFiles('desktop/danphe-kit/scripts/fetch-pdfium.sh') }}
+
+      - name: Fetch PDFium for the Rust kit
+        run: desktop/danphe-kit/scripts/fetch-pdfium.sh
+
       - name: Build
         env:
           REBUILD: ${{ inputs.rebuild }}
