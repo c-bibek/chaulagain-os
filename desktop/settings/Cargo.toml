@@ -24,7 +24,9 @@ path = "src/main.rs"
 
 [dependencies]
 danphe-base = { path = "../danphe-kit/base" }
+danphe-framework = { path = "../danphe-kit/framework", default-features = false }
 danphe-ui = { path = "../danphe-kit/ui" }
+zbus = "5"
 
 [profile.release]
 lto = true

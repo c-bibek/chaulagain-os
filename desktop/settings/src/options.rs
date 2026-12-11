@@ -3,6 +3,8 @@
 
 //! The command line, and the options pages read from it.
 
+use std::cell::Cell;
+
 /// What the pages read: sample data in place of the real services.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Options {
@@ -10,6 +12,22 @@ pub struct Options {
     pub mock_battery: bool,
     /// With `mock_battery`: a second battery.
     pub mock_extra_battery: bool,
+}
+
+thread_local! {
+    static CURRENT_OPTIONS: Cell<Options> = const { Cell::new(Options {
+        mock_network: false,
+        mock_battery: false,
+        mock_extra_battery: false,
+    }) };
+}
+
+pub fn options() -> Options {
+    CURRENT_OPTIONS.with(Cell::get)
+}
+
+pub fn set_options(options: Options) {
+    CURRENT_OPTIONS.with(|current| current.set(options));
 }
 
 /// What the command line asks for.

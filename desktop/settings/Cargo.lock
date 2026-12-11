@@ -283,11 +283,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "danphe-framework"
+version = "1.0.0"
+dependencies = [
+ "async-channel",
+ "async-io",
+ "danphe-base",
+ "futures-lite",
+ "libc",
+ "serde",
+ "zbus",
+]
+
+[[package]]
 name = "danphe-settings"
 version = "1.0.0"
 dependencies = [
  "danphe-base",
+ "danphe-framework",
  "danphe-ui",
+ "zbus",
 ]
 
 [[package]]
