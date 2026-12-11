@@ -73,5 +73,5 @@ pub mod internal {
     };
     #[cfg(feature = "thumbnails")]
     pub use super::thumbnails::{md5_hex, set_thumbnail_cache_root};
-    pub use super::user_paths::runtime_directory;
+    pub use super::user_paths::{UserDirectory, runtime_directory, user_directory};
 }
