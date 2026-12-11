@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 Chaulagain OS
+# SPDX-License-Identifier: BSD-3-Clause
+
+[package]
+name = "danphe-filemanager-compare"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.85"
+license = "BSD-3-Clause"
+description = "The driver that prints what the file manager's models do, to compare with the C++ ones"
+publish = false
+
+[dependencies]
+danphe-base = { path = "../../danphe-kit/base" }
+danphe-framework = { path = "../../danphe-kit/framework" }
+danphe-ui = { path = "../../danphe-kit/ui" }
+danphe-filemanager-core = { path = "../core" }
+libc = "0.2"
+zbus = "5"

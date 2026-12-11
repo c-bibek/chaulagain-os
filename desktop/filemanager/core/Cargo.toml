@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Chaulagain OS
+# SPDX-License-Identifier: BSD-3-Clause
+
+[package]
+name = "danphe-filemanager-core"
+version = "1.0.0"
+edition = "2024"
+# Debian 13's compiler; the lock file keeps to crates that build with it.
+rust-version = "1.85"
+license = "BSD-3-Clause"
+description = "The file manager's models and operations: listing, sorting, selection, places and file operations"
+publish = false
+
+[dependencies]
+danphe-base = { path = "../../danphe-kit/base" }
+danphe-framework = { path = "../../danphe-kit/framework" }
+danphe-ui = { path = "../../danphe-kit/ui" }
+libc = "0.2"
+zbus = "5"
+
+[dev-dependencies]
+tempfile = "3"
