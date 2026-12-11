@@ -4,7 +4,8 @@
 # 1.52.1, BlueZ 5.82, UPower 1.90.9, accountsservice 23.13.9,
 # power-profiles-daemon 0.30, PackageKit 1.3.1, systemd 257, and Danphe's own
 # services); fprintd 1.94.5's interface files (file); and, for interfaces no
-# object on the laptop showed, the services' documentation (documented).
+# object on the laptop showed, the services' documentation (documented), or
+# for Danphe's own, the code that serves them (source).
 interface net.hadess.PowerProfiles system
   method HoldProfile sss u
   method ReleaseProfile u -
@@ -199,6 +200,8 @@ interface org.danphe.DisplayConfig1 user
   signal OperationFinished sbbusastt
   signal PreviewChanged sttt
   signal StateChanged tt
+interface org.danphe.SecretAgent source
+  method ConnectWireless sssb -
 interface org.danphe.Services.Appearance user
   method addWallpaperFolder s -
   method removeUserWallpaper s -

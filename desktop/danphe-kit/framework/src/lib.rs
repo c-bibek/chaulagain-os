@@ -7,7 +7,10 @@
 //! here, so their getters never wait on the bus.
 
 pub mod bus;
+#[cfg(test)]
+mod headers;
 mod i18n;
+pub mod timer;
 pub mod variant;
 
 #[cfg(feature = "accounts")]

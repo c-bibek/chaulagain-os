@@ -227,6 +227,10 @@ impl State {
         self.objects.get(path)?.get(interface)?.get(name).cloned()
     }
 
+    pub fn property_map(&self, path: &str, interface: &str) -> VariantMap {
+        self.objects.get(path).and_then(|object| object.get(interface)).cloned().unwrap_or_default()
+    }
+
     pub fn flag(&self, name: &str) -> bool {
         self.flags.get(name).copied().unwrap_or(false)
     }
@@ -569,11 +573,12 @@ impl StandIn {
                 types: &inner.types,
                 sender: call.sender.clone(),
             };
-            let overridden = interface == "org.freedesktop.DBus.Properties" && handler.is_some();
+            let overridden = (interface == "org.freedesktop.DBus.Properties" || interface == "org.freedesktop.DBus.ObjectManager")
+                && handler.is_some();
             let answer = match (interface.as_str(), member.as_str()) {
                 // A stand-in of its own for reading properties, as one whose
                 // objects go away once read.
-                ("org.freedesktop.DBus.Properties", _) if overridden => (handler.clone().unwrap().1)(&mut context, &call),
+                _ if overridden => (handler.clone().unwrap().1)(&mut context, &call),
                 ("org.freedesktop.DBus.Properties", "Get") => properties_get(&mut context, &call),
                 ("org.freedesktop.DBus.Properties", "GetAll") => properties_get_all(&mut context, &call),
                 ("org.freedesktop.DBus.Properties", "Set") => properties_set(&mut context, &call, setter),
@@ -692,7 +697,7 @@ fn properties_set(context: &mut Context<'_>, call: &Call, setter: Option<Setter>
     }
 }
 
-fn managed_objects(context: &mut Context<'_>, call: &Call, manager: Option<String>) -> Answer {
+pub fn managed_objects(context: &mut Context<'_>, call: &Call, manager: Option<String>) -> Answer {
     if manager.as_deref() != Some(call.path.as_str()) {
         return Answer::Error(Refusal::new("org.freedesktop.DBus.Error.UnknownMethod", "No object manager here"));
     }
@@ -792,4 +797,33 @@ impl Context<'_> {
         let moved: Vec<Outgoing> = self.outgoing.drain(before..).collect();
         self.after_reply.extend(moved);
     }
+}
+
+/// The answer to a call a stand-in makes on a thread of its own: nothing
+/// until it comes.
+pub type Asked = Arc<Mutex<Option<Result<Arguments, Refusal>>>>;
+
+impl StandIn {
+    /// Calls a method of another connection without waiting, as a service
+    /// asks an agent while the agent's loop runs on the test's thread.
+    pub fn ask(&self, destination: &str, path: &str, interface: &str, member: &str, arguments: Vec<OwnedValue>) -> Asked {
+        let asked: Asked = Arc::new(Mutex::new(None));
+        let (stand_in, slot) = (self.clone(), asked.clone());
+        let (destination, path, interface, member) = (destination.to_owned(), path.to_owned(), interface.to_owned(), member.to_owned());
+        std::thread::spawn(move || {
+            let answer = stand_in.call(&destination, &path, &interface, &member, &arguments);
+            *slot.lock().unwrap() = Some(answer);
+        });
+        asked
+    }
+}
+
+/// Whether an asked call has its answer.
+pub fn answered(asked: &Asked) -> bool {
+    asked.lock().unwrap().is_some()
+}
+
+/// The asked call's answer, once it came.
+pub fn answer(asked: &Asked) -> Option<Result<Arguments, Refusal>> {
+    asked.lock().unwrap().clone()
 }
