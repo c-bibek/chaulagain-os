@@ -33,6 +33,10 @@ pub mod packagekit;
 pub mod powerprofiles;
 #[cfg(feature = "timedate")]
 pub mod timedate;
+#[cfg(feature = "files")]
+pub mod files;
+#[cfg(feature = "pdf")]
+pub mod pdf;
 #[cfg(feature = "upower")]
 pub mod upower;
 
