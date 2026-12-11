@@ -12,15 +12,12 @@ use danphe_base::i18n::{format, tr, trn};
 use danphe_system_monitor_engine::{Monitor, ProcessRecord};
 use danphe_ui::about_dialog::AboutDialog;
 use danphe_ui::clipboard::Clipboard;
-use danphe_ui::colors::{ColorId, ColorProvider};
 use danphe_ui::event::{CONTROL, KeyEvent, NO_MODIFIER};
-use danphe_ui::geometry::{Color, Margins, PointF, RectF, SizeF};
+use danphe_ui::geometry::{Margins, PointF, RectF, SizeF};
 use danphe_ui::label::Label;
 use danphe_ui::layout::BoxLayout;
 use danphe_ui::menu::{Menu, MenuRole};
-use danphe_ui::painter::Painter;
 use danphe_ui::scroll_view::ScrollView;
-use danphe_ui::text::Elide;
 use danphe_ui::theme::{Theme, accent};
 use danphe_ui::toast::Toast;
 use danphe_ui::view::{LayoutHints, View, ViewCore, ViewRc, new_view};
@@ -28,7 +25,7 @@ use danphe_ui::window::Window;
 use danphe_ui::window_header::WindowHeader;
 use danphe_ui::{Application, keys};
 
-use crate::components::{add_label, fill_width, snap_to_device};
+use crate::components::{add_label, fill_width, snap_to_device, text_metrics};
 use crate::confirm_dialog::ConfirmDialog;
 use crate::process_details::ProcessDetails;
 use crate::processes_page::{ProcessesPage, Selection};
@@ -37,13 +34,19 @@ use crate::summary_card::{ProcessesButton, SummaryCard};
 
 pub const HEADER_HEIGHT: f64 = 48.0;
 pub const SIDEBAR_WIDTH: f64 = 240.0;
-const PROCESSES_TOP: f64 = 28.0;
+const HEADER_BASELINE: f64 = 28.0;
 const SIDEBAR_SPACING: f64 = 12.0;
-const NETWORK_SCALE_FLOOR: f64 = 64.0 * 1024.0;
+const NETWORK_SCALE_FLOOR: f64 = 1024.0 * 1024.0;
 const DISK_SCALE_FLOOR: f64 = 1024.0 * 1024.0;
 
-fn color(id: ColorId) -> Color {
-    ColorProvider::current().get(id)
+fn sum_series(first: &[f64], second: &[f64]) -> Vec<f64> {
+    let mut sum = first.to_vec();
+    for (i, value) in sum.iter_mut().enumerate() {
+        if let Some(&other) = second.get(i) {
+            *value += other;
+        }
+    }
+    sum
 }
 
 fn target_display_name(record: &ProcessRecord) -> String {
@@ -58,16 +61,17 @@ fn target_display_name(record: &ProcessRecord) -> String {
 
 struct HeaderContent {
     core: ViewCore,
+    header: Weak<WindowHeader>,
     title: Rc<Label>,
 }
 
 impl HeaderContent {
-    fn new() -> Rc<HeaderContent> {
+    fn new(header: &Rc<WindowHeader>) -> Rc<HeaderContent> {
+        let header_weak = Rc::downgrade(header);
         new_view(|core| {
-            let title = add_label(&core, "", 13.5, 600, None);
-            title.set_elide(Elide::Right);
+            let title = add_label(&core, &tr("Processes"), 11.0, 400, None);
             title.core().set_name("pageTitle");
-            HeaderContent { core, title }
+            HeaderContent { core, header: header_weak, title }
         })
     }
 
@@ -77,6 +81,7 @@ impl HeaderContent {
     }
 
     fn apply_theme(&self) {
+        self.core.request_layout();
         self.core.request_paint();
     }
 }
@@ -87,15 +92,46 @@ impl View for HeaderContent {
     }
 
     fn layout(&self) {
-        let geometry = self.core.geometry();
-        let right = geometry.width;
-        let header_left = geometry.x;
-        let content_x = (SIDEBAR_WIDTH - header_left + 12.0).max(16.0);
-        let available = (right - content_x - 12.0).max(0.0);
-        let hint = self.title.size_hint();
-        let height = hint.height.ceil();
-        let y = ((geometry.height - height) / 2.0).floor().max(0.0);
-        self.title.core().set_geometry(RectF::new(content_x, y, available, height));
+        let theme = Theme::current();
+        let active = self.core.window().map_or(true, |w| w.is_active());
+        let text_color = if active { theme.text } else { theme.disabled_text };
+        let metrics = text_metrics(&self.title);
+        let top = snap_to_device(&self.core, HEADER_BASELINE - metrics.ascent);
+        let cap_center = snap_to_device(
+            &self.core,
+            snap_to_device(&self.core, HEADER_BASELINE) - metrics.cap_height / 2.0,
+        );
+        let button_top = cap_center - 16.0;
+        if let Some(header) = self.header.upgrade() {
+            header.set_button_margin(button_top);
+        }
+        let right = self.core.geometry().width - button_top;
+        let page_x = SIDEBAR_WIDTH + 12.0;
+        self.title.set_color(Some(text_color.into()));
+        self.title.core().set_geometry(RectF::new(
+            page_x,
+            top,
+            (right - page_x).max(0.0),
+            metrics.line_height,
+        ));
+    }
+}
+
+struct PagesContainer {
+    core: ViewCore,
+}
+
+impl PagesContainer {
+    fn new() -> Rc<PagesContainer> {
+        let view = new_view(|core| PagesContainer { core });
+        view.core.set_clips_children(true);
+        view
+    }
+}
+
+impl View for PagesContainer {
+    fn core(&self) -> &ViewCore {
+        &self.core
     }
 }
 
@@ -103,14 +139,19 @@ struct Root {
     core: ViewCore,
     header: Rc<WindowHeader>,
     sidebar_scroll: Rc<ScrollView>,
+    pages: Rc<PagesContainer>,
     processes_page: Rc<ProcessesPage>,
-    resource_page: Rc<ResourcePage>,
+    error_label: Rc<Label>,
     owner: RefCell<Weak<Inner>>,
 }
 
 impl View for Root {
     fn core(&self) -> &ViewCore {
         &self.core
+    }
+
+    fn accepts_pointer(&self) -> bool {
+        false
     }
 
     fn accepts_focus(&self) -> bool {
@@ -136,48 +177,38 @@ impl View for Root {
         let geometry = self.core.geometry();
         let width = geometry.width;
         let height = geometry.height;
-        let sidebar_width = SIDEBAR_WIDTH.min(width);
-        let content_x = sidebar_width;
-        let content_width = (width - content_x).max(0.0);
-        let content_y = HEADER_HEIGHT.min(height);
-        let content_height = (height - content_y).max(0.0);
-        let processes_y = PROCESSES_TOP.min(height);
-        let processes_height = (height - processes_y).max(0.0);
-
-        self.sidebar_scroll.core().set_geometry(RectF::new(0.0, content_y, sidebar_width, content_height));
-        self.resource_page.scroll_view().core().set_geometry(RectF::new(content_x, content_y, content_width, content_height));
-        self.processes_page.core().set_geometry(RectF::new(content_x, processes_y, content_width, processes_height));
-        self.header.core().set_geometry(RectF::new(0.0, 0.0, width, content_y));
-    }
-
-    fn paint(&self, painter: &mut Painter) {
-        let rect = self.core.local_rect();
-        let theme = Theme::current();
-        let sidebar_width = SIDEBAR_WIDTH.min(rect.width);
-        let content_x = sidebar_width;
-        let content_width = (rect.width - content_x).max(0.0);
-        let line = snap_to_device(&self.core, 1.0);
-
-        let sidebar_bg = if theme.dark_mode {
-            Color::rgb(0x232325)
-        } else {
-            Color::rgb(0xECEDF0)
-        };
-        painter.fill_rect(RectF::new(0.0, 0.0, sidebar_width, rect.height), sidebar_bg);
-        painter.fill_rect(
-            RectF::new(content_x, 0.0, content_width, rect.height),
-            color(ColorId::BACKGROUND),
-        );
-
-        let separator = color(ColorId::HEADER_SEPARATOR);
-        painter.fill_rect(
-            RectF::new((sidebar_width - line).max(0.0), 0.0, line, rect.height),
-            separator,
-        );
-        painter.fill_rect(
-            RectF::new(content_x, (HEADER_HEIGHT - line).max(0.0), content_width, line),
-            separator,
-        );
+        self.header.core().set_geometry(RectF::new(0.0, 0.0, width, HEADER_HEIGHT));
+        self.sidebar_scroll.core().set_geometry(RectF::new(
+            0.0,
+            HEADER_HEIGHT,
+            SIDEBAR_WIDTH,
+            (height - HEADER_HEIGHT).max(0.0),
+        ));
+        self.processes_page.core().set_geometry(RectF::new(
+            SIDEBAR_WIDTH,
+            HEADER_BASELINE,
+            (width - SIDEBAR_WIDTH).max(0.0),
+            (height - HEADER_BASELINE).max(0.0),
+        ));
+        self.pages.core().set_geometry(RectF::new(
+            SIDEBAR_WIDTH,
+            HEADER_HEIGHT,
+            (width - SIDEBAR_WIDTH).max(0.0),
+            (height - HEADER_HEIGHT).max(0.0),
+        ));
+        let local = self.pages.core().local_rect();
+        for child in self.pages.core().children() {
+            child.core().set_geometry(local);
+        }
+        let error_size = self.error_label.size_hint();
+        self.error_label.set_color(Some(accent::RED.into()));
+        let error_x = ((width - error_size.width) / 2.0).floor();
+        self.error_label.core().set_geometry(RectF::new(
+            error_x,
+            height - 12.0 - error_size.height,
+            error_size.width,
+            error_size.height,
+        ));
     }
 }
 
@@ -205,7 +236,6 @@ struct Inner {
     main_menu: RefCell<Option<Menu>>,
     view_menu: RefCell<Option<Menu>>,
     context_menu: Menu,
-    last_error: RefCell<String>,
     _subscriptions: RefCell<Vec<Subscription>>,
 }
 
@@ -216,32 +246,36 @@ pub struct MainWindow(Rc<Inner>);
 impl MainWindow {
     pub fn new(monitor: &Monitor) -> MainWindow {
         let window = Window::new();
-        window.resize(SizeF::new(980.0, 640.0));
-        window.set_minimum_size(SizeF::new(760.0, 480.0));
+        window.resize(SizeF::new(907.0, 600.0));
+        window.set_minimum_size(SizeF::new(840.0, 600.0));
         window.set_restores_size("Main");
-        window.set_background_color(Some(ColorId::BACKGROUND.into()));
 
         let header = WindowHeader::new(HEADER_HEIGHT);
         header.set_content_under_buttons(true);
-        header.set_button_margin(12.0);
-        header.set_buttons_centered(true);
-        let header_content = HeaderContent::new();
+        let header_content = HeaderContent::new(&header);
         header.set_content_view(header_content.clone());
 
         let sidebar_column = BoxLayout::column();
         sidebar_column.set_spacing(SIDEBAR_SPACING);
-        sidebar_column.set_margins(Margins::new(12.0, 4.0, 12.0, 12.0));
+        sidebar_column.set_margins(Margins::new(12.0, 4.0, 12.0, 16.0));
         sidebar_column.core().set_layout_hints(LayoutHints {
             fill_width: true,
             ..LayoutHints::default()
         });
 
         let processes_card = ProcessesButton::new();
+        processes_card.core().set_name("processesNavigation");
         let cpu_card = SummaryCard::new(&tr("CPU"), "cpu", accent::BLUE);
+        cpu_card.core().set_name("cpuSummary");
         let memory_card = SummaryCard::new(&tr("Memory"), "memory", accent::PURPLE);
+        memory_card.core().set_name("memorySummary");
         let network_card = SummaryCard::new(&tr("Network"), "network", accent::GREEN);
+        network_card.core().set_name("networkSummary");
+        network_card.set_maximum(0.0);
         network_card.set_scale_floor(NETWORK_SCALE_FLOOR);
         let disk_card = SummaryCard::new(&tr("Disk"), "disk", accent::ORANGE);
+        disk_card.core().set_name("diskSummary");
+        disk_card.set_maximum(0.0);
         disk_card.set_scale_floor(DISK_SCALE_FLOOR);
 
         for card in [
@@ -256,22 +290,29 @@ impl MainWindow {
         }
 
         let sidebar_scroll = ScrollView::new();
+        sidebar_scroll.core().set_name("resourceSidebar");
         sidebar_scroll.set_content_view(sidebar_column.clone());
 
+        let pages = PagesContainer::new();
         let selection = Rc::new(Cell::new(Selection::default()));
         let processes_page = ProcessesPage::new(monitor, selection.clone());
         let resource_page = ResourcePage::new(monitor, 1);
 
-        let root = new_view(|core| Root {
-            core,
-            header: header.clone(),
-            sidebar_scroll: sidebar_scroll.clone(),
-            processes_page: processes_page.clone(),
-            resource_page: resource_page.clone(),
-            owner: RefCell::new(Weak::new()),
+        let root = new_view(|core| {
+            let error_label = add_label(&core, "", 0.0, 400, None);
+            error_label.core().set_visible(false);
+            Root {
+                core,
+                header: header.clone(),
+                sidebar_scroll: sidebar_scroll.clone(),
+                pages: pages.clone(),
+                processes_page: processes_page.clone(),
+                error_label,
+                owner: RefCell::new(Weak::new()),
+            }
         });
         root.core.add_child(sidebar_scroll);
-        root.core.add_child(resource_page.scroll_view().clone());
+        root.core.add_child(pages);
         root.core.add_child(processes_page.clone());
         root.core.add_child(header);
         window.set_content_view(root.clone());
@@ -301,7 +342,6 @@ impl MainWindow {
             main_menu: RefCell::new(None),
             view_menu: RefCell::new(None),
             context_menu: Menu::new(),
-            last_error: RefCell::new(String::new()),
             _subscriptions: RefCell::new(Vec::new()),
         });
         *inner.self_weak.borrow_mut() = Rc::downgrade(&inner);
@@ -363,6 +403,12 @@ impl MainWindow {
 
         // Subscriptions.
         let mut subscriptions = Vec::new();
+        let weak = Rc::downgrade(&inner);
+        subscriptions.push(window.active_changed().connect(move |_| {
+            if let Some(inner) = weak.upgrade() {
+                inner.header_content.core().request_layout();
+            }
+        }));
         let weak = Rc::downgrade(&inner);
         subscriptions.push(monitor.updated().connect(move |_| {
             if let Some(inner) = weak.upgrade() {
@@ -512,12 +558,21 @@ impl Inner {
         self.current_page.set(page);
         let is_processes = page == 0;
         self.processes_page.core().set_visible(is_processes);
-        self.resource_page.scroll_view().core().set_visible(!is_processes);
-        if !is_processes {
+        let pages_core = self.root.pages.core();
+        let resource_view = self.resource_page.as_view();
+        if is_processes {
+            if pages_core.children().iter().any(|c| Rc::ptr_eq(c, &resource_view)) {
+                pages_core.take_child(&resource_view);
+            }
+        } else {
             self.resource_page.set_page(page);
+            if !pages_core.children().iter().any(|c| Rc::ptr_eq(c, &resource_view)) {
+                pages_core.add_child(resource_view);
+            }
         }
         self.sync_sidebar_selection(page);
         self.header_content.set_title(&self.page_title(page));
+        self.root.core.request_layout();
         self.fill_view_menu();
     }
 
@@ -535,8 +590,14 @@ impl Inner {
             } else {
                 format(&tr("GPU {number}"), &[("number", &(i + 1).to_string())])
             };
-            let card = SummaryCard::new(&title, "gpu", accent::RED);
+            let card = SummaryCard::new(&title, "gpu", accent::PINK);
             card.core().set_layout_hints(fill_width());
+            let gpu_name = if i == 0 {
+                "gpuSummary".to_owned()
+            } else {
+                format!("gpuSummary{}", i + 1)
+            };
+            card.core().set_name(&gpu_name);
             let page = 5 + i as i32;
             let weak = self.weak();
             card.set_on_clicked(move || {
@@ -563,113 +624,80 @@ impl Inner {
         let metrics = self.monitor.metrics().clone();
         let history = self.monitor.history().clone();
         let ready = self.monitor.ready();
+        let duration = i64::from(self.monitor.history_duration()) * 1000;
 
         let error = self.monitor.error();
-        if !error.is_empty() && error != *self.last_error.borrow() {
-            *self.last_error.borrow_mut() = error.clone();
-            self.toast.show(&error, Toast::NORMAL, "", None);
-        } else if error.is_empty() {
-            self.last_error.borrow_mut().clear();
-        }
+        self.root.error_label.set_text(&error);
+        self.root.error_label.core().set_visible(!error.is_empty());
+
+        let count_text = if ready { metrics.process_count.to_string() } else { String::new() };
+        self.processes_card.set_count(&count_text);
+
+        let waiting = tr("Collecting data…");
+        let timestamps = history.timestamps;
+        let set_card = |card: &SummaryCard, value: String, subtitle: String, values: Vec<f64>| {
+            card.set_value(if ready { &value } else { "—" });
+            card.set_subtitle(if ready { &subtitle } else { &waiting });
+            card.set_history(values, timestamps.clone(), duration);
+        };
+
+        set_card(
+            &self.cpu_card,
+            Monitor::format_percent(metrics.cpu_percent),
+            trn("{n} logical processor", "{n} logical processors", metrics.cores.len() as u64),
+            history.cpu_percent,
+        );
+        set_card(
+            &self.memory_card,
+            Monitor::format_percent(metrics.memory.percent),
+            format!(
+                "{} / {}",
+                Monitor::format_bytes(metrics.memory.used as f64),
+                Monitor::format_bytes(metrics.memory.total as f64),
+            ),
+            history.memory_percent,
+        );
+        set_card(
+            &self.network_card,
+            format!("↓ {}", Monitor::format_rate(metrics.download)),
+            format!("↑ {}", Monitor::format_rate(metrics.upload)),
+            sum_series(&history.download, &history.upload),
+        );
+        set_card(
+            &self.disk_card,
+            Monitor::format_rate(metrics.disk_read),
+            format(&tr("Write {rate}"), &[("rate", &Monitor::format_rate(metrics.disk_write))]),
+            sum_series(&history.disk_read, &history.disk_write),
+        );
 
         self.update_gpu_cards(metrics.gpus.len());
-        self.processes_card.set_count(&metrics.process_count.to_string());
-
-        if !ready {
-            let waiting = tr("Collecting data…");
-            for card in [&self.cpu_card, &self.memory_card, &self.network_card, &self.disk_card] {
-                card.set_value("--");
-                card.set_subtitle(&waiting);
-            }
-            for card in self.gpu_cards.borrow().iter() {
-                card.set_value("--");
-                card.set_subtitle(&waiting);
-            }
-            return;
-        }
-
-        let timestamps = history.timestamps;
-        let duration = i64::from(self.monitor.history_duration());
-        self.cpu_card.set_value(&Monitor::format_percent(metrics.cpu_percent));
-        let core_count = metrics.cores.len() as u64;
-        self.cpu_card.set_subtitle(&trn("{n} logical processor", "{n} logical processors", core_count));
-        self.cpu_card.set_history(history.cpu_percent, timestamps.clone(), duration);
-        self.cpu_card.set_maximum(100.0);
-
-        self.memory_card.set_value(&Monitor::format_percent(metrics.memory.percent));
-        self.memory_card.set_subtitle(&format!(
-            "{} / {}",
-            Monitor::format_bytes(metrics.memory.used as f64),
-            Monitor::format_bytes(metrics.memory.total as f64),
-        ));
-        self.memory_card.set_history(history.memory_percent, timestamps.clone(), duration);
-        self.memory_card.set_maximum(100.0);
-
-        self.network_card.set_value(&Monitor::format_rate(metrics.download));
-        self.network_card.set_subtitle(&format!("{} ↑", Monitor::format_rate(metrics.upload)));
-        let network_peak = history
-            .download
-            .iter()
-            .copied()
-            .chain(history.upload.iter().copied())
-            .fold(0.0_f64, f64::max);
-        self.network_card.set_history(history.download, timestamps.clone(), duration);
-        self.network_card.set_maximum(network_peak);
-
-        self.disk_card.set_value(&Monitor::format_rate(metrics.disk_read));
-        self.disk_card.set_subtitle(&format(
-            &tr("Write {rate}"),
-            &[("rate", &Monitor::format_rate(metrics.disk_write))],
-        ));
-        let disk_peak = history
-            .disk_read
-            .iter()
-            .copied()
-            .chain(history.disk_write.iter().copied())
-            .fold(0.0_f64, f64::max);
-        self.disk_card.set_history(history.disk_read, timestamps.clone(), duration);
-        self.disk_card.set_maximum(disk_peak);
-
         let gpu_cards = self.gpu_cards.borrow();
         for (i, card) in gpu_cards.iter().enumerate() {
             let Some(gpu) = metrics.gpus.get(i) else { continue };
-            if !gpu.active && !gpu.has_busy {
-                card.set_value(&tr("Powered off"));
-                card.set_subtitle(&gpu.name);
-                card.set_history(Vec::new(), Vec::new(), duration);
-                card.set_maximum(100.0);
-                continue;
-            }
-            if gpu.has_busy {
-                card.set_value(&Monitor::format_percent(f64::from(gpu.busy)));
-            } else if gpu.has_temperature {
-                card.set_value(&Monitor::format_temperature(gpu.temperature));
+            let temperature = Monitor::format_temperature(gpu.temperature.max(0.0));
+            let mut subtitle = if gpu.has_busy && gpu.has_temperature {
+                temperature.clone()
             } else {
-                card.set_value("--");
+                gpu.name.clone()
+            };
+            if !gpu.active {
+                subtitle = tr("Powered off");
             }
-
-            if gpu.has_busy && gpu.has_temperature {
-                card.set_subtitle(&Monitor::format_temperature(gpu.temperature));
-            } else if gpu.has_vram && gpu.vram_total > 0 {
-                card.set_subtitle(&format!(
-                    "{} / {}",
-                    Monitor::format_bytes(gpu.vram_used as f64),
-                    Monitor::format_bytes(gpu.vram_total as f64),
-                ));
+            let values = history
+                .gpus
+                .get(i)
+                .map(|h| if gpu.has_busy { h.percent.clone() } else { h.temperature.clone() })
+                .unwrap_or_default();
+            let value = if gpu.has_busy {
+                Monitor::format_percent(f64::from(gpu.busy))
+            } else if gpu.active {
+                temperature
             } else {
-                card.set_subtitle(&gpu.name);
-            }
-
-            if let Some(gpu_history) = history.gpus.get(i) {
-                if gpu.has_busy {
-                    card.set_history(gpu_history.percent.clone(), timestamps.clone(), duration);
-                    card.set_maximum(100.0);
-                } else {
-                    card.set_history(gpu_history.temperature.clone(), timestamps.clone(), duration);
-                    card.set_maximum(100.0);
-                }
-            }
+                "—".to_owned()
+            };
+            set_card(card, value, subtitle, values);
         }
+        self.root.core.request_layout();
     }
 
     fn resolve_target(&self, target: Selection) -> Option<ProcessRecord> {
