@@ -214,7 +214,13 @@ fn the_region_is_stored_and_published() {
     assert_eq!(language.regional_preferences(), expected);
 
     // Greenland has no English locale: Kalaallisut's is generated, after
-    // the primary language's when this system lacks that too.
+    // the primary language's when this system lacks that too. Which
+    // locales can be generated comes from the list the locales package
+    // installs; without it there is nothing to check.
+    if !std::path::Path::new("/usr/share/i18n/SUPPORTED").exists() {
+        eprintln!("skipped the Greenland check: /usr/share/i18n/SUPPORTED is not installed");
+        return;
+    }
     requested.borrow_mut().clear();
     language.set_region("GL");
     let expected: Vec<String> = [danphe_core_common::language::locale_for(&language.language_code()), "kl_GL.UTF-8".to_owned()]
