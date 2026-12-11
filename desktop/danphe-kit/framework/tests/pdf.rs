@@ -238,8 +238,9 @@ fn turned_and_cropped_pages_show_their_positions() {
 
 #[test]
 fn password_is_asked_for_and_checked() {
-    let protected: PathBuf = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../danphe-framework/pdf/tests/data/protected.pdf");
+    let dir = tempfile::tempdir().unwrap();
+    let protected = dir.path().join("protected.pdf");
+    fs::write(&protected, include_bytes!("data/protected.pdf")).unwrap();
     let path = protected.to_string_lossy();
     assert_eq!(Document::open(&path, "").status, DocumentStatus::PasswordRequired);
     assert_eq!(Document::open(&path, "wrong").status, DocumentStatus::PasswordWrong);
