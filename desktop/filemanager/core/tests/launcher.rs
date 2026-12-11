@@ -74,6 +74,11 @@ fn a_link_to_an_installed_entry_is_trusted() {
         return;
     };
     let installed = installed.to_string_lossy().into_owned();
+    // Launchers are told by their type, which needs the system's MIME data.
+    if !danphe_base::mime_database::inherits(&danphe_base::mime_database::type_for_file(&installed), "application/x-desktop") {
+        eprintln!("skipped: no MIME data to tell a launcher by");
+        return;
+    }
 
     let folder = common::Directory::new();
     let link = folder.file_path("application.desktop");

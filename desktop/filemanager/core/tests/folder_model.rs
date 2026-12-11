@@ -31,6 +31,11 @@ fn sorted_by_name(model: &FolderModel) {
 #[test]
 fn names_sort_numerically() {
     let event_loop = event_loop();
+    // Names compare by value in a session language; the C locale compares bytes.
+    if danphe_base::locale::Locale::system().name() == "C" {
+        eprintln!("skipped: the en_US.UTF-8 locale is not installed here");
+        return;
+    }
     let directory = Directory::new();
     for name in ["img10.png", "img2.png", "img1.png", "img100.png", "Img3.png"] {
         assert!(write_file(&directory.file_path(name), "text\n"));

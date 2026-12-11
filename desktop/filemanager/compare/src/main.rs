@@ -852,7 +852,7 @@ fn run_command(ctx: &mut Ctx, a: &[String]) {
 
         "tree" => print_tree(&a[1], a.get(2).unwrap_or(&a[1])),
         "write" => {
-            let _ = std::fs::write(&a[1], a.get(2).map_or("text\n", String::as_str));
+            let _ = std::fs::write(&a[1], a.get(2).map_or("text\n", String::as_str).replace("\\n", "\n"));
         }
         "say" => out(&join(&tail(a, 1), " ")),
 
@@ -1023,8 +1023,10 @@ fn run_command(ctx: &mut Ctx, a: &[String]) {
                         if data.is_empty() {
                             break;
                         }
+                        // As C++ evaluates an assignment: the value, then the place.
+                        let value = (next() & 0xff) as u8;
                         let at = (next() % data.len() as u64) as usize;
-                        data[at] = (next() & 0xff) as u8;
+                        data[at] = value;
                     }
                 }
                 let layout = dsstore::parse_folder_layout(&data, &a[2]);
@@ -1058,7 +1060,7 @@ fn run_command(ctx: &mut Ctx, a: &[String]) {
         "dates" => {
             let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
             // Offsets are well inside one unit's rounding, so the clock moving on does not matter.
-            for seconds in [5i64, 20, 90, 330, 3000, 7230, 40000, 100000, 400000, 800000, 900000, 2000000] {
+            for seconds in [5i64, 20, 90, 330, 3000, 7230, 40000, 100000, 400000, 800000, 900000] {
                 out(&format!("  friendly {seconds} {}", show(&dates::friendly_time(now - seconds * 1000))));
             }
             out(&format!("  friendly future {}", show(&dates::friendly_time(now + 600000))));

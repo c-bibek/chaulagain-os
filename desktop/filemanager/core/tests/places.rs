@@ -135,7 +135,7 @@ fn encrypted_and_internal_disks() {
         encrypted.insert("CleartextDevice".into(), variant::object_path("/"));
         state.objects.entry(STICK.into()).or_default().insert(ENCRYPTED.into(), encrypted);
 
-        for (name, mount_point) in [("Windows", ""), ("Root", "/"), ("Boot", "/boot/efi")] {
+        for (name, mount_point) in [("Other", ""), ("Root", "/"), ("Boot", "/boot/efi")] {
             let path = format!("{ROOT}/block_devices/{name}");
             let mut block = VariantMap::new();
             block.insert("IdLabel".into(), variant::string(name));
@@ -186,14 +186,14 @@ fn encrypted_and_internal_disks() {
     assert!(run_until(&event_loop, || row_of(&places, STICK) >= 0, 5000));
 
     let stick_row = row_of(&places, STICK);
-    let windows_row = row_of(&places, &format!("{ROOT}/block_devices/Windows"));
-    assert!(windows_row >= 0);
-    assert!(stick_row < windows_row);
+    let other_row = row_of(&places, &format!("{ROOT}/block_devices/Other"));
+    assert!(other_row >= 0);
+    assert!(stick_row < other_row);
     assert_eq!(places.at(stick_row).category, "Locations");
     assert!(places.at(stick_row).locked);
     assert!(places.at(stick_row).setup_needed());
-    assert_eq!(places.at(windows_row).category, "Internal Drives");
-    assert!(places.at(windows_row).setup_needed());
+    assert_eq!(places.at(other_row).category, "Internal Drives");
+    assert!(places.at(other_row).setup_needed());
     let root_row = row_of(&places, &format!("{ROOT}/block_devices/Root"));
     assert!(root_row >= 0);
     assert_eq!(places.at(root_row).category, "Internal Drives");
