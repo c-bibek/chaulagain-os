@@ -178,8 +178,8 @@ struct SliderControls {
 
 impl SliderControls {
     fn new() -> Rc<SliderControls> {
-        let left_icon = Icon::new("", 22.0);
-        let right_icon = Icon::new("", 22.0);
+        let left_icon = Icon::new("", 16.0);
+        let right_icon = Icon::new("", 16.0);
         let slider = Slider::new();
         let meter = LevelMeter::new();
         let captions = SliderCaptions::new();
