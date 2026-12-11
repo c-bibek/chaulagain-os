@@ -442,8 +442,6 @@ fn command(state: &State, w: &[String]) {
         }
         "shotpopup" => match state.newest_popup() {
             Some(popup) => {
-                // A popup of a compositor session lays its text out as the main windows do.
-                popup.set_hinted_text_layout(true);
                 TestInput::layout(&popup);
                 // A popup is drawn as the C++ toolkit grabs it: laid out and painted over its background.
                 state.save_image(&TestInput::grab(&popup, popup.scale()), &w[1]);
@@ -515,7 +513,7 @@ fn main() {
         std::process::exit(2);
     }
     let event_loop = EventLoop::new().expect("an event loop");
-    let _application = Application::new_embedded().expect("an embedded application");
+    let _application = Application::new_headless().expect("a headless application");
     danphe_filemanager::colors::register();
     let state = State {
         event_loop,

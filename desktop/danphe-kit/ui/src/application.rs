@@ -42,6 +42,8 @@ struct Inner {
     main_menu: RefCell<Option<crate::menu::Menu>>,
     // Every window made, shown or not.
     all_windows: RefCell<Vec<Weak<WindowInner>>>,
+    // Embedded with no host, for tests and pictures.
+    headless: bool,
 }
 
 /// Takes the xdg-activation token the program was started with out of its
@@ -98,6 +100,7 @@ impl Application {
             activation_token: RefCell::new(activation_token),
             main_menu: RefCell::new(None),
             all_windows: RefCell::new(Vec::new()),
+            headless: false,
         });
         INSTANCE.with(|instance| *instance.borrow_mut() = Rc::downgrade(&inner));
         crate::appearance::follow(&inner.event_loop);
@@ -110,6 +113,17 @@ impl Application {
     /// is one (the host drives it), and makes one otherwise. It connects to
     /// nothing: the host sets the theme and hands the windows their input.
     pub fn new_embedded() -> Result<Application, String> {
+        Application::new_without_screen(false)
+    }
+
+    /// An embedded application that no host shows, for tests and pictures,
+    /// as the C++ toolkit's headless platform: its popups take their
+    /// window's text layout, as a client's do, rather than the shell's.
+    pub fn new_headless() -> Result<Application, String> {
+        Application::new_without_screen(true)
+    }
+
+    fn new_without_screen(headless: bool) -> Result<Application, String> {
         danphe_base::i18n::bind_domain(crate::TRANSLATION_DOMAIN);
         let event_loop = match EventLoop::current() {
             Some(current) => current,
@@ -130,6 +144,7 @@ impl Application {
             activation_token: RefCell::new(None),
             main_menu: RefCell::new(None),
             all_windows: RefCell::new(Vec::new()),
+            headless,
         });
         INSTANCE.with(|instance| *instance.borrow_mut() = Rc::downgrade(&inner));
         Ok(Application(inner))
@@ -137,6 +152,12 @@ impl Application {
 
     pub fn platform(&self) -> Platform {
         self.0.platform
+    }
+
+    /// Whether this is [`Application::new_headless`]'s: embedded, with no
+    /// host to show it.
+    pub fn is_headless(&self) -> bool {
+        self.0.headless
     }
 
     /// Whether the application talks to a compositor; never when embedded.

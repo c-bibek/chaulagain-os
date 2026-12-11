@@ -418,12 +418,12 @@ impl TextArea {
         area
     }
 
-    /// Any change of the text, from the person or from code.
     /// Sees every key before the area handles it; true takes it.
     pub fn set_key_filter(&self, filter: impl Fn(&KeyEvent) -> bool + 'static) {
         *self.key_filter.borrow_mut() = Some(Rc::new(filter));
     }
 
+    /// Any change of the text, from the person or from code.
     pub fn set_on_text_changed(&self, handler: impl Fn() + 'static) {
         *self.on_text_changed.borrow_mut() = Some(Rc::new(handler));
     }

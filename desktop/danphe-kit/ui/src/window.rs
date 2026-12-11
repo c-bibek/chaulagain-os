@@ -462,9 +462,12 @@ impl Window {
     pub fn new_popup(parent: &Window, placement: PopupPlacement, grab: bool) -> Window {
         let window = Window::build(Some((parent, placement, grab)), None);
         if let Some(platform) = window.0.embedded() {
-            // Drawn by the host, as an embedded window.
+            // Drawn by the host, as an embedded window; a headless one keeps
+            // its window's text layout, as a client's popup does.
             platform.owned.set(true);
-            window.set_hinted_text_layout(false);
+            if !Application::instance().is_some_and(|app| app.is_headless()) {
+                window.set_hinted_text_layout(false);
+            }
             window.set_background_color(Some(ColorRecipe::from(Color::new(0, 0, 0, 0))));
         }
         window
