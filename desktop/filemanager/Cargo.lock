@@ -283,6 +283,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "danphe-filemanager"
+version = "1.0.0"
+dependencies = [
+ "danphe-base",
+ "danphe-filemanager-core",
+ "danphe-framework",
+ "danphe-ui",
+ "libc",
+ "skia-safe",
+ "tempfile",
+ "zbus",
+]
+
+[[package]]
 name = "danphe-filemanager-compare"
 version = "1.0.0"
 dependencies = [

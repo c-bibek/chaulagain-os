@@ -346,6 +346,8 @@ pub struct TextArea {
     // The text menu while it may be open.
     menu: RefCell<Option<Menu>>,
     on_text_changed: Callback,
+    // Sees each key before the area does; true takes it.
+    key_filter: RefCell<Option<Rc<dyn Fn(&KeyEvent) -> bool>>>,
 }
 
 impl TextArea {
@@ -409,6 +411,7 @@ impl TextArea {
             placeholder_label: placeholder_label.clone(),
             menu: RefCell::new(None),
             on_text_changed: RefCell::new(None),
+            key_filter: RefCell::new(None),
         });
         *area.this.borrow_mut() = Rc::downgrade(&area);
         area.core.add_child(placeholder_label.as_view());
@@ -416,6 +419,11 @@ impl TextArea {
     }
 
     /// Any change of the text, from the person or from code.
+    /// Sees every key before the area handles it; true takes it.
+    pub fn set_key_filter(&self, filter: impl Fn(&KeyEvent) -> bool + 'static) {
+        *self.key_filter.borrow_mut() = Some(Rc::new(filter));
+    }
+
     pub fn set_on_text_changed(&self, handler: impl Fn() + 'static) {
         *self.on_text_changed.borrow_mut() = Some(Rc::new(handler));
     }
@@ -1290,6 +1298,10 @@ impl View for TextArea {
     }
 
     fn key_press(&self, event: &KeyEvent) -> bool {
+        let filter = self.key_filter.borrow().clone();
+        if filter.is_some_and(|filter| filter(event)) {
+            return true;
+        }
         let modifiers = event.modifiers;
         let shift = modifiers & SHIFT != 0;
         let control = modifiers & CONTROL != 0;
