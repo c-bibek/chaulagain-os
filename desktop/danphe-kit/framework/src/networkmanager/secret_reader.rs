@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 //! Reads connection secrets from the user's keyring through the
-//! freedesktop Secret Service, by nm-applet's attributes, which the shell's
-//! secret agent stores them with.
+//! freedesktop Secret Service, using the standard network secret
+//! attributes that the shell's secret agent stores them with.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
