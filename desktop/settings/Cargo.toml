@@ -1,0 +1,32 @@
+﻿# SPDX-FileCopyrightText: 2026 Chaulagain OS
+# SPDX-License-Identifier: BSD-3-Clause
+
+[workspace]
+resolver = "3"
+
+[package]
+name = "danphe-settings"
+version = "1.0.0"
+edition = "2024"
+# Debian 13's compiler; the lock file keeps to crates that build with it.
+rust-version = "1.85"
+license = "BSD-3-Clause"
+description = "Danphe Settings"
+publish = false
+
+[lib]
+name = "danphe_settings"
+path = "src/lib.rs"
+
+[[bin]]
+name = "danphe-settings"
+path = "src/main.rs"
+
+[dependencies]
+danphe-base = { path = "../danphe-kit/base" }
+danphe-ui = { path = "../danphe-kit/ui" }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
