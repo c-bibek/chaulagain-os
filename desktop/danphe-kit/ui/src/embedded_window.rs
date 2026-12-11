@@ -538,7 +538,7 @@ impl EmbeddedWindow {
                 frame.height = size.1;
                 frame.stride = size.0.max(0) as usize * 4;
                 if painted {
-                    frame.damage.push(Rect::new(0, 0, size.0, size.1));
+                    frame.damage = self.0.inner().last_frame_damage();
                 }
             }
             self.finish_frame();
@@ -575,7 +575,7 @@ impl EmbeddedWindow {
             frame.stride = 0;
             frame.damage.clear();
             if painted {
-                frame.damage.push(Rect::new(0, 0, texture.width, texture.height));
+                frame.damage = self.0.inner().last_frame_damage();
             }
         }
         self.finish_frame();
@@ -889,8 +889,8 @@ mod tests {
         assert_eq!(requests.get(), 1);
         assert!(window.needs_render());
         let frame = window.render(at(33));
-        // The whole frame (see the report: the toolkit's damage is per view).
         assert!(frame.damage.iter().any(|rect| rect.x <= 80 && rect.x + rect.width > 80));
+        assert!(!frame.damage.iter().any(|rect| rect.x <= 5 && rect.x + rect.width > 5));
         assert_eq!(pixel(&frame, 80, 5)[0], 255);
         // The rest of the buffer still holds what it held.
         assert_eq!(pixel(&frame, 5, 5)[2], 255);

@@ -69,7 +69,9 @@ impl BatteryStatus {
         SHARED.with(|shared| *shared.borrow_mut() = Rc::downgrade(&status));
         // Gone with the loop: the next loop gets one of its own.
         if let Some(event_loop) = EventLoop::current() {
-            event_loop.add_destroy_hook(|| SHARED.with(|shared| *shared.borrow_mut() = Weak::new()));
+            event_loop.add_destroy_hook(|| {
+                let _ = SHARED.try_with(|shared| *shared.borrow_mut() = Weak::new());
+            });
         }
         status
     }
