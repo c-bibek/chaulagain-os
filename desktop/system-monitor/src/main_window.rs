@@ -400,6 +400,16 @@ impl MainWindow {
                 inner.copy_selected_pid();
             }
         });
+        let weak = Rc::downgrade(&inner);
+        window.add_shortcut(NO_MODIFIER, keys::ESCAPE, move || {
+            if let Some(inner) = weak.upgrade() {
+                if inner.current_page.get() == 0 && !inner.processes_page.is_editing_search() {
+                    return;
+                }
+                inner.set_current_page(0);
+                inner.processes_page.clear_search();
+            }
+        });
 
         // Subscriptions.
         let mut subscriptions = Vec::new();
@@ -712,14 +722,7 @@ impl Inner {
     }
 
     fn can_manage_target(&self, target: Selection) -> bool {
-        let Some(record) = self.resolve_target(target) else {
-            return false;
-        };
-        if target.application {
-            record.members.iter().all(Monitor::can_manage)
-        } else {
-            Monitor::can_manage(&record)
-        }
+        self.resolve_target(target).is_some_and(|record| Monitor::can_manage(&record))
     }
 
     fn find(&self) {
@@ -770,12 +773,7 @@ impl Inner {
         let Some(record) = self.resolve_target(target) else {
             return;
         };
-        let manageable = if target.application {
-            record.members.iter().all(Monitor::can_manage)
-        } else {
-            Monitor::can_manage(&record)
-        };
-        if !manageable {
+        if !Monitor::can_manage(&record) {
             return;
         }
         let name = target_display_name(&record);
@@ -793,7 +791,7 @@ impl Inner {
 
         let dialog = ConfirmDialog::new(Some(&self.window), &title, &text);
         dialog.set_confirm_text(&if force { tr("Force Quit") } else { tr("Quit") });
-        dialog.set_destructive(force);
+        dialog.set_destructive(true);
 
         let weak = self.weak();
         dialog.set_on_accepted(move || {

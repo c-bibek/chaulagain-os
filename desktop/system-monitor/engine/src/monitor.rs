@@ -312,6 +312,9 @@ impl Monitor {
     /// timestamp (milliseconds since the monitor started): for tests and
     /// comparisons, which also stop the sampling first.
     pub fn replay(&self, snapshot: Snapshot, timestamp: i64) {
+        if snapshot.baseline {
+            return;
+        }
         self.publish(snapshot, timestamp);
     }
 

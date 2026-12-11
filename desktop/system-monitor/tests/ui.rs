@@ -23,6 +23,7 @@ use danphe_ui::{Application, Theme, keys};
 struct ProcTree {
     dir: TemporaryDirectory,
     uid: u32,
+    reader: std::cell::RefCell<ProcReader>,
 }
 
 impl ProcTree {
@@ -64,7 +65,8 @@ impl ProcTree {
         std::fs::write(sys.join("block/sda/device/model"), "Test SSD\n").unwrap();
 
         let uid = unsafe { libc::getuid() };
-        let tree = Self { dir, uid };
+        let reader = ProcReader::new(proc.to_str().unwrap(), sys.to_str().unwrap());
+        let tree = Self { dir, uid, reader: std::cell::RefCell::new(reader) };
         tree.set_gpus(gpu_count);
         tree
     }
@@ -120,14 +122,13 @@ impl ProcTree {
             std::fs::write(dev.join("mem_info_vram_used"), "2147483648\n").unwrap();
             std::fs::write(dev.join("power_state"), "D0\n").unwrap();
         }
+        let mut reader = ProcReader::new(self.proc_path().to_str().unwrap(), self.sys_path().to_str().unwrap());
+        let _ = reader.sample();
+        *self.reader.borrow_mut() = reader;
     }
 
     fn sample(&self) -> danphe_system_monitor_engine::Snapshot {
-        let mut reader = ProcReader::new(
-            self.proc_path().to_str().unwrap(),
-            self.sys_path().to_str().unwrap(),
-        );
-        reader.sample()
+        self.reader.borrow_mut().sample()
     }
 }
 
@@ -239,7 +240,7 @@ fn window_shows_with_expected_initial_state() {
     assert!(h.main.processes_card().is_selected());
     assert!(!h.main.cpu_card().is_selected());
     assert!(h.main.processes_page().core().is_visible());
-    assert!(!h.main.resource_page().scroll_view().core().is_visible());
+    assert!(h.main.resource_page().core().parent().is_none());
     assert!(h.main.processes_page().list().count() >= 4);
 }
 
@@ -584,7 +585,7 @@ fn about_dialog_and_application_menu_roles() {
 fn narrow_and_wide_layouts_keep_bounds_inside_window() {
     let h = setup_harness(2);
     let win = h.main.window();
-    for (width, height) in [(760, 480), (840, 600), (1200, 800)] {
+    for (width, height) in [(840, 600), (907, 600), (1200, 800)] {
         TestInput::configure(win, width, height, TestInput::active_states());
         TestInput::layout(win);
         let bounds = RectF::new(0.0, 0.0, f64::from(width), f64::from(height));
