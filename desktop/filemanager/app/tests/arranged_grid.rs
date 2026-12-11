@@ -15,7 +15,7 @@ use danphe_filemanager_core::folder_model::FolderModel;
 use danphe_filemanager_core::preferences::{Preferences, sort_column};
 use danphe_ui::geometry::{PointF, SizeF};
 use danphe_ui::test_input::TestInput;
-use danphe_ui::{Window, View};
+use danphe_ui::Window;
 
 fn empty_layout() -> FolderLayout {
     FolderLayout {

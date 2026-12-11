@@ -20,7 +20,7 @@ use danphe_ui::about_dialog::AboutDialog;
 use danphe_ui::colors::{ColorId, ColorRecipe, color};
 use danphe_ui::dialog_window::DialogButton;
 use danphe_ui::drag::{DragEvent, DragSource, DropOffer, MOVE_ACTION, NO_ACTION};
-use danphe_ui::event::{ALT, CONTROL, MouseButton, Modifiers, PointerEvent, SHIFT};
+use danphe_ui::event::{ALT, CONTROL, Modifiers, PointerEvent, SHIFT};
 use danphe_ui::header_button::{HeaderButton, PlateAlphas};
 use danphe_ui::header_button_group::{HeaderButtonGroup, NavigationButtons};
 use danphe_ui::menu::{Menu, MenuRole};
@@ -152,10 +152,6 @@ impl SearchScopeBar {
 
     fn folder_is_home(&self) -> bool {
         self.model.borrow().as_ref().is_some_and(|model| model.resolved_url() == FolderModel::resolve("~"))
-    }
-
-    fn searches_home(&self) -> bool {
-        self.folder_is_home() || self.model.borrow().as_ref().is_some_and(|model| model.search_home())
     }
 
     fn place(&self, label: &Rc<Label>, x: f64, selected: bool, maximum: f64) -> RectF {

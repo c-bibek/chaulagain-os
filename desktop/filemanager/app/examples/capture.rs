@@ -16,9 +16,10 @@ use danphe_filemanager::views::folder_window::{FileManagerHost, FolderWindow, Ki
 use danphe_filemanager_core::file_item::FileItemList;
 use danphe_filemanager_core::folder_model::Status;
 use danphe_filemanager_core::preferences::{Preferences, view_method};
+use danphe_ui::clipboard::MimeData;
+use danphe_ui::drag::{ASK_ACTION, COPY_ACTION, DropOffer, MOVE_ACTION};
 use danphe_ui::event::{ALT, CONTROL, MouseButton, SHIFT};
 use danphe_ui::test_input::TestInput;
-use danphe_ui::view::View;
 use danphe_ui::{Application, Color, PointF, SizeF, Theme, Window, keys};
 use skia_safe as sk;
 
@@ -107,6 +108,23 @@ impl State {
         (0..model.count()).find(|&row| model.item(row).is_some_and(|item| item.name == name)).unwrap_or(-1)
     }
 
+    fn item_center(&self, name: &str) -> PointF {
+        let page = self.folder_window().current_page().unwrap();
+        let row = self.row_of(name);
+        let view = page.page_view().unwrap();
+        let at = match &view {
+            danphe_filemanager::views::folder_page::PageView::Grid(grid) => {
+                let cell = grid.cell_rect(row);
+                PointF::new(cell.x + cell.width / 2.0, cell.y + 30.0)
+            }
+            danphe_filemanager::views::folder_page::PageView::List(list) => {
+                let rect = list.row_rect(row);
+                PointF::new(rect.x + 60.0, rect.y + rect.height / 2.0)
+            }
+        };
+        view.folder_view().content_view().core().map_to_window(at)
+    }
+
     fn newest_popup(&self) -> Option<Window> {
         Window::all_windows().into_iter().rev().find(|window| window.is_popup() && !window.is_hidden())
     }
@@ -139,6 +157,60 @@ impl State {
             }
         }
     }
+}
+
+// Another program's drag of files, as the compositor offers it.
+struct FileOffer {
+    urls: Vec<String>,
+    actions: u32,
+    types: Vec<String>,
+}
+
+impl DropOffer for FileOffer {
+    fn mime_types(&self) -> &[String] {
+        &self.types
+    }
+
+    fn source_actions(&self) -> u32 {
+        self.actions
+    }
+
+    fn read(&self, _mime_type: &str, done: Box<dyn FnOnce(Vec<u8>)>) {
+        let mut mime = MimeData::new();
+        mime.set_urls(&self.urls);
+        done(mime.data("text/uri-list").map(<[u8]>::to_vec).unwrap_or_default());
+    }
+}
+
+fn drop_files(state: &State, at: PointF, words: &[String], first: usize) {
+    let urls: Vec<String> = words[first..].iter().map(|word| url::from_local_file(state.expand(word))).collect();
+    let offer = Rc::new(FileOffer { urls, actions: COPY_ACTION | MOVE_ACTION | ASK_ACTION, types: vec!["text/uri-list".to_owned()] });
+    let window = state.folder_window();
+    let answer = TestInput::drag_enter(window.window(), at, offer);
+    TestInput::drag_move(window.window(), at);
+    let taken = TestInput::drop(window.window());
+    println!("drop answer={answer} taken={taken}");
+}
+
+fn print_state(state: &State) {
+    let window = state.folder_window();
+    let page = window.current_page().unwrap();
+    let model = page.model();
+    let selected: Vec<String> =
+        model.selected_rows().iter().filter_map(|&row| model.item(row)).map(|item| item.name.clone()).collect();
+    println!(
+        "state url={} tabs={} tab={} count={} sel=[{}] current={} renaming={} back={} forward={} search={}",
+        model.url(),
+        window.tab_count(),
+        window.current_tab(),
+        model.count(),
+        selected.join(","),
+        page.view().current_row(),
+        i32::from(page.view().is_renaming()),
+        i32::from(model.can_go_back()),
+        i32::from(model.can_go_forward()),
+        model.search_text()
+    );
 }
 
 fn split(line: &str) -> Vec<String> {
@@ -311,20 +383,7 @@ fn command(state: &State, w: &[String]) {
             state.grab();
         }
         "clickname" | "rightclickname" => {
-            let page = state.folder_window().current_page().unwrap();
-            let row = state.row_of(&w[1]);
-            let view = page.page_view().unwrap();
-            let at = match &view {
-                danphe_filemanager::views::folder_page::PageView::Grid(grid) => {
-                    let cell = grid.cell_rect(row);
-                    PointF::new(cell.x + cell.width / 2.0, cell.y + 30.0)
-                }
-                danphe_filemanager::views::folder_page::PageView::List(list) => {
-                    let rect = list.row_rect(row);
-                    PointF::new(rect.x + 60.0, rect.y + rect.height / 2.0)
-                }
-            };
-            let at = view.folder_view().content_view().core().map_to_window(at);
+            let at = state.item_center(&w[1]);
             let button = if c == "clickname" { MouseButton::Left } else { MouseButton::Right };
             TestInput::click(state.folder_window().window(), at, button);
             state.run_for(100);
@@ -391,6 +450,45 @@ fn command(state: &State, w: &[String]) {
             }
             None => eprintln!("no popup for {}", w[1]),
         },
+        "state" => print_state(state),
+        "names" => {
+            let page = state.folder_window().current_page().unwrap();
+            let model = page.model();
+            let limit: i32 = w[1].parse().unwrap();
+            let names: String = (0..model.count().min(limit)).map(|row| format!(" {}", model.item(row).unwrap().name)).collect();
+            println!("names{names}");
+        }
+        "sleep" => {
+            state.run_for(w[1].parse().unwrap());
+            state.grab();
+        }
+        "dropname" => {
+            let at = state.item_center(&w[1]);
+            drop_files(state, at, w, 2);
+            state.run_for(300);
+            state.grab();
+        }
+        "dropat" => {
+            drop_files(state, PointF::new(w[1].parse().unwrap(), w[2].parse().unwrap()), w, 3);
+            state.run_for(300);
+            state.grab();
+        }
+        "popupkey" => {
+            if let Some(popup) = state.newest_popup() {
+                TestInput::type_key(&popup, key_named(&w[1]), 0, "");
+            }
+            state.run_for(100);
+        }
+        "canthumb" => {
+            for word in &w[1..] {
+                println!("canthumb {word} {}", i32::from(danphe_filemanager_core::thumbnails::can_thumbnail(word)));
+            }
+            println!(
+                "onmount {} {}",
+                i32::from(danphe_filemanager_core::thumbnails::is_on_mount("/run/user/1/mounts/x")),
+                i32::from(danphe_filemanager_core::thumbnails::is_on_mount("/tmp/x"))
+            );
+        }
         "dump" => {
             std::fs::write(state.out.join(format!("{}.txt", w[1])), state.folder_window().window().layout_dump()).unwrap();
         }
