@@ -2,3 +2,6 @@
 third_party/skia
 !third_party/skia/bin/gn
 !third_party/skia/third_party/gn
+# The PDFium sources and headers scripts/fetch-pdfium.sh fetches.
+third_party/pdfium
+third_party/pdfium-deps

@@ -54,10 +54,51 @@ fn main() {
     }
 
     if env::var_os("CARGO_FEATURE_PDF").is_some() {
+        let mut is_static = false;
         if let Ok(directory) = env::var("PDFIUM_LIB_DIR") {
             println!("cargo:rustc-link-search=native={directory}");
+            is_static = Path::new(&directory).join("libpdfium.a").is_file();
         }
-        println!("cargo:rustc-link-lib=pdfium");
-        println!("cargo:rustc-link-lib=fontconfig");
+        if is_static {
+            println!("cargo:rustc-link-lib=static=pdfium");
+        } else {
+            println!("cargo:rustc-link-lib=pdfium");
+        }
+        let program = env::var("PKG_CONFIG").unwrap_or_else(|_| "pkg-config".to_owned());
+        let modules = [
+            "fontconfig",
+            "freetype2",
+            "harfbuzz-subset",
+            "lcms2",
+            "libopenjp2",
+            "libjpeg",
+            "zlib",
+            "icu-uc",
+            "libhwy",
+            "absl_flat_hash_set",
+            "absl_inlined_vector",
+            "absl_cleanup",
+        ];
+        let mut linked_fontconfig = false;
+        if let Ok(output) = Command::new(program).arg("--libs").args(modules).output() {
+            if output.status.success() {
+                for flag in String::from_utf8_lossy(&output.stdout).split_whitespace() {
+                    if let Some(dir) = flag.strip_prefix("-L") {
+                        println!("cargo:rustc-link-search=native={dir}");
+                    } else if let Some(lib) = flag.strip_prefix("-l") {
+                        if lib == "fontconfig" {
+                            linked_fontconfig = true;
+                        }
+                        println!("cargo:rustc-link-lib={lib}");
+                    }
+                }
+            }
+        }
+        if !linked_fontconfig {
+            println!("cargo:rustc-link-lib=fontconfig");
+        }
+        if is_static {
+            println!("cargo:rustc-link-lib=stdc++");
+        }
     }
 }

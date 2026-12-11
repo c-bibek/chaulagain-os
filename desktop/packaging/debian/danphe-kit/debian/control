@@ -4,8 +4,10 @@ Priority: optional
 Maintainer: Chaulagain OS <102527582+c-bibek@users.noreply.github.com>
 Build-Depends: cargo,
                clang,
+               cmake,
                debhelper-compat (= 13),
                generate-ninja,
+               libabsl-dev,
                libclang-dev,
                libegl-dev,
                libexpat1-dev,
@@ -13,8 +15,11 @@ Build-Depends: cargo,
                libfreetype-dev,
                libgles-dev,
                libharfbuzz-dev,
+               libhwy-dev,
                libicu-dev,
                libjpeg-dev,
+               liblcms2-dev,
+               libopenjp2-7-dev,
                libpng-dev,
                libwayland-dev,
                libwebp-dev,
@@ -34,3 +39,11 @@ Description: graphics library for building Danphe's Rust programs
  Skia and its Rust bindings, built once, for the builds of Danphe's programs
  written in Rust to link instead of building their own. Only needed to build
  those programs, not to run them.
+
+Package: danphe-kit-pdfium
+Architecture: any
+Depends: ${misc:Depends}
+Description: PDF library for building Danphe's Rust programs
+ Static PDFium library, built once, for Danphe's Rust programs that enable
+ danphe-framework's pdf feature to link instead of building their own. Only
+ needed to build those programs, not to run them.

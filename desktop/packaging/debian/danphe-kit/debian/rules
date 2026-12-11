@@ -7,6 +7,8 @@ export CARGO_HOME = $(CURDIR)/debian/cargo-home
 
 SKIA_PACKED = $(CURDIR)/debian/skia-packed
 SKIA_DIR = usr/lib/$(DEB_HOST_MULTIARCH)/danphe-kit/skia
+PDFIUM_BUILD = $(CURDIR)/build-pdfium
+PDFIUM_DIR = usr/lib/$(DEB_HOST_MULTIARCH)/danphe-kit/pdfium
 
 # Skia from the fetched sources, with the system's libraries and GN, and
 # nothing Danphe doesn't draw with.
@@ -24,19 +26,30 @@ override_dh_auto_configure:
 override_dh_auto_build:
 	$(SKIA_ENV) cargo build --release --locked -p danphe-kit-skia
 	scripts/pack-skia.sh target $(SKIA_PACKED)
+	cmake -G Ninja -S pdfium -B $(PDFIUM_BUILD) -DCMAKE_BUILD_TYPE=Release
+	ninja -C $(PDFIUM_BUILD)
 
-# The kit's own tests, built against the Skia just packed, as programs build.
+# The kit's own tests, built against the Skia and PDFium just built, as programs build.
 override_dh_auto_test:
 	SKIA_USE_SYSTEM_LIBRARIES=1 \
 	SKIA_BINARIES_URL='file://$(SKIA_PACKED)/{tag}/skia-binaries-{key}.tar.gz' \
+	PDFIUM_LIB_DIR=$(PDFIUM_BUILD) \
+	PDFIUM_INCLUDE_DIR=$(CURDIR)/third_party/pdfium/public \
 	CARGO_TARGET_DIR=$(CURDIR)/target-tests \
 	cargo test --locked -p danphe-base -p danphe-ui
+	SKIA_USE_SYSTEM_LIBRARIES=1 \
+	SKIA_BINARIES_URL='file://$(SKIA_PACKED)/{tag}/skia-binaries-{key}.tar.gz' \
+	PDFIUM_LIB_DIR=$(PDFIUM_BUILD) \
+	PDFIUM_INCLUDE_DIR=$(CURDIR)/third_party/pdfium/public \
+	CARGO_TARGET_DIR=$(CURDIR)/target-tests \
+	cargo test --locked -p danphe-framework --features pdf --test pdf
 
 override_dh_auto_install:
 	install -d debian/danphe-kit-skia/$(SKIA_DIR)
 	cp -r $(SKIA_PACKED)/0.153.3 debian/danphe-kit-skia/$(SKIA_DIR)/
 	install -D -m 644 rust.mk debian/danphe-kit-skia/usr/share/danphe-kit/rust.mk
+	install -D -m 644 $(PDFIUM_BUILD)/libpdfium.a debian/danphe-kit-pdfium/$(PDFIUM_DIR)/libpdfium.a
 
 override_dh_auto_clean:
 	cargo clean 2>/dev/null || true
-	rm -rf target target-tests debian/cargo-home $(SKIA_PACKED)
+	rm -rf target target-tests debian/cargo-home $(SKIA_PACKED) $(PDFIUM_BUILD)
