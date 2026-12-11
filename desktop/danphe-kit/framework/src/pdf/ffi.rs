@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Chaulagain OS
 // SPDX-License-Identifier: BSD-3-Clause
 
-//! C ABI declarations for PDFium (pinned to chromium/8158).
+//! C ABI declarations for PDFium (pinned to revision 99da130a).
 
 #![allow(non_camel_case_types, non_snake_case, dead_code)]
 
@@ -177,7 +177,7 @@ pub struct FPDF_SYSFONTINFO {
     pub DeleteFont: Option<unsafe extern "C" fn(*mut FPDF_SYSFONTINFO, *mut c_void)>,
 }
 
-// Compile-time ABI layout check against pinned PDFium chromium/8158 C headers
+// Compile-time ABI layout check against the pinned PDFium C headers
 // (measured on x86_64 Linux LP64).
 #[cfg(target_pointer_width = "64")]
 const _: () = {

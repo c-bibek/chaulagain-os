@@ -506,10 +506,10 @@ fn owner_from_dpkg_search() {
     );
     assert_eq!(
         internal::owner_from_search(
-            "diversion by danphe-browser from: /usr/share/applications/chromium.desktop\ndiversion by danphe-browser to: /usr/share/applications/chromium.desktop.d\nchromium: /usr/share/applications/chromium.desktop\n",
-            "/usr/share/applications/chromium.desktop"
+            "diversion by danphe-browser from: /usr/share/applications/web-browser.desktop\ndiversion by danphe-browser to: /usr/share/applications/web-browser.desktop.d\nweb-browser: /usr/share/applications/web-browser.desktop\n",
+            "/usr/share/applications/web-browser.desktop"
         ),
-        "chromium"
+        "web-browser"
     );
     assert_eq!(
         internal::owner_from_search(
