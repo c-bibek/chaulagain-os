@@ -143,3 +143,15 @@ fn main() {
     let code = app.run();
     std::process::exit(if code != 0 { code } else { application.exit_code() });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_dot_or_nothing_is_the_current_folder() {
+        let directory = std::env::current_dir().unwrap().to_string_lossy().into_owned();
+        assert_eq!(format_uri_list(&[]), vec![directory.clone()]);
+        assert_eq!(format_uri_list(&[".".to_owned(), "/tmp".to_owned()]), vec![directory, "/tmp".to_owned()]);
+    }
+}

@@ -450,6 +450,17 @@ fn command(state: &State, w: &[String]) {
             }
             None => eprintln!("no popup for {}", w[1]),
         },
+        "press" | "movepointer" | "release" => {
+            let window = state.folder_window();
+            let at = PointF::new(w[1].parse().unwrap(), w[2].parse().unwrap());
+            match c {
+                "press" => TestInput::press(window.window(), at, MouseButton::Left),
+                "movepointer" => TestInput::move_pointer(window.window(), at),
+                _ => TestInput::release(window.window(), at, MouseButton::Left),
+            }
+            state.run_for(if c == "release" { 300 } else { 30 });
+            state.grab();
+        }
         "state" => print_state(state),
         "names" => {
             let page = state.folder_window().current_page().unwrap();

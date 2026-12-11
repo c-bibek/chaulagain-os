@@ -617,3 +617,16 @@ impl FileManagerHost for Application {
         self.dialogs().and_then(|dialogs| dialogs.archive_password_prompt())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn requests_become_urls_and_empty_ones_are_skipped() {
+        let urls = Application::to_urls(&["".to_owned(), "/tmp".to_owned(), "trash:///".to_owned()]);
+        assert_eq!(urls.len(), 2);
+        assert_eq!(urls[0], FolderModel::resolve("/tmp"));
+        assert_eq!(urls[1], FolderModel::resolve("trash:///"));
+    }
+}
