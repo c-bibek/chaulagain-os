@@ -44,7 +44,8 @@ public:
     // Lands on the month's last day when it is shorter.
     Date addMonths(int months) const;
     Date addYears(int years) const;
-    int64_t daysTo(Date other) const { return other.m_days - m_days; }
+    // 0 when either day is invalid: its sentinel is the lowest int64_t.
+    int64_t daysTo(Date other) const { return isValid() && other.isValid() ? other.m_days - m_days : 0; }
 
     std::string toIsoString() const;
     std::string toCompactString() const;

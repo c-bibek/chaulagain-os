@@ -219,3 +219,18 @@ TEST_F(SettingsTest, ContinuesValuesAcrossWindowsLineBreaks)
     EXPECT_EQ(settings.stringValue("Group/long"), "first second");
     EXPECT_EQ(settings.stringValue("Group/next"), "x");
 }
+
+// A file ending in a lone backslash keeps every key it is given afterwards.
+TEST_F(SettingsTest, ABackslashAtTheEndSwallowsNothingWrittenAfter)
+{
+    ASSERT_TRUE(file::writeAtomically(path("dangling.conf"), "[Group]\nlast=x\\"));
+    {
+        Settings settings(path("dangling.conf"));
+        EXPECT_EQ(settings.stringValue("Group/last"), "x");
+        settings.setValue("Group/later", "kept");
+        ASSERT_TRUE(settings.sync());
+    }
+    const Settings again(path("dangling.conf"));
+    EXPECT_EQ(again.stringValue("Group/last"), "x");
+    EXPECT_EQ(again.stringValue("Group/later"), "kept");
+}
